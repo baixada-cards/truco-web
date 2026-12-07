@@ -22,11 +22,11 @@
   },
   "dependencies": {
     "@baixada-cards/design-system": "git+https://github.com/baixada-cards/design-system.git#5e032f5fe91a92f43794a43599ed51c8aa7e9dbd",
-    "@types/node": "^25.9.9",
+    "@types/node": "^25.9.12",
     "framer-motion": "^12.43.0",
     "katex": "^0.19.1",
     "next": "^16.4.6",
-    "next-intl": "^4.16.0",
+    "next-intl": "^4.16.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
