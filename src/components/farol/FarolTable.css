@@ -1435,9 +1435,26 @@
 
 @media (max-height: 620px) {
   .app-shell[data-compact-play="true"] .live-arena .ft-root {
-    --ft-mobile-played-card-w: clamp(64px, 18vw, 70px);
+    --ft-mobile-rail-height: 76px;
+    --ft-mobile-hero-hand-bottom: calc(var(--ft-mobile-rail-height) + 10px);
+    --ft-mobile-played-card-w: clamp(56px, 17vw, 66px);
     --ft-mobile-played-top: clamp(126px, 23vh, 150px);
-    --ft-mobile-played-pair-height: clamp(132px, 27vh, 158px);
+    --ft-mobile-played-pair-height: clamp(118px, 24vh, 146px);
+  }
+
+  .app-shell[data-compact-play="true"] .live-arena .ft-root .td-rail {
+    height: var(--ft-mobile-rail-height);
+  }
+
+  /* Leave room between the 48px score rail and the first trick. */
+  .app-shell[data-compact-play="true"] .live-arena .ft-root:not(.ft-root-intro-tilted) .ft-villain-hand {
+    top: 54px;
+  }
+
+  .app-shell[data-compact-play="true"] .live-arena .ft-root .ft-villain-hand .hand > div,
+  .app-shell[data-compact-play="true"] .live-arena .ft-root .ft-villain-hand .hand .card.card-size-md {
+    width: 40px;
+    height: 60px;
   }
 }
 
@@ -1453,6 +1470,12 @@
   .app-shell[data-compact-play="true"] .live-arena .ft-root-dealer-villain,
   .app-shell[data-compact-play="true"] .live-arena .ft-root-dealer-hero {
     --ft-mobile-deck-top: clamp(64px, 11vh, 88px);
+  }
+}
+
+@media (min-height: 621px) and (max-height: 740px) {
+  .app-shell[data-compact-play="true"] .live-arena .ft-root {
+    --ft-mobile-hero-hand-bottom: calc(var(--ft-mobile-rail-height) + 14px);
   }
 }
 
@@ -1515,9 +1538,7 @@
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  /* Above both hands (z 5): the stake caption and refuse-zone text extend into
-     the hero-hand band and must not hide behind the middle card. The mobile
-     layout already runs the stake at z 7 for the same reason. */
+  /* Keep the interactive peg and refuse-zone feedback above the hands. */
   z-index: 7;
   padding: 0;
   border: 0;
@@ -1706,19 +1727,31 @@ button.ft-stake {
 .ft-stake[data-stake-tooltip]:focus-visible::after {
   opacity: 1;
 }
+.ft-stake-caption-group {
+  position: absolute;
+  top: 5px;
+  left: calc(100% + 9px);
+  width: max-content;
+  max-width: min(128px, calc(50vw - 46px));
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
 .ft-stake-caption {
   font-family: var(--font-hand, serif);
   font-size: 14px;
   color: rgba(255, 240, 210, 0.8);
   letter-spacing: 0.25em;
   text-transform: lowercase;
-  margin-top: 6px;
 }
 .ft-stake-whose {
   font-family: var(--font-serif, serif);
   font-style: italic;
   font-size: 11px;
-  color: rgba(255, 240, 210, 0.45);
+  color: rgba(255, 240, 210, 0.75);
   letter-spacing: 0.12em;
 }
 
@@ -1986,6 +2019,18 @@ button.ft-stake {
   align-items: center;
   justify-content: center;
   transform: rotate(var(--ft-played-rotation));
+}
+/* Landed opponent cards never flip. Keep both slot states on the same
+   flat surface instead of compositing a pair of rotating 3D faces. */
+.ft-played-slot:is(.current-opponent-card, .ft-opponent-trace-card) .card {
+  perspective: none;
+  transform-style: flat;
+}
+.ft-played-slot:is(.current-opponent-card, .ft-opponent-trace-card) :is(.card-flip, .card-flip__face) {
+  transform: none;
+  transform-style: flat;
+  will-change: auto;
+  backface-visibility: visible;
 }
 .ft-played-round:nth-child(1) .ft-played-slot { --ft-gather-column-x: 128px; }
 .ft-played-round:nth-child(2) .ft-played-slot { --ft-gather-column-x: 0px; }

@@ -1,3 +1,4 @@
+import { MoveTiming } from './move-timing.ts'
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { loadSessionPayload, mutateSession } from './game-session.ts'
@@ -65,4 +66,17 @@ test('a legacy action is applied exactly once before refreshing the table', asyn
   assert.equal(result.humanPlayer, 1)
   assert.equal(calls.length, 6)
   assert.equal(calls.filter(path => path.endsWith('/actions')).length, 1)
+})
+
+test('action timings stay request-local and only include known numeric engine metrics', async () => {
+  globalThis.fetch = async () => Response.json(snapshot, {
+    headers: { 'server-timing': 'rust;dur=1.200, bot;dur=0.050, extra;dur=4, load;dur=1;desc="private"' },
+  })
+  const timing = new MoveTiming()
+  await mutateSession('table', 'owner', 'actions', { type: 'fold' }, timing)
+  const header = timing.header()
+  assert.deepEqual(header.split(', ').map(item => item.split(';')[0]),
+    ['web', 'identity', 'upstream', 'read', 'rust', 'bot'])
+  assert.match(header, /rust;dur=1.200, bot;dur=0.050$/)
+  assert.match(new MoveTiming().header(), /^web;dur=\d+\.\d{3}$/)
 })

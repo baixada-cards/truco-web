@@ -4459,10 +4459,53 @@ test('desktop screenshot coverage captures the reskinned arena states', async ({
   await expect(page.locator('.td-rail-slot-accept')).toContainText('accept')
   await expect(page.locator('.ft-whisper')).toContainText('they raised - answer or raise again')
   await expect(page.locator('.ft-played .card.placeholder')).toHaveCount(0)
-  await page.waitForTimeout(100)
+  const heroFaces = page.locator('.ft-hero-hand .card-flip__face--front')
+  await expect(heroFaces).toHaveCount(2)
+  await expect(heroFaces.first()).toHaveCSS('visibility', 'visible')
+  await expect(heroFaces.last()).toHaveCSS('visibility', 'visible')
+  await expect(page.locator('.ft-deck-slot')).toBeVisible()
+  await waitForMotionOverlaysToSettle(page)
   await responseFocusBoard.screenshot({
     path: testInfo.outputPath('live-arena-response-focus-desktop.png'),
   })
+
+  const caption = page.locator('.ft-stake-caption-group')
+  for (const viewport of [{ width: 1440, height: 960 }, { width: 375, height: 667 }, { width: 320, height: 568 }]) {
+    await page.setViewportSize(viewport)
+    await expect(caption).toBeVisible()
+    await expect(heroFaces).toHaveCount(2)
+    await expect.poll(async () => {
+      const captionBox = await caption.boundingBox()
+      if (!captionBox) return false
+      const cards = await page.locator('.ft-hero-hand .card, .ft-played-slot .card').all()
+      const cardBoxes = await Promise.all(cards.map(card => card.boundingBox()))
+      return captionBox.x >= 0 && captionBox.x + captionBox.width <= viewport.width &&
+        cardBoxes.every(box => !box || !boxesOverlap(captionBox, box))
+    }, { message: `Stake caption must stay clear of cards at ${viewport.width}px` }).toBe(true)
+    if (viewport.width <= 375) {
+      await expect.poll(async () => {
+        const pegBox = await page.locator('.ft-stake .peg').boundingBox()
+        const hintBox = await page.locator('.td-rail-hint').boundingBox()
+        const deckBox = await page.locator('.ft-deck-slot').boundingBox()
+        const playedBox = await page.locator('.ft-played').boundingBox()
+        if (!pegBox || !hintBox || !deckBox || !playedBox || deckBox.y >= playedBox.y) return false
+        const backs = await page.locator('.ft-villain-hand .card').all()
+        for (const back of backs) {
+          const box = await back.boundingBox()
+          if (!box || box.y < 48 || box.y + box.height + 6 > playedBox.y) return false
+        }
+        const cards = await page.locator('.ft-hero-hand .card, .ft-played-slot .card').all()
+        const cardBoxes = await Promise.all(cards.map(card => card.boundingBox()))
+        return cardBoxes.every(box => !box || (!boxesOverlap(pegBox, box) && !boxesOverlap(hintBox, box)))
+      }, { message: `Peg and first-use hint must stay clear of cards at ${viewport.width}px` }).toBe(true)
+    }
+    await responseFocusBoard.screenshot({
+      path: testInfo.outputPath(`live-arena-response-focus-${viewport.width}.png`),
+    })
+  }
+  await page.getByRole('button', { name: 'Got it' }).click()
+  await expect(page.locator('.td-rail-hint')).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Raise to 6' })).toBeVisible()
 })
 
 test('Farol rail exposes the opening raise from stake one', async ({ page }) => {
@@ -6016,6 +6059,15 @@ test('compact iPhone mini keeps third-round deck and table peg clear of played c
   }
 
   expect(geometry.stake!.bottom).toBeLessThanOrEqual(geometry.heroHand!.top - 8)
+
+  await page.setViewportSize({ width: 320, height: 568 })
+  await expect.poll(async () => {
+    const pegBox = await page.locator('.ft-stake .peg').boundingBox()
+    const deckBox = await page.locator('.ft-deck-slot').boundingBox()
+    const cards = await page.locator('.ft-played-slot .card, .ft-hero-hand .card').all()
+    const cardBoxes = await Promise.all(cards.map(card => card.boundingBox()))
+    return Boolean(pegBox && deckBox && cardBoxes.every(box => !box || (!boxesOverlap(pegBox, box) && !boxesOverlap(deckBox, box))))
+  }).toBe(true)
 })
 
 for (const target of [
@@ -7251,3 +7303,82 @@ test('hero can fold away the hand from a normal turn without playing a card', as
     requestObserver.dispose()
   }
 })
+
+for (const opponentLeads of [true, false]) {
+  test(`settled opponent four stays in place through the two and six (${opponentLeads ? 'lead' : 'reply'})`, async ({ page }, testInfo) => {
+    const initial = opponentLeads ? buildBotLeadAfterDealSession() : buildHeroLeadReadySession()
+    initial.playerView.hand.hand[2].rank = '2'
+    const four = { id: 'p1c0', rank: '4', suit: 'CLUBS' }
+    const two = { id: 'p1c1', rank: '2', suit: 'CLUBS' }
+    const six = { id: 'p1c2', rank: '6', suit: 'DIAMONDS' }
+    const [jack, heart] = initial.playerView.hand.hand
+    Object.assign(jack, { rank: 'J', suit: 'DIAMONDS' })
+    Object.assign(heart, { rank: 'J', suit: 'HEARTS' })
+    const play = (player: number, card: typeof four) => ({ player, card, visibility: 'up' })
+    const first = opponentLeads
+      ? { leader: 1, winner: 0, plays: [play(1, four), play(0, jack)] }
+      : { leader: 0, winner: 0, plays: [play(0, jack), play(1, four)] }
+    const second = { leader: 0, winner: 1, plays: [play(0, heart), play(1, two)] }
+    const snapshots = [initial, cloneJson(initial), cloneJson(initial)]
+    snapshots.forEach((session, index) => {
+      const current_round = [
+        opponentLeads ? { leader: 1, plays: [play(1, four)] } : { leader: 0, plays: [] },
+        { leader: 0, plays: [] },
+        { leader: 1, plays: [play(1, six)] },
+      ][index]
+      for (const hand of [session.state.current_hand.state, session.publicView.hand, session.playerView.hand.public_state]) {
+        Object.assign(hand, { current_round, completed_rounds: [first, second].slice(0, index) })
+      }
+      session.playerView.hand.hand.splice(0, index)
+      session.legalActions.splice(0, index)
+    })
+    await mockActionSequenceMatch(page, { initialSession: initial, actionSession: snapshots[1] })
+    let step = 0
+    await page.route('**/api/game/session/*/actions', async route => {
+      if (!opponentLeads) await page.waitForTimeout(350)
+      await route.fulfill({ json: snapshots[++step] })
+    })
+    await startMockedMatch(page)
+    await waitForHeroTurn(page)
+    if (!opponentLeads) await page.locator('.hand.player-hand .card[data-card-id="hero-1"]').click()
+    const card = page.locator('.ft-played .card[data-card-id="p1c0"]')
+    await expect(card).toBeVisible()
+    await expect(card.locator('.card-flip')).toHaveCSS('will-change', 'auto')
+    await card.evaluate(el => {
+      const table = el.closest('.ft-played')!
+      const face = el.querySelector('.card-flip__face--front')!
+      const position = () => {
+        const box = face.getBoundingClientRect()
+        const origin = table.getBoundingClientRect()
+        return { x: box.left - origin.left, y: box.top - origin.top }
+      }
+      const start = position()
+      const errors = new Set<string>()
+      const startLeft = el.getBoundingClientRect().left
+      let frame = 0
+      const sample = () => {
+        const { x, y } = position()
+        if (!face.isConnected || !face.checkVisibility({ opacityProperty: true, visibilityProperty: true })) {
+          errors.add('Four disappeared')
+        }
+        if (el.getAttribute('data-card-id') !== 'p1c0') errors.add('Four replaced')
+        if (Math.abs(el.getBoundingClientRect().left - startLeft) > 1 || Math.abs(x - start.x) > 1 || Math.abs(y - start.y) > 1) errors.add('Four moved')
+        frame = requestAnimationFrame(sample)
+      }
+      Object.assign(window, { stopCardWatch: () => {
+        cancelAnimationFrame(frame)
+        return [...errors]
+      } })
+      sample()
+    })
+    if (opponentLeads) await page.locator('.hand.player-hand .card[data-card-id="hero-1"]').click()
+    await expect(page.locator('.ft-opponent-trace-card [data-card-id="p1c0"]')).toBeVisible()
+    await expect(page.locator('.table-status')).toContainText('Your turn')
+    await page.locator('.hand.player-hand .card[data-card-id="hero-2"]').click()
+    await expect(page.locator('.current-opponent-card [data-card-id="p1c2"]')).toBeVisible()
+    await expect(page.locator('.ft-opponent-trace-card [data-card-id="p1c1"]')).toBeVisible()
+    const errors = await page.evaluate(() => (window as Window & { stopCardWatch?: () => string[] }).stopCardWatch!())
+    expect(errors).toEqual([])
+    await page.locator('.live-arena__board').screenshot({ path: testInfo.outputPath('settled.png') })
+  })
+}

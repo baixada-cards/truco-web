@@ -98,6 +98,19 @@ test('seeded match capacity picker replaces only the chosen table and keeps the 
   await page.getByTestId('study-lab-play-hand-button').click()
   const picker = page.getByTestId('capacity-matches')
   await expect(picker).toContainText('You 1, them 4')
+  const notice = page.getByTestId('live-session-failure')
+  for (const width of [390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(notice.locator('.fsfn-note__folio')).toContainText('429')
+    await expect(notice.locator('.fsfn-note__stamp')).toBeVisible()
+    const separated = await notice.evaluate((node) => {
+      const folio = node.querySelector('.fsfn-note__folio')!.getBoundingClientRect()
+      const stamp = node.querySelector('.fsfn-note__stamp')!.getBoundingClientRect()
+      return folio.right <= stamp.left || folio.bottom <= stamp.top
+    })
+    expect(separated, `status and stamp at ${width}px`).toBe(true)
+    await notice.screenshot({ path: testInfo.outputPath(`notice-${width}.png`) })
+  }
   await page.screenshot({ path: testInfo.outputPath('seeded-capacity-picker.png') })
   await picker.getByRole('button', { name: 'End and replace' }).click()
   await expect(page).toHaveURL(/match=seeded-successor$/)

@@ -1,3 +1,4 @@
+import type { MoveTiming } from './move-timing.ts'
 import {
   EngineServiceRequestError,
   jsonEngineRequest,
@@ -101,6 +102,7 @@ export async function mutateSession(
   ownerSubject: string,
   operation: 'actions' | 'start-hand/random' | 'bot-turns' | 'resume',
   json?: unknown,
+  timing?: MoveTiming,
 ) {
   const headers = withAnonymousSubjectHeader(undefined, ownerSubject)
   headers.set('x-truco-session-snapshot', 'true')
@@ -108,6 +110,7 @@ export async function mutateSession(
     const result = await jsonEngineRequest<EngineSnapshot | { state: unknown } | { hand: unknown } | null>(
       `/matches/${matchId}/${operation}`,
       { method: 'POST', headers, json },
+      timing,
     )
     // Old servers ignore the header. Never repeat a mutation to obtain its result.
     if (result && 'metadata' in result) {

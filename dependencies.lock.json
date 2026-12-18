@@ -8,6 +8,6 @@
   },
   "truco_server": {
     "repository": "https://github.com/baixada-cards/truco-server.git",
-    "revision": "33eb7bd6734afe595ba76a75ac6b9a3629b4c46c"
+    "revision": "edc33422687adf168a75dd6075ca8ee626ac3793"
   }
 }

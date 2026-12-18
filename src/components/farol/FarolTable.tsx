@@ -509,8 +509,12 @@ export function FarolTable({
         state={displayedStake > 1 ? (stakeActionable ? 'pending' : 'accept') : 'idle'}
         size={60}
       />
-      {stakeCaption && <div className="ft-stake-caption">{stakeCaption}</div>}
-      {stakeSubcaption && <div className="ft-stake-whose">{stakeSubcaption}</div>}
+      {(stakeCaption || stakeSubcaption) && (
+        <div className="ft-stake-caption-group">
+          {stakeCaption && <div className="ft-stake-caption">{stakeCaption}</div>}
+          {stakeSubcaption && <div className="ft-stake-whose">{stakeSubcaption}</div>}
+        </div>
+      )}
       {stakeCalloutText && (
         <div
           key={`stake-callout-${stakeFx?.runId ?? stakeCalloutText}`}
@@ -926,11 +930,12 @@ export function FarolTable({
               const heroTraceCard = round
                 ? traceCardFromPlay(completedRoundForSeat(round, humanPlayer))
                 : null
-              const shouldGatherVillainSlot = isGatheringCards && (
-                isActive
-                  ? Boolean(displayedVillainTableCard && !shouldHideVillainTableCardForOverlay)
-                  : Boolean(villainTraceCard)
-              )
+              // Opponent flight belongs to the overlay. Keep the landed card
+              // in this column as the active round becomes a completed round.
+              const opponentCard = isActive
+                ? (shouldHideVillainTableCardForOverlay ? null : displayedVillainTableCard)
+                : villainTraceCard
+              const shouldGatherVillainSlot = isGatheringCards && Boolean(opponentCard)
               const shouldGatherHeroSlot = isGatheringCards && (
                 isActive
                   ? Boolean(displayedHeroTableCard && !shouldHideHeroTableCardForOverlay)
@@ -967,32 +972,18 @@ export function FarolTable({
                       ].filter(Boolean).join(' ')}
                       ref={isActive ? currentOpponentCardRef : undefined}
                     >
-                      {isActive && displayedVillainTableCard && !shouldHideVillainTableCardForOverlay ? (
+                      {opponentCard ? (
                         <Card
-                          card={displayedVillainTableCard}
-                          faceDown={displayedVillainTableCard.hidden ?? false}
-                          cardSize="md"
-                          deckSystem={deckSystem}
-                          layoutId={getCardLayoutId(displayedVillainTableCard.id)}
-                          motionDurationS={layoutMoveDurationS}
-                          manilhaRank={manilhaRank}
-                        />
-                      ) : isActive ? (
-                        <div className="ft-played-empty" aria-label={tTable('opponentCardSlot')} />
-                      ) : villainTraceCard ? (
-                        <Card
-                          card={villainTraceCard}
-                          faceDown={villainTraceCard.hidden}
+                          card={opponentCard}
+                          faceDown={opponentCard.hidden ?? false}
                           cardSize="md"
                           deckSystem={deckSystem}
                           glow={round?.winner === botPlayer}
                           dim={round?.winner === humanPlayer}
-                          layoutId={getCardLayoutId(villainTraceCard.id)}
-                          motionDurationS={layoutMoveDurationS}
                           manilhaRank={manilhaRank}
                         />
                       ) : (
-                        <div className="ft-played-empty" />
+                        <div className="ft-played-empty" aria-label={isActive ? tTable('opponentCardSlot') : undefined} />
                       )}
                     </div>
 

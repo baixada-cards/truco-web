@@ -1,3 +1,4 @@
+import type { MoveTiming } from './move-timing.ts'
 import { debugLogServer, debugTimingEnabled } from './debug-log.ts'
 
 const engineServiceUrl =
@@ -101,12 +102,15 @@ export class EngineServiceRequestError extends Error {
 export async function jsonEngineRequest<T = unknown>(
   path: string,
   init: EngineRequestInit = {},
+  timing?: MoveTiming,
 ): Promise<T> {
   const headers = new Headers(init.headers)
   if (init.json !== undefined) {
     headers.set('content-type', 'application/json')
   }
 
+  const started = performance.now()
+  let sent: number
   let response: Response
 
   const timingEnabled = debugTimingEnabled()
@@ -122,6 +126,7 @@ export async function jsonEngineRequest<T = unknown>(
       )
     }
 
+    sent = performance.now()
     response = await fetch(`${engineServiceUrl}${path}`, {
       ...init,
       headers,
@@ -148,6 +153,7 @@ export async function jsonEngineRequest<T = unknown>(
     )
   }
 
+  const received = performance.now()
   const fetchElapsed = Date.now() - fetchStart
   const parseStart = Date.now()
 
@@ -155,6 +161,13 @@ export async function jsonEngineRequest<T = unknown>(
     | { code?: string; message?: string }
     | T
     | null
+
+  timing?.recordEngine(
+    sent - started,
+    received - sent,
+    performance.now() - received,
+    response.headers.get('server-timing'),
+  )
 
   if (timingEnabled) {
     await debugLogServer('engine.fetch.done', {

@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server.js'
 import { requireAnonymousSubject } from '../../../../../../src/server/anonymous-subject'
 import { debugLogServer } from '../../../../../../src/server/debug-log.ts'
 import { EngineServiceRequestError } from '../../../../../../src/server/engine-service'
+import { MoveTiming } from '../../../../../../src/server/move-timing'
 import { mutateSession } from '../../../../../../src/server/game-session'
 import { engineErrorResponse, recoverWithSessionRefresh } from '../../../../../../src/server/route-error'
 
@@ -17,6 +18,7 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ matchId: string }> },
 ) {
+  const timing = new MoveTiming()
   const { matchId } = await params
   const routeStart = Date.now()
 
@@ -33,14 +35,16 @@ export async function POST(
     })
 
     const engineStart = Date.now()
-    const payload = await mutateSession(matchId, ownerSubject, 'actions', body.action)
+    const payload = await mutateSession(matchId, ownerSubject, 'actions', body.action, timing)
     const engineElapsed = Date.now() - engineStart
     await debugLogServer('actions.route.engine.applied', {
       matchId,
       engineElapsedMs: engineElapsed,
     })
 
-    return NextResponse.json(payload)
+    const response = NextResponse.json(payload)
+    response.headers.set('Server-Timing', timing.header())
+    return response
   } catch (error) {
     if (
       error instanceof EngineServiceRequestError &&
