@@ -91,7 +91,6 @@ export function LiveHeroHand({
   submitHeroCardAction,
   handleHideCardChoice,
   playStagedHideSound,
-  triggerHeroPlayMotion,
   handleHeroCardDrag,
   handleHeroCardDragEnd,
   isPointInsideHeroSlot,
@@ -115,7 +114,6 @@ export function LiveHeroHand({
   submitHeroCardAction: (cardId: string, type: 'play_face_up' | 'play_face_down') => boolean | void
   handleHideCardChoice: (cardId: string) => void
   playStagedHideSound: () => void
-  triggerHeroPlayMotion: () => void
   handleHeroCardDrag: (
     cardId: string,
     cardIndex: number,
@@ -218,9 +216,6 @@ export function LiveHeroHand({
                               canDropOnTable: canDragToTable,
                               canPlayFaceDown: canDragToFaceDownSleeve,
                             })
-                            if (canDragToTable) {
-                              triggerHeroPlayMotion()
-                            }
                           }
                         : undefined}
                       onDrag={canDragHeroCard

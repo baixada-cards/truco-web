@@ -92,7 +92,9 @@
     "provider": {
       "loadingModels": "Carregando modelos do provedor...",
       "catalogTimeout": "Carregar o catálogo de provedores LLM demorou demais.",
-      "catalogLoadFailed": "O app não conseguiu carregar o catálogo de provedores LLM."
+      "catalogLoadFailed": "O app não conseguiu carregar o catálogo de provedores LLM.",
+      "solverChecking": "Verificando se A Solução está disponível.",
+      "solverUnavailable": "A Solução não está disponível. Escolha outro adversário para iniciar uma partida."
     }
   },
   "Live": {
@@ -241,6 +243,8 @@
       "tapHidden": "Toque em uma carta escondida para jogá-la",
       "resolving": "Resolvendo",
       "resolvingProgress": "Resolvendo...",
+      "movePending": "Jogada pendente…",
+      "dealPending": "Aguardando a próxima mão…",
       "theyThinking": "Ele está pensando",
       "yourTurn": "Sua vez",
       "theirTurn": "Vez dele",
@@ -336,7 +340,7 @@
     "newMatch": {
       "subtitle": "confirmar",
       "title": "Sair da partida?",
-      "copy": "A mesa atual será limpa.",
+      "copy": "Sua partida em andamento será encerrada quando a nova mesa estiver pronta.",
       "cancel": "continuar jogando",
       "confirm": "Sair da partida",
       "divider": "nova partida",
@@ -348,6 +352,15 @@
       "retryNextHand": "Tentar próxima mão de novo",
       "retryLoading": "Tentar carregar de novo",
       "startFresh": "Começar partida nova",
+      "capacity": {
+        "score": "Você {you}, adversário {them}",
+        "opponent": "Contra {opponent}",
+        "idleSeconds": "Última atividade há {count, plural, one {# segundo} other {# segundos}}",
+        "idleMinutes": "Última atividade há {count, plural, one {# minuto} other {# minutos}}",
+        "resume": "Retomar",
+        "replace": "Encerrar e substituir"
+      },
+      "rateCountdown": "Tente novamente em {count, plural, one {# segundo} other {# segundos}}.",
       "byok": {
         "label": "Sua chave OpenRouter",
         "placeholder": "sk-or-…",
@@ -392,7 +405,25 @@
         "SESSION_LIMIT_REACHED": {
           "default": {
             "title": "O limite de mesas foi atingido.",
-            "description": "O serviço tem partidas ativas demais para este navegador. Feche uma partida antiga, espere um pouco e tente de novo."
+            "description": "Este navegador tem partidas demais em andamento. Retome ou encerre e substitua uma delas, ou espere uma partida expirar."
+          }
+        },
+        "RATE_LIMITED": {
+          "default": {
+            "title": "Muitas partidas iniciadas.",
+            "description": "Este navegador atingiu o limite de partidas iniciadas recentemente. Aguarde antes de tentar novamente."
+          }
+        },
+        "MATCH_CHANGED": {
+          "default": {
+            "title": "A partida selecionada mudou.",
+            "description": "Essa mesa avançou enquanto a nova partida estava sendo aberta. Confira a partida antes de escolher substituí-la novamente."
+          }
+        },
+        "MATCH_REPLACEMENT_UNAVAILABLE": {
+          "default": {
+            "title": "A partida selecionada está indisponível.",
+            "description": "Não foi possível abrir a mesa escolhida para substituição. Escolha outra mesa ou comece novamente."
           }
         },
         "BOT_PROVIDER_UNAVAILABLE": {

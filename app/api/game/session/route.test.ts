@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
+import { NextResponse } from 'next/server.js'
 
 import { POST } from './route.ts'
+import { POST as resumeSession } from './[matchId]/resume/route.ts'
+import { setAnonymousSubjectCookie } from '../../../../src/server/anonymous-subject.ts'
 
 const originalFetch = globalThis.fetch
 
@@ -11,6 +14,13 @@ afterEach(() => {
 
 test('create session returns 429 payload when active match quota is exceeded', async () => {
   const fetchCalls: string[] = []
+  const matches = [{
+    match_id: 'in-progress',
+    score: { '0': 5, '1': 3 },
+    bot_kind: 'heuristic',
+    human_player: 0,
+    idle_seconds: 90,
+  }]
 
   globalThis.fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
@@ -22,6 +32,7 @@ test('create session returns 429 payload when active match quota is exceeded', a
     return jsonResponse(429, {
       code: 'SESSION_LIMIT_REACHED',
       message: 'too many active matches for this browser',
+      matches,
     })
   }
 
@@ -40,6 +51,7 @@ test('create session returns 429 payload when active match quota is exceeded', a
     details: {
       code: 'SESSION_LIMIT_REACHED',
       message: 'too many active matches for this browser',
+      matches,
     },
   })
   assert.equal(fetchCalls.length, 1)
@@ -68,13 +80,14 @@ test('repeated create attempts return the route-level RATE_LIMITED payload', asy
           human_player: body.human_player,
           bot_player: body.human_player === 0 ? 1 : 0,
           state: { id: 'match-1' },
-          public_view: { id: 'match-1' },
+          public_view: { hand: null, winner: null },
         })
       }
 
       return jsonResponse(429, {
         code: 'RATE_LIMITED',
         message: 'too many matches created recently for this browser',
+        retry_after_seconds: 45,
       })
     }
 
@@ -94,6 +107,7 @@ test('repeated create attempts return the route-level RATE_LIMITED payload', asy
       return jsonResponse(200, [])
     }
 
+    if (url.endsWith('/matches/match-1/session')) return new Response(null, { status: 404 })
     if (url.endsWith('/matches/match-1/meta')) {
       return jsonResponse(200, {
         human_player: 0,
@@ -138,6 +152,7 @@ test('repeated create attempts return the route-level RATE_LIMITED payload', asy
     details: {
       code: 'RATE_LIMITED',
       message: 'too many matches created recently for this browser',
+      retry_after_seconds: 45,
     },
   })
   assert.equal(createAttemptCount, 2)
@@ -278,7 +293,7 @@ test('create session passes the selected LLM model through to the engine', async
         human_player: body.human_player,
         bot_player: body.human_player === 0 ? 1 : 0,
         state: { id: 'match-openai-1' },
-        public_view: { id: 'match-openai-1' },
+        public_view: { hand: null, winner: null },
       })
     }
 
@@ -298,6 +313,7 @@ test('create session passes the selected LLM model through to the engine', async
       return jsonResponse(200, [])
     }
 
+    if (url.endsWith('/matches/match-openai-1/session')) return new Response(null, { status: 404 })
     if (url.endsWith('/matches/match-openai-1/meta')) {
       return jsonResponse(200, {
         human_player: 0,
@@ -332,6 +348,7 @@ test('create session passes the selected LLM model through to the engine', async
     'http://127.0.0.1:4000/engine/llm-providers',
     'http://127.0.0.1:4000/bot-matches',
     'http://127.0.0.1:4000/matches/match-openai-1/start-hand/random',
+    'http://127.0.0.1:4000/matches/match-openai-1/session',
     'http://127.0.0.1:4000/matches/match-openai-1/meta',
     'http://127.0.0.1:4000/matches/match-openai-1',
     'http://127.0.0.1:4000/matches/match-openai-1/public-view',
@@ -358,7 +375,7 @@ test('create session starts solver matches at 10-10 and everything else at 0-0',
         human_player: body.human_player,
         bot_player: body.human_player === 0 ? 1 : 0,
         state: { id: matchId },
-        public_view: { id: matchId },
+        public_view: { hand: null, winner: null },
       })
     }
 
@@ -366,6 +383,7 @@ test('create session starts solver matches at 10-10 and everything else at 0-0',
     if (url.endsWith('/public-view')) return jsonResponse(200, { board: 'public' })
     if (url.endsWith('/players/0/view')) return jsonResponse(200, { board: 'player' })
     if (url.endsWith('/legal-actions')) return jsonResponse(200, [])
+    if (url.endsWith('/session')) return new Response(null, { status: 404 })
     if (url.endsWith('/meta')) return jsonResponse(200, { human_player: 0, bot_player: 1 })
     if (/\/matches\/match-\d+$/.test(url)) return jsonResponse(200, { id: 'match' })
 
@@ -395,6 +413,130 @@ test('create session starts solver matches at 10-10 and everything else at 0-0',
     { '0': 0, '1': 0 },
   ])
 })
+
+test('atomic creates forward the request and replacement IDs and can replay a lost response without redealing', async () => {
+  // The launcher proxy sets this signed identity before the very first start.
+  const subject = 'a'.repeat(32)
+  const cookie = signedCookie(subject)
+  const createBodies: unknown[] = []
+  let createAttempts = 0
+  globalThis.fetch = async (input, init) => {
+    const url = String(input)
+    if (url.endsWith('/bot-matches')) {
+      createAttempts += 1
+      const body = JSON.parse(String(init?.body ?? '{}'))
+      createBodies.push(body)
+      if (createAttempts === 1) {
+        // The engine committed the match, but the connection was lost before
+        // the BFF could receive the result. The next call replays it.
+        throw new Error('connection lost')
+      }
+      return jsonResponse(200, {
+        match_id: 'atomic-match',
+        human_player: 0,
+        bot_player: 1,
+        state: { current_hand: {} },
+        public_view: { hand: {}, winner: null },
+      })
+    }
+    assert.equal(new Headers(init?.headers).get('x-truco-anonymous-subject'), subject)
+    if (url.endsWith('/matches/atomic-match/session')) return new Response(null, { status: 404 })
+    if (url.endsWith('/matches/atomic-match/meta')) {
+      return jsonResponse(200, { human_player: 0, bot_player: 1 })
+    }
+    if (url.endsWith('/matches/atomic-match')) return jsonResponse(200, { current_hand: {} })
+    if (url.endsWith('/public-view')) return jsonResponse(200, { hand: {}, winner: null })
+    if (url.endsWith('/players/0/view')) return jsonResponse(200, { board: 'player' })
+    if (url.endsWith('/legal-actions')) return jsonResponse(200, [])
+    throw new Error(`Unexpected fetch: ${url}`)
+  }
+
+  const request = () => new Request('http://localhost/api/game/session', {
+    method: 'POST',
+    headers: { cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      startingDealer: 1,
+      botKind: 'heuristic',
+      requestId: 'new-start-request',
+      replaceMatchId: 'old-match',
+    }),
+  })
+
+  const lostResponse = await POST(request())
+  assert.equal(lostResponse.status, 503)
+  const replayed = await POST(request())
+  assert.equal(replayed.status, 200)
+  assert.equal((await replayed.json()).matchId, 'atomic-match')
+  assert.deepEqual(createBodies, [
+    {
+      starting_dealer: 1, score: { '0': 0, '1': 0 }, human_player: 0,
+      bot_kind: 'heuristic', owner_subject: subject, request_id: 'new-start-request',
+      replace_match_id: 'old-match', start_hand: true,
+    },
+    {
+      starting_dealer: 1, score: { '0': 0, '1': 0 }, human_player: 0,
+      bot_kind: 'heuristic', owner_subject: subject, request_id: 'new-start-request',
+      replace_match_id: 'old-match', start_hand: true,
+    },
+  ])
+})
+
+test('explicit resume renews an owned session and supports the legacy server', async () => {
+  const subject = 'b'.repeat(32)
+  const cookie = signedCookie(subject)
+  let resumeStatus = 200
+  let resumeErrorCode: string | undefined
+  const fetchCalls: string[] = []
+  globalThis.fetch = async (input, init) => {
+    const url = String(input)
+    fetchCalls.push(url)
+    assert.equal(new Headers(init?.headers).get('x-truco-anonymous-subject'), subject)
+    if (url.endsWith('/matches/owned/resume')) {
+      assert.equal(init?.method, 'POST')
+      if (resumeErrorCode) return jsonResponse(resumeStatus, { code: resumeErrorCode, message: 'resume failed' })
+      if (resumeStatus === 404) return new Response(null, { status: 404 })
+      return jsonResponse(200, { hand: {}, winner: null })
+    }
+    if (url.endsWith('/matches/owned/meta')) return jsonResponse(200, { human_player: 0, bot_player: 1 })
+    if (url.endsWith('/matches/owned')) return jsonResponse(200, { current_hand: {} })
+    if (url.endsWith('/public-view')) return jsonResponse(200, { hand: {}, winner: null })
+    if (url.endsWith('/players/0/view')) return jsonResponse(200, { board: 'player' })
+    if (url.endsWith('/legal-actions')) return jsonResponse(200, [])
+    throw new Error(`Unexpected fetch: ${url}`)
+  }
+  const resume = () => resumeSession(
+    new Request('http://localhost/api/game/session/owned/resume', { method: 'POST', headers: { cookie } }),
+    { params: Promise.resolve({ matchId: 'owned' }) },
+  )
+
+  for (const status of [200, 404]) {
+    resumeStatus = status
+    fetchCalls.length = 0
+    const response = await resume()
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).matchId, 'owned')
+    assert.match(fetchCalls[0], /\/matches\/owned\/resume$/)
+    assert.match(fetchCalls[1], /\/matches\/owned\/meta$/)
+  }
+
+  for (const [status, code] of [[403, 'MATCH_FORBIDDEN'], [404, 'MATCH_NOT_FOUND'], [410, 'MATCH_EXPIRED']] as const) {
+    resumeStatus = status
+    resumeErrorCode = code
+    fetchCalls.length = 0
+    const response = await resume()
+    assert.equal(response.status, status)
+    assert.equal((await response.json()).code, code)
+    assert.equal(fetchCalls.length, 1)
+  }
+})
+
+function signedCookie(subject: string) {
+  const response = NextResponse.json({})
+  setAnonymousSubjectCookie(response, subject)
+  const cookie = response.headers.get('set-cookie')
+  assert.ok(cookie)
+  return cookie
+}
 
 function jsonResponse(status: number, body: unknown) {
   return new Response(JSON.stringify(body), {

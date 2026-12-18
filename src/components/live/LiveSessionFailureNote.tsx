@@ -1,6 +1,8 @@
 import { useTranslations } from 'next-intl'
+import { useEffect, useRef, useState } from 'react'
 
 import type { SessionFailureState } from '../../lib/use-live-game-session'
+import { isBotKind } from '../../lib/live-bot-selection'
 import './LiveSessionFailureNote.css'
 
 type LiveSessionFailureNoteProps = {
@@ -10,6 +12,8 @@ type LiveSessionFailureNoteProps = {
   onRetry: () => void
   onStartFresh: () => void
   onDismiss: () => void
+  onResumeMatch?: (matchId: string) => void
+  onReplaceMatch?: (matchId: string) => void
   // Bring-your-own-key, shown inline when the shared key is exhausted so the fix
   // is one step away instead of buried in Settings.
   apiKeyValue?: string
@@ -19,10 +23,16 @@ type LiveSessionFailureNoteProps = {
 
 function copyKeyForFailure(failure: SessionFailureState) {
   switch (failure.code) {
+    case 'MATCH_EXPIRED':
+    case 'MATCH_NOT_FOUND':
+    case 'MATCH_FORBIDDEN':
+      return 'MATCH_REPLACEMENT_UNAVAILABLE'
     case 'ENGINE_REJECTED_REQUEST':
     case 'ENGINE_TIMEOUT':
     case 'ENGINE_UNAVAILABLE':
     case 'SESSION_LIMIT_REACHED':
+    case 'RATE_LIMITED':
+    case 'MATCH_CHANGED':
     case 'BOT_PROVIDER_UNAVAILABLE':
     case 'BOT_MODEL_REQUIRED':
     case 'BOT_MODEL_UNAVAILABLE':
@@ -58,12 +68,34 @@ export function LiveSessionFailureNote({
   onRetry,
   onStartFresh,
   onDismiss,
+  onResumeMatch,
+  onReplaceMatch,
   apiKeyValue,
   onApiKeyChange,
   onUseApiKey,
 }: LiveSessionFailureNoteProps) {
   const tCommon = useTranslations('Common')
   const t = useTranslations('Live.failure')
+  const tBot = useTranslations('Bot')
+  const noteRef = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    if (!failure.startFailure) return
+    noteRef.current?.focus({ preventScroll: true })
+    noteRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [failure.startFailure, failure.code])
+  const [now, setNow] = useState(Date.now)
+  const retryAt = failure.retryAt
+  useEffect(() => {
+    if (retryAt == null || retryAt <= Date.now()) return
+    const interval = window.setInterval(() => {
+      setNow(Date.now())
+      if (retryAt <= Date.now()) window.clearInterval(interval)
+    }, 250)
+    return () => window.clearInterval(interval)
+  }, [retryAt])
+  const retrySeconds = retryAt == null ? 0 : Math.max(0, Math.ceil((retryAt - Math.max(now, Date.now())) / 1000))
+  const capacity = failure.code === 'SESSION_LIMIT_REACHED'
+  const rateLimited = failure.code === 'RATE_LIMITED'
   const copyKey = copyKeyForFailure(failure)
   // When the shared key is exhausted, offer the key inline instead of a retry
   // that would just hit the same 402.
@@ -82,6 +114,8 @@ export function LiveSessionFailureNote({
 
   return (
     <section
+      ref={noteRef}
+      tabIndex={-1}
       className={[
         'farol-session-failure',
         hasSession ? 'is-inline' : 'is-stage',
@@ -105,6 +139,34 @@ export function LiveSessionFailureNote({
         <p className="fsfn-note__copy">
           {t(`copy.${copyKey}.${copyScope}.description`)}
         </p>
+
+        {capacity && Boolean(failure.capacityMatches?.length) && (
+          <ul className="fsfn-capacity-matches" data-testid="capacity-matches">
+            {failure.capacityMatches?.map((match) => (
+              <li key={match.match_id}>
+                <div>
+                  <strong>{t('capacity.score', {
+                    you: match.score[String(match.human_player) as '0' | '1'],
+                    them: match.score[match.human_player === 0 ? '1' : '0'],
+                  })}</strong>
+                  <span>{t('capacity.opponent', {
+                    opponent: isBotKind(match.bot_kind) ? tBot(`kind.${match.bot_kind}.label`) : match.bot_kind,
+                  })}</span>
+                  <span>{match.idle_seconds < 60
+                    ? t('capacity.idleSeconds', { count: Math.floor(match.idle_seconds) })
+                    : t('capacity.idleMinutes', { count: Math.floor(match.idle_seconds / 60) })}</span>
+                </div>
+                <div className="fsfn-capacity-actions">
+                  {onResumeMatch && <button type="button" className="fsfn-button fsfn-button--primary" onClick={() => onResumeMatch(match.match_id)}>{t('capacity.resume')}</button>}
+                  {onReplaceMatch && <button type="button" className="fsfn-button fsfn-button--secondary" disabled={isStartDisabled} onClick={() => onReplaceMatch(match.match_id)}>{t('capacity.replace')}</button>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {rateLimited && retryAt != null && retrySeconds > 0 && (
+          <p className="fsfn-countdown" data-testid="rate-limit-countdown">{t('rateCountdown', { count: retrySeconds })}</p>
+        )}
 
         {showByok && (
           <div className="fsfn-byok">
@@ -144,7 +206,7 @@ export function LiveSessionFailureNote({
             <button
               type="button"
               className="fsfn-button fsfn-button--primary"
-              disabled={failure.retryAction === 'start-match' && isStartDisabled}
+              disabled={retrySeconds > 0 || (failure.retryAction === 'start-match' && isStartDisabled)}
               onClick={onRetry}
             >
               {retryLabelKey(failure) === 'tryAgain'
@@ -152,7 +214,7 @@ export function LiveSessionFailureNote({
                 : t(retryLabelKey(failure))}
             </button>
           )}
-          {!hasSession && (
+          {!hasSession && !capacity && !rateLimited && (
             <button
               type="button"
               className="fsfn-button fsfn-button--secondary"

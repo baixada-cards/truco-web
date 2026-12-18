@@ -260,6 +260,7 @@ export function Card({
     }
 
     const handleWindowPointerUp = (event: PointerEvent) => {
+      if (!event.isPrimary) return
       handlePrimaryRelease('pointer', event.clientX, event.clientY)
     }
 
@@ -300,6 +301,7 @@ export function Card({
   }
 
   const handlePointerDown = (e: React.PointerEvent) => {
+    if (!e.isPrimary) return
     if (e.button === 2) {
       e.preventDefault()
       beginSecondaryHide(e.timeStamp)
@@ -314,11 +316,13 @@ export function Card({
   }
 
   const handlePointerUp = (e: React.PointerEvent) => {
+    if (!e.isPrimary) return
     if (isDogEarTarget(e.target)) return
     handlePrimaryRelease('pointer', e.clientX, e.clientY)
   }
 
   const handleMouseDown = (e: React.MouseEvent) => {
+    if (typeof window.PointerEvent !== 'undefined') return
     if (e.button === 2) {
       e.preventDefault()
       beginSecondaryHide(e.timeStamp)
@@ -330,6 +334,7 @@ export function Card({
   }
 
   const handleMouseUp = (e: React.MouseEvent) => {
+    if (typeof window.PointerEvent !== 'undefined') return
     if (isDogEarTarget(e.target)) return
     handlePrimaryRelease('mouse', e.clientX, e.clientY)
   }
@@ -356,7 +361,8 @@ export function Card({
         onPointerUp={handlePointerUp}
         onMouseDown={handleMouseDown}
         onMouseUp={handleMouseUp}
-        onPointerCancel={() => {
+        onPointerCancel={(event) => {
+          if (!event.isPrimary) return
           pointerStartRef.current = null
           pressSourceRef.current = null
           clearWindowReleaseListeners()

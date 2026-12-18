@@ -27,6 +27,8 @@ test('seeded session forwards snake_case fields to the engine and skips start-ha
         villain_hand: number[] | null
         history: Array<{ seat: 0 | 1; kind: string; class?: number; to?: number }>
         owner_subject?: string
+        request_id?: string
+        replace_match_id?: string
       }
 
       assert.deepEqual(body.hero_hand, [1, 2, 3])
@@ -34,6 +36,8 @@ test('seeded session forwards snake_case fields to the engine and skips start-ha
       assert.deepEqual(body.score, { '0': 2, '1': 4 })
       assert.deepEqual(body.history, [{ seat: 0, kind: 'play_face_up', class: 7 }])
       assert.ok(body.owner_subject)
+      assert.equal(body.request_id, 'seeded-start-request')
+      assert.equal(body.replace_match_id, 'previous-match')
 
       return jsonResponse(200, {
         match_id: 'match-seeded-1',
@@ -45,6 +49,7 @@ test('seeded session forwards snake_case fields to the engine and skips start-ha
       })
     }
 
+    if (url.endsWith('/matches/match-seeded-1/session')) return new Response(null, { status: 404 })
     if (url.endsWith('/matches/match-seeded-1/meta')) {
       return jsonResponse(200, { human_player: 0, bot_player: 1 })
     }
@@ -82,6 +87,8 @@ test('seeded session forwards snake_case fields to the engine and skips start-ha
         history: [{ seat: 0, kind: 'play_face_up', class: 7 }],
         botKind: 'heuristic',
         seed: 42,
+        requestId: 'seeded-start-request',
+        replaceMatchId: 'previous-match',
       }),
     }),
   )

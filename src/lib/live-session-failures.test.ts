@@ -47,3 +47,27 @@ test('an exhausted shared key nudges toward bring-your-own-key', () => {
   const byStatus = toLiveSessionFailure(new SessionRequestError('402', undefined, 402))
   assert.equal(byStatus.code, 'LLM_PROVIDER_EXHAUSTED')
 })
+
+test('capacity and rate errors retain their distinct recovery details', () => {
+  const match = { match_id: 'table-2', score: { '0': 5, '1': 9 }, bot_kind: 'heuristic', human_player: 1, idle_seconds: 120 }
+  const capacity = toLiveSessionFailure(new SessionRequestError('Full', 'SESSION_LIMIT_REACHED', 429, {
+    code: 'SESSION_LIMIT_REACHED',
+    details: { matches: [match, { match_id: 'incomplete' }] },
+  }))
+  assert.equal(capacity.code, 'SESSION_LIMIT_REACHED')
+  assert.deepEqual(capacity.capacityMatches, [match])
+  assert.equal(capacity.retryAt, undefined)
+
+  const before = Date.now()
+  const rate = toLiveSessionFailure(new SessionRequestError('Wait', 'RATE_LIMITED', 429, {
+    code: 'RATE_LIMITED',
+    details: { retry_after_seconds: 15 },
+  }))
+  assert.equal(rate.code, 'RATE_LIMITED')
+  assert.ok(rate.retryAt != null && rate.retryAt >= before + 15_000 && rate.retryAt <= Date.now() + 15_000)
+  assert.equal(rate.capacityMatches, undefined)
+
+  const legacy = toLiveSessionFailure(new SessionRequestError('Full', 'SESSION_LIMIT_REACHED', 429))
+  assert.equal(legacy.code, 'SESSION_LIMIT_REACHED')
+  assert.equal(legacy.capacityMatches, undefined)
+})

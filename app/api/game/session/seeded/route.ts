@@ -33,6 +33,8 @@ type SeededSessionRequestBody = {
   // here; it transits to the engine in plaintext.
   apiKey?: string
   seed?: number
+  requestId?: string
+  replaceMatchId?: string
 }
 
 function validateSeededSessionBody(body: SeededSessionRequestBody) {
@@ -136,6 +138,8 @@ export async function POST(request: Request) {
         api_key: body.apiKey,
         seed: body.seed,
         owner_subject: anonymousSubject.subject,
+        request_id: body.requestId,
+        replace_match_id: body.replaceMatchId,
       },
     })
 

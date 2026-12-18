@@ -362,6 +362,7 @@ export function FarolTable({
   villainHandSlot,
   heroHandSlot,
   decisionRailSlot,
+  pendingActionStatus,
 }: {
   heroScore: number
   villainScore: number
@@ -425,6 +426,7 @@ export function FarolTable({
   villainHandSlot: ReactNode
   heroHandSlot: ReactNode
   decisionRailSlot: ReactNode
+  pendingActionStatus?: string | null
 }) {
   const tActions = useTranslations('Live.actions')
   const tTable = useTranslations('Live.table')
@@ -1055,6 +1057,11 @@ export function FarolTable({
 
       {/* Stake peg */}
       {stakeNode}
+      {pendingActionStatus && (
+        <span className="ft-pending-action" role="status" data-testid="live-pending-action">
+          {pendingActionStatus}
+        </span>
+      )}
 
       {/* Hero hand */}
       <div className="ft-hero-hand">

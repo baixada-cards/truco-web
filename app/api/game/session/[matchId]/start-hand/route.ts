@@ -1,14 +1,8 @@
 import { NextResponse } from 'next/server.js'
 
-import {
-  requireAnonymousSubject,
-  withAnonymousSubjectHeader,
-} from '../../../../../../src/server/anonymous-subject'
-import {
-  EngineServiceRequestError,
-  jsonEngineRequest,
-} from '../../../../../../src/server/engine-service'
-import { loadSessionPayload } from '../../../../../../src/server/game-session'
+import { requireAnonymousSubject } from '../../../../../../src/server/anonymous-subject'
+import { EngineServiceRequestError } from '../../../../../../src/server/engine-service'
+import { mutateSession } from '../../../../../../src/server/game-session'
 import { engineErrorResponse, recoverWithSessionRefresh } from '../../../../../../src/server/route-error'
 
 const recoverableStartHandCodes = new Set([
@@ -31,18 +25,11 @@ export async function POST(
       viraRank?: string
     }
 
-    await jsonEngineRequest(`/matches/${matchId}/start-hand/random`, {
-      method: 'POST',
-      headers: withAnonymousSubjectHeader(undefined, ownerSubject),
-      json: {
-        defer_bot_eleven: body.deferBotEleven === true,
-        vira_rank: typeof body.viraRank === 'string' ? body.viraRank : undefined,
-      },
+    const payload = await mutateSession(matchId, ownerSubject, 'start-hand/random', {
+      defer_bot_eleven: body.deferBotEleven === true,
+      vira_rank: body.viraRank,
     })
-
-    return NextResponse.json(
-      await loadSessionPayload(matchId, { ownerSubject }),
-    )
+    return NextResponse.json(payload)
   } catch (error) {
     if (
       error instanceof EngineServiceRequestError &&

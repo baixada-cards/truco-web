@@ -252,7 +252,7 @@ export type LlmProviderCatalog = {
   note?: string | null
 }
 
-export async function createBotSession(options?: {
+export type CreateBotSessionOptions = {
   humanPlayer?: 0 | 1
   startingDealer?: 0 | 1
   botKind?: BotKind
@@ -262,8 +262,16 @@ export async function createBotSession(options?: {
   // client-side. Transits the BFF in plaintext (see the create-session route).
   apiKey?: string
   seed?: number
+  requestId?: string
+  replaceMatchId?: string
   signal?: AbortSignal
-}) {
+}
+
+export function createStartRequestId() {
+  return crypto.randomUUID()
+}
+
+export async function createBotSession(options?: CreateBotSessionOptions) {
   return engineFetch<SessionPayload>('', {
     method: 'POST',
     signal: options?.signal,
@@ -275,6 +283,8 @@ export async function createBotSession(options?: {
       botModel: options?.botModel,
       apiKey: options?.apiKey,
       seed: options?.seed,
+      requestId: options?.requestId,
+      replaceMatchId: options?.replaceMatchId,
     },
   })
 }
@@ -295,7 +305,7 @@ export type SeededHistoryEntry = {
   to?: number
 }
 
-export async function createSeededBotSession(options: {
+export type CreateSeededBotSessionOptions = {
   humanPlayer?: 0 | 1
   score: { '0': number; '1': number }
   dealer: 0 | 1
@@ -310,8 +320,12 @@ export async function createSeededBotSession(options: {
   // client-side. Transits the BFF in plaintext (see the create-session route).
   apiKey?: string
   seed?: number
+  requestId?: string
+  replaceMatchId?: string
   signal?: AbortSignal
-}) {
+}
+
+export async function createSeededBotSession(options: CreateSeededBotSessionOptions) {
   return engineFetch<SessionPayload & { villainSampling?: VillainSampling }>('/seeded', {
     method: 'POST',
     signal: options.signal,
@@ -328,6 +342,8 @@ export async function createSeededBotSession(options: {
       botModel: options.botModel,
       apiKey: options.apiKey,
       seed: options.seed,
+      requestId: options.requestId,
+      replaceMatchId: options.replaceMatchId,
     },
   })
 }
@@ -344,6 +360,10 @@ export async function fetchSolverBotStatus(options?: { signal?: AbortSignal }) {
 
 export async function fetchSession(matchId: string, options?: { signal?: AbortSignal }) {
   return engineFetch<SessionPayload>(`/${matchId}`, { signal: options?.signal })
+}
+
+export async function resumeSession(matchId: string, options?: { signal?: AbortSignal }) {
+  return engineFetch<SessionPayload>(`/${matchId}/resume`, { method: 'POST', signal: options?.signal })
 }
 
 export async function applySessionAction(

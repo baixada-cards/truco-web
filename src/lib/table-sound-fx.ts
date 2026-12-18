@@ -2194,11 +2194,32 @@ export function useTableSoundFx({ enabled, volume, themeId = DEFAULT_SOUND_THEME
     if (!AudioContextCtor) return null
 
     if (!audioContextRef.current) {
-      audioContextRef.current = new AudioContextCtor()
+      try {
+        audioContextRef.current = new AudioContextCtor()
+      } catch {
+        // A device may require a user gesture or have no available output.
+        // Leave the context unset so the next gesture can try again.
+        return null
+      }
     }
 
     return audioContextRef.current
   }, [])
+
+  useEffect(() => {
+    if (!enabled || volume <= 0.001 || audioContextRef.current) return
+    // Creating the first context can block a card press for hundreds of ms.
+    // Allocate it while idle. Playback still starts in response to a gesture.
+    const prepare = () => {
+      if (document.visibilityState === 'visible') getAudioContext()
+    }
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(prepare)
+      return () => window.cancelIdleCallback(id)
+    }
+    const id = window.setTimeout(prepare, 250)
+    return () => window.clearTimeout(id)
+  }, [enabled, volume, getAudioContext])
 
   const clearPreviewTimeouts = useCallback(() => {
     for (const timeoutId of previewTimeoutsRef.current) {
@@ -2208,6 +2229,7 @@ export function useTableSoundFx({ enabled, volume, themeId = DEFAULT_SOUND_THEME
   }, [])
 
   const primeSound = useCallback(() => {
+    if (!enabledRef.current || volumeRef.current <= 0.001) return
     const context = getAudioContext()
     if (!context) return
 
@@ -2225,13 +2247,12 @@ export function useTableSoundFx({ enabled, volume, themeId = DEFAULT_SOUND_THEME
       stake,
       themeId: overrideThemeId,
     } = options
-    if (!force && !enabledRef.current) return
+    if ((!force && !enabledRef.current) || volumeRef.current <= 0.001) return
 
     const context = getAudioContext()
     if (!context) return
 
     const nextVolume = clampVolume(volumeRef.current)
-    if (nextVolume <= 0.001) return
 
     void context.resume().catch(() => {})
 

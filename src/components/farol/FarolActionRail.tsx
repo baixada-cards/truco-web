@@ -128,6 +128,7 @@ export function FarolActionRail({
       data-stake-fx-action={stakeFx?.action ?? ''}
       data-stake-fx-actor={stakeFx?.actor ?? ''}
       aria-label={t('decision')}
+      aria-busy={isPending || isAutoStartingHand}
     >
       {hint && (
         <div className="td-rail-hint" role="status">

@@ -1,15 +1,9 @@
 import { NextResponse } from 'next/server.js'
 
-import {
-  requireAnonymousSubject,
-  withAnonymousSubjectHeader,
-} from '../../../../../../src/server/anonymous-subject'
+import { requireAnonymousSubject } from '../../../../../../src/server/anonymous-subject'
 import { debugLogServer } from '../../../../../../src/server/debug-log.ts'
-import {
-  EngineServiceRequestError,
-  jsonEngineRequest,
-} from '../../../../../../src/server/engine-service'
-import { loadSessionPayload } from '../../../../../../src/server/game-session'
+import { EngineServiceRequestError } from '../../../../../../src/server/engine-service'
+import { mutateSession } from '../../../../../../src/server/game-session'
 import { engineErrorResponse, recoverWithSessionRefresh } from '../../../../../../src/server/route-error'
 
 const recoverableActionCodes = new Set([
@@ -39,24 +33,11 @@ export async function POST(
     })
 
     const engineStart = Date.now()
-    await jsonEngineRequest(`/matches/${matchId}/actions`, {
-      method: 'POST',
-      headers: withAnonymousSubjectHeader(undefined, ownerSubject),
-      json: body.action,
-    })
+    const payload = await mutateSession(matchId, ownerSubject, 'actions', body.action)
     const engineElapsed = Date.now() - engineStart
     await debugLogServer('actions.route.engine.applied', {
       matchId,
       engineElapsedMs: engineElapsed,
-    })
-
-    const loadStart = Date.now()
-    const payload = await loadSessionPayload(matchId, { ownerSubject })
-    const loadElapsed = Date.now() - loadStart
-    await debugLogServer('actions.route.session.loaded', {
-      matchId,
-      loadSessionPayloadMs: loadElapsed,
-      totalRouteMs: Date.now() - routeStart,
     })
 
     return NextResponse.json(payload)

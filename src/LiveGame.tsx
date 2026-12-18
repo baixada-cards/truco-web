@@ -9,13 +9,16 @@ import {
   advanceBotTurns,
   applySessionAction,
   createBotSession,
+  createStartRequestId,
   fetchLlmProviderCatalogs,
   fetchSolverBotStatus,
   fetchSession,
+  resumeSession,
   startNextHand,
   SessionRequestError,
   type BotKind,
   type BotProfile,
+  type CreateBotSessionOptions,
   type LlmProviderCatalog,
   type PlayerSessionView,
   type PublicPlay,
@@ -185,6 +188,8 @@ import {
 type PendingNewMatchRequest = {
   dealerChoice: DealerChoice
 }
+
+type StartMatchAttempt = Omit<CreateBotSessionOptions, 'signal'> & { requestId: string }
 // Route availability is runtime/server-side. Product links are a separate
 // build-time choice so stealth can be reachable without advertising itself.
 const STUDY_LAB_LINKS_ENABLED = process.env.NEXT_PUBLIC_STUDY_LAB_LINKS !== undefined
@@ -201,6 +206,9 @@ const OPPONENT_PLAY_OVERLAY_MS = 300
 const OPENING_VILLAIN_ACTION_DELAY_MS = 650
 const BOT_ELEVEN_DECISION_AFTER_DEAL_MS = 300
 const HERO_RESPONSE_FOLLOW_DELAY_MS = 90
+const HERO_PLAY_MOTION_MS = 240
+const PENDING_ACTION_FEEDBACK_MS = 300
+const MIN_CARD_PENDING_FEEDBACK_MS = 120
 const STAKE_RESPONSE_FOLLOW_DELAY_MS = 600
 const STAKE_RESPONSE_REVEAL_GAP_MS = 160
 const STAKE_RESPONSE_PAYOFF_GAP_MS = 300
@@ -228,6 +236,7 @@ const MATCH_ACTION_TIMEOUT_MS = 11000
 const NEXT_HAND_TIMEOUT_MS = 12000
 const SESSION_RECOVERY_TIMEOUT_MS = 12000
 const PROVIDER_CATALOG_TIMEOUT_MS = 8000
+const SOLVER_STATUS_TIMEOUT_MS = 60_000
 const SESSION_TIMEOUT_RECOVERY_RETRY_DELAY_MS = 900
 const SESSION_TIMEOUT_RECOVERY_ATTEMPTS = 3
 const FAST_MODE_NEXT_HAND_DELAY_MS = 120
@@ -914,7 +923,12 @@ function readStoredLastHandReview(matchId: string) {
 
 function writeStoredLastHandReview(matchId: string, review: StoredLastHandReview) {
   if (typeof window === 'undefined') return
-  window.localStorage.setItem(lastHandReviewStorageKey(matchId), JSON.stringify(review))
+
+  try {
+    window.localStorage.setItem(lastHandReviewStorageKey(matchId), JSON.stringify(review))
+  } catch {
+    return
+  }
 }
 
 function clearStoredLastHandReview(matchId: string) {
@@ -1110,7 +1124,7 @@ function matchNotFoundReasonForFailure(
   failure: SessionFailureState | null,
   isBrowserOnline: boolean,
 ): MatchNotFoundReason | null {
-  if (!failure) return null
+  if (!failure || failure.startFailure) return null
   if (!isBrowserOnline && failure.retryMatchId && failure.code === 'ENGINE_UNAVAILABLE') return 'offline'
   if (failure.code === 'MATCH_EXPIRED') return 'expired'
   if (failure.code === 'MATCH_NOT_FOUND' || failure.code === 'MATCH_FORBIDDEN') return 'notfound'
@@ -1161,8 +1175,10 @@ export default function LiveGame() {
   }, [closeOverlayMenus, setActiveUtilitySurface])
   const [newMatchDealerChoice, setNewMatchDealerChoice] = useState<DealerChoice>('random')
   const [pendingNewMatchRequest, setPendingNewMatchRequest] = useState<PendingNewMatchRequest | null>(null)
+  const startAttemptRef = useRef<StartMatchAttempt | null>(null)
   const [llmProviders, setLlmProviders] = useState<LlmProviderCatalog[]>([])
-  const [solverAvailable, setSolverAvailable] = useState(false)
+  const [solverAvailability, setSolverAvailability] = useState<'loading' | 'available' | 'unavailable'>('loading')
+  const solverAvailable = solverAvailability === 'available'
   const [gamePreferences, setGamePreferences] = useState<LiveGamePreferences>(() => buildDefaultLiveGamePreferences())
   const [soundSettings, setSoundSettings] = useState<LiveSoundSettings>(() => buildDefaultLiveSoundSettings())
   const [strengthGuideDiscovery, setStrengthGuideDiscovery] = useState<StrengthGuideDiscovery>(() => buildDefaultStrengthGuideDiscovery())
@@ -1205,7 +1221,10 @@ export default function LiveGame() {
     ROUND_RESULT_PREVIEW_MS,
     FAST_MODE_ROUND_RESULT_PREVIEW_MS,
   )
-  const heroPlayMotionSettleMs = Math.max(480, layoutMoveDurationS * 1000 + 220)
+  const heroPlayMotionSettleMs = withFastMode(HERO_PLAY_MOTION_MS)
+  const heroResponseFollowDelayMs = withFastMode(HERO_RESPONSE_FOLLOW_DELAY_MS)
+  const postRoundStakeRevealGapMs = withFastMode(POST_ROUND_STAKE_REVEAL_GAP_MS)
+  const acceptResponseFollowDelayMs = withFastMode(ACCEPT_RESPONSE_FOLLOW_DELAY_MS)
   const handEndGlowMs = withFastMode(HAND_END_GLOW_MS, FAST_MODE_HAND_END_GLOW_MS)
   const handEndTransferMs = withFastMode(HAND_END_TRANSFER_MS, FAST_MODE_HAND_END_TRANSFER_MS)
   const handEndLandMs = withFastMode(HAND_END_LAND_MS, FAST_MODE_HAND_END_LAND_MS)
@@ -1275,10 +1294,19 @@ export default function LiveGame() {
   // solved-strategy opponent option in the launcher.
   useEffect(() => {
     let cancelled = false
-    fetchSolverBotStatus()
-      .then((status) => { if (!cancelled) setSolverAvailable(status.enabled) })
-      .catch(() => { if (!cancelled) setSolverAvailable(false) })
-    return () => { cancelled = true }
+    const controller = new AbortController()
+    withClientTimeout(
+      fetchSolverBotStatus({ signal: controller.signal }),
+      SOLVER_STATUS_TIMEOUT_MS,
+      'Checking solver availability took too long.',
+      controller,
+    )
+      .then((status) => { if (!cancelled) setSolverAvailability(status.enabled ? 'available' : 'unavailable') })
+      .catch(() => { if (!cancelled) setSolverAvailability('unavailable') })
+    return () => {
+      cancelled = true
+      controller.abort()
+    }
   }, [])
   // Deep link from the study lab: ?bot=solver preselects the solved-strategy
   // opponent once its artifacts are confirmed available. Applied once.
@@ -1337,6 +1365,7 @@ export default function LiveGame() {
   const [pendingVillainRevealCount, setPendingVillainRevealCount] = useState(1)
   const [opponentRevealInFlight, setOpponentRevealInFlight] = useState(false)
   const [heroPlayMotionActive, setHeroPlayMotionActive] = useState(false)
+  const [showPendingActionFeedback, setShowPendingActionFeedback] = useState(false)
   const [stakeFx, setStakeFx] = useState<StakeFx | null>(null)
   const [readyMatchCompleteResultKey, setReadyMatchCompleteResultKey] = useState<string | null>(null)
   const [visibleMatchWinner, setVisibleMatchWinner] = useState<Seat | null>(null)
@@ -1555,7 +1584,7 @@ export default function LiveGame() {
   const displayedMatchCompleteWinner = visibleMatchWinner ?? devMatchCompleteScreenWinner
   const isDevMatchCompleteScreen = visibleMatchWinner == null && devMatchCompleteScreenWinner != null
   const { playSound, previewSound, previewThemeReel, primeSound } = useTableSoundFx({
-    enabled: soundSettings.soundEnabled,
+    enabled: didHydrateStoredUiSettings && soundSettings.soundEnabled,
     volume: soundSettings.soundVolume,
     themeId: soundSettings.soundTheme,
     fastMode: fastModeEnabled,
@@ -1590,16 +1619,19 @@ export default function LiveGame() {
     isLoadingProviders,
     providerLoadIssue,
   })
-  const matchStartBlocked = Boolean(llmSelectionIssue)
+  const solverSelectionIssue = selectedBotKind === 'solver' && !solverAvailable
+    ? tBot(solverAvailability === 'loading' ? 'provider.solverChecking' : 'provider.solverUnavailable')
+    : null
+  const matchStartBlocked = Boolean(llmSelectionIssue || solverSelectionIssue)
   const matchStartDisabled = isPending || isAutoStartingHand || isDealingCards || matchStartBlocked
-  const providerStatusCopy = isLlmBotKind(selectedBotKind)
+  const providerStatusCopy = solverSelectionIssue ?? (isLlmBotKind(selectedBotKind)
     ? isLoadingProviders
       ? tBot('provider.loadingModels')
       : llmSelectionIssue ??
         selectedProvider?.note ??
         tBot('model.chooseConfigured')
-    : null
-  const showBotProviderStatus = isLlmBotKind(selectedBotKind) || Boolean(providerLoadIssue)
+    : null)
+  const showBotProviderStatus = Boolean(solverSelectionIssue) || isLlmBotKind(selectedBotKind) || Boolean(providerLoadIssue)
 
   const handleBotKindChange = useCallback((nextKind: BotKind) => {
     setSelectedBotKind(nextKind)
@@ -1856,35 +1888,27 @@ export default function LiveGame() {
       return resolvedFallbackDelayMs
     }
 
-    return Math.max(resolvedFallbackDelayMs, readyAt - nowMs())
+    return Math.max(0, readyAt - nowMs())
   }, [])
 
   const triggerHeroPlayMotion = useCallback(() => {
     clearHeroPlayMotionTimeout()
-    heroPlayRevealReadyAtRef.current = nowMs() + heroPlayMotionSettleMs + HERO_RESPONSE_FOLLOW_DELAY_MS
+    heroPlayRevealReadyAtRef.current = nowMs() + heroPlayMotionSettleMs + heroResponseFollowDelayMs
+    if (heroPlayMotionSettleMs === 0) return
     heroPlayMotionElementRef.current =
       currentPlayerCardRef.current ??
       (document.querySelector('[data-testid="hero-table-slot"]') as HTMLElement | null)
     heroPlayMotionElementRef.current?.setAttribute('data-motion-state', 'animating')
     setHeroPlayMotionActive(true)
-  }, [clearHeroPlayMotionTimeout, heroPlayMotionSettleMs])
-
-  const scheduleHeroPlayMotionClear = useCallback(() => {
-    clearHeroPlayMotionTimeout()
     heroPlayMotionTimeoutRef.current = window.setTimeout(() => {
       heroPlayMotionElementRef.current?.setAttribute('data-motion-state', 'idle')
       heroPlayMotionElementRef.current = null
       setHeroPlayMotionActive(false)
       heroPlayMotionTimeoutRef.current = null
     }, heroPlayMotionSettleMs)
-  }, [clearHeroPlayMotionTimeout, heroPlayMotionSettleMs])
+  }, [clearHeroPlayMotionTimeout, heroPlayMotionSettleMs, heroResponseFollowDelayMs])
 
   const startHeroPlayOverlay = useCallback((cardId: string) => {
-    if (heroPlayMotionSettleMs <= 0) {
-      clearHeroPlayOverlay()
-      return
-    }
-
     const fallbackSourceIndex = session?.playerView.hand?.hand.findIndex((card) => card.id === cardId) ?? -1
     const mappedSourceIndex = heroHandSlotIndexByCardIdRef.current.get(cardId)
       ?? (session ? handSlotIndexFromCardId(cardId, session.humanPlayer) : null)
@@ -1908,7 +1932,7 @@ export default function LiveGame() {
         hasTargetSize: Boolean(targetSize),
       })
       clearHeroPlayOverlay()
-      return
+      return false
     }
 
     heroPlayOverlayRunIdRef.current += 1
@@ -1918,7 +1942,7 @@ export default function LiveGame() {
       heroPlayOverlayTimeoutRef.current = null
     }
 
-    setHeroPlayOverlayReadyCardId(null)
+    setHeroPlayOverlayReadyCardId(heroPlayMotionSettleMs === 0 ? cardId : null)
     setHeroPlayOverlay({
       cardId,
       from: {
@@ -1939,11 +1963,14 @@ export default function LiveGame() {
       toBorderRadius: getMotionElementBorderRadius(targetEl),
     })
 
-    heroPlayOverlayTimeoutRef.current = window.setTimeout(() => {
-      if (heroPlayOverlayRunIdRef.current !== runId) return
-      setHeroPlayOverlayReadyCardId(cardId)
-      heroPlayOverlayTimeoutRef.current = null
-    }, heroPlayMotionSettleMs)
+    if (heroPlayMotionSettleMs > 0) {
+      heroPlayOverlayTimeoutRef.current = window.setTimeout(() => {
+        if (heroPlayOverlayRunIdRef.current !== runId) return
+        setHeroPlayOverlayReadyCardId(cardId)
+        heroPlayOverlayTimeoutRef.current = null
+      }, heroPlayMotionSettleMs)
+    }
+    return true
   }, [clearHeroPlayOverlay, heroPlayMotionSettleMs, session])
 
   const clearQueuedOpponentRevealAfterHeroPlay = useCallback(() => {
@@ -2212,6 +2239,21 @@ export default function LiveGame() {
     syncDealVisibilityFromSession,
   ])
 
+  const finishOpponentReveal = useCallback((cardId: string) => {
+    setOpponentPlayOverlay(null)
+    const next = pendingVillainRevealNextRef.current
+    if (next) {
+      pendingVillainRevealNextRef.current = null
+      setPendingVillainRevealCardId((current) => (current === cardId ? next.cardId : current))
+      setPendingVillainRevealCount(next.count)
+    } else {
+      setPendingVillainRevealCardId((current) => (current === cardId ? null : current))
+      setPendingVillainRevealCount(1)
+    }
+    setOpponentRevealInFlight(false)
+    setOpeningVillainActionBlocked(false)
+  }, [])
+
   const startOpponentPlayOverlay = useCallback((
     sourceIndex: number,
     cardId: string,
@@ -2221,9 +2263,9 @@ export default function LiveGame() {
     const soundCue = options?.soundCue ?? 'card_play'
 
     if (opponentPlayOverlayMs <= 0) {
+      opponentPlayRunIdRef.current += 1
       playSound(soundCue)
-      setOpeningVillainActionBlocked(false)
-      clearOpponentPlayAnimation()
+      finishOpponentReveal(cardId)
       return
     }
 
@@ -2249,9 +2291,7 @@ export default function LiveGame() {
       if (!sourceEl || !targetEl) {
         debugLog('startOpponentPlayOverlay.runOverlay.bail.noEl', { sourceIndex, cardId, hasSourceEl: Boolean(sourceEl), hasTargetEl: Boolean(targetEl) })
         if (opponentPlayRunIdRef.current !== runId) return
-        setPendingVillainRevealCardId((current) => (current === cardId ? null : current))
-        setOpponentRevealInFlight(false)
-        setOpeningVillainActionBlocked(false)
+        finishOpponentReveal(cardId)
         return
       }
 
@@ -2261,9 +2301,7 @@ export default function LiveGame() {
       if (!sourceRect || !targetRect) {
         debugLog('startOpponentPlayOverlay.runOverlay.bail.noRect', { sourceIndex, cardId, hasSourceRect: Boolean(sourceRect), hasTargetRect: Boolean(targetRect) })
         if (opponentPlayRunIdRef.current !== runId) return
-        setPendingVillainRevealCardId((current) => (current === cardId ? null : current))
-        setOpponentRevealInFlight(false)
-        setOpeningVillainActionBlocked(false)
+        finishOpponentReveal(cardId)
         return
       }
 
@@ -2289,28 +2327,17 @@ export default function LiveGame() {
 
       window.setTimeout(() => {
         if (opponentPlayRunIdRef.current !== runId) return
-        setOpponentPlayOverlay(null)
-        const next = pendingVillainRevealNextRef.current
-        if (next) {
-          pendingVillainRevealNextRef.current = null
-          setPendingVillainRevealCardId((current) => (current === cardId ? next.cardId : current))
-          setPendingVillainRevealCount(next.count)
-        } else {
-          setPendingVillainRevealCardId((current) => (current === cardId ? null : current))
-        }
-        setOpponentRevealInFlight(false)
+        finishOpponentReveal(cardId)
       }, opponentPlayOverlayMs)
     }
 
     void runOverlay()
-  }, [clearOpponentPlayAnimation, opponentPlayOverlayMs, playSound])
+  }, [finishOpponentReveal, opponentPlayOverlayMs, playSound])
 
   const startQueuedOpponentRevealAfterHeroPlay = useCallback((delayMs: number) => {
     clearQueuedOpponentRevealTimeout()
     const pendingReveal = queuedOpponentRevealAfterHeroPlayRef.current
     if (!pendingReveal) return
-    const resolvedDelayMs = resolveHeroPlayRevealDelayMs(delayMs)
-
     queuedOpponentRevealTimeoutRef.current = window.setTimeout(() => {
       const currentPendingReveal = queuedOpponentRevealAfterHeroPlayRef.current
       if (
@@ -2329,13 +2356,13 @@ export default function LiveGame() {
       startOpponentPlayOverlay(currentPendingReveal.sourceIndex, currentPendingReveal.cardId, {
         soundCue: currentPendingReveal.soundCue,
       })
-    }, resolvedDelayMs)
-  }, [clearQueuedOpponentRevealTimeout, resolveHeroPlayRevealDelayMs, startOpponentPlayOverlay])
+    }, delayMs)
+  }, [clearQueuedOpponentRevealTimeout, startOpponentPlayOverlay])
 
-  const queueOpponentRevealAfterHeroPlay = useCallback((sourceIndex: number, cardId: string, soundCue: OpponentPlaySoundCue) => {
+  const queueOpponentRevealAfterHeroPlay = useCallback((sourceIndex: number, cardId: string, soundCue: OpponentPlaySoundCue, delayMs: number) => {
     queuedOpponentRevealAfterHeroPlayRef.current = { sourceIndex, cardId, soundCue }
-    startQueuedOpponentRevealAfterHeroPlay(heroPlayMotionSettleMs + HERO_RESPONSE_FOLLOW_DELAY_MS)
-  }, [heroPlayMotionSettleMs, startQueuedOpponentRevealAfterHeroPlay])
+    startQueuedOpponentRevealAfterHeroPlay(delayMs)
+  }, [startQueuedOpponentRevealAfterHeroPlay])
 
   const rememberRecentLiveMatch = useCallback((nextSession: SessionPayload) => {
     const nextRecent = buildRecentLiveMatch(nextSession)
@@ -2356,17 +2383,18 @@ export default function LiveGame() {
   }, [])
 
   const handleHeroTableCardLayoutStart = useCallback(() => {
-    heroPlayRevealReadyAtRef.current = nowMs() + layoutMoveDurationS * 1000 + HERO_RESPONSE_FOLLOW_DELAY_MS
+    // The optimistic card overlay already animated this play. Do not reset its
+    // timeline when the authoritative table card replaces it.
+    if (heroPlayRevealReadyAtRef.current != null) return
     setHeroPlayMotionActive(true)
     debugLog('heroLayout.start', {
       hasQueuedReveal: Boolean(queuedOpponentRevealAfterHeroPlayRef.current),
       queuedCardId: queuedOpponentRevealAfterHeroPlayRef.current?.cardId ?? null,
     })
-    if (!queuedOpponentRevealAfterHeroPlayRef.current) return
-    startQueuedOpponentRevealAfterHeroPlay(0)
-  }, [layoutMoveDurationS, startQueuedOpponentRevealAfterHeroPlay])
+  }, [])
 
   const handleHeroTableCardLayoutComplete = useCallback(() => {
+    if (heroPlayRevealReadyAtRef.current != null) return
     clearHeroPlayMotionTimeout()
     heroPlayMotionElementRef.current?.setAttribute('data-motion-state', 'idle')
     heroPlayMotionElementRef.current = null
@@ -2375,13 +2403,7 @@ export default function LiveGame() {
       hasQueuedReveal: Boolean(queuedOpponentRevealAfterHeroPlayRef.current),
       queuedCardId: queuedOpponentRevealAfterHeroPlayRef.current?.cardId ?? null,
     })
-    if (!queuedOpponentRevealAfterHeroPlayRef.current) {
-      heroPlayRevealReadyAtRef.current = null
-      return
-    }
-
-    startQueuedOpponentRevealAfterHeroPlay(0)
-  }, [clearHeroPlayMotionTimeout, startQueuedOpponentRevealAfterHeroPlay])
+  }, [clearHeroPlayMotionTimeout])
 
   const applySessionSnapshot = useCallback((nextSession: SessionPayload, source: SessionSnapshotSource) => {
     const previousSession = previousSessionRef.current ?? (source === 'action' ? session : null)
@@ -2505,15 +2527,23 @@ export default function LiveGame() {
     const heroPlayedIntoVillainRaise = heroJustPlayed &&
       nextStakeFx?.actor === 'villain' &&
       (nextStakeFx.action === 'raise' || nextStakeFx.action === 'reraise')
+    // The server may answer before or after the locally committed card has
+    // reached the table. All dependent presentation uses the remaining time.
+    const heroReplyDelayMs = resolveHeroPlayRevealDelayMs(layoutMoveDurationS * 1000 + heroResponseFollowDelayMs)
+    if (source === 'action' && heroPlayRevealReadyAtRef.current != null && heroReplyDelayMs <= heroResponseFollowDelayMs) {
+      // The card has already landed while the server was working. Replace the
+      // local overlay in the same render as the authoritative card, before a
+      // following villain reveal can paint.
+      clearHeroPlayOverlay()
+    }
     const heroPlayStakeFxDelayMs = heroPlayedIntoVillainRaise
-      ? heroPlayMotionSettleMs + HERO_RESPONSE_FOLLOW_DELAY_MS
+      ? heroReplyDelayMs
       : 0
     const heroLedRoundRaiseDelayMs = heroLedJustCompletedRound && resolvedRoundTransition?.villainCard
-      ? heroPlayMotionSettleMs
-        + HERO_RESPONSE_FOLLOW_DELAY_MS
+      ? heroReplyDelayMs
         + opponentPlayOverlayMs
         + roundResultPreviewMs
-        + POST_ROUND_STAKE_REVEAL_GAP_MS
+        + postRoundStakeRevealGapMs
       : 0
     const roundPreviewStakeFxDelayMs = shouldDelayStakeFx
       ? Math.max(roundResultPreviewMs, heroLedRoundRaiseDelayMs)
@@ -2544,11 +2574,11 @@ export default function LiveGame() {
       (nextStakeFx.action === 'raise' || nextStakeFx.action === 'reraise')
     const opponentPlayAfterAcceptDelayMs = nextStakeFx?.actor === 'hero' &&
       nextStakeFx.action === 'accept'
-      ? ACCEPT_RESPONSE_FOLLOW_DELAY_MS
+      ? acceptResponseFollowDelayMs
       : nextStakeFx?.actor === 'villain' &&
         nextStakeFx.action === 'accept' &&
         optimisticStakeResponseDelayMs > 0
-        ? optimisticStakeResponseDelayMs + ACCEPT_RESPONSE_FOLLOW_DELAY_MS
+        ? optimisticStakeResponseDelayMs + acceptResponseFollowDelayMs
         : 0
     const syntheticStakeResponseFx = forcedStakeResponseFx ?? skippedStakeResponseFx
     const stakeResponseSoundCues: QueuedSoundCue[] = syntheticStakeResponseFx
@@ -2595,7 +2625,7 @@ export default function LiveGame() {
           delayMs: (sound.delayMs ?? 0) + stakeFxDelayMs,
         }
       })
-    const stakeResponsePayoffDelayMs = handEndPayoff && nextStakeFx
+    const stakeResponsePayoffDelayMs = handEndPayoff && nextStakeFx && !fastModeEnabled
       ? stakeFxDelayMs + stakeFxVisibleDurationMs(nextStakeFx) + STAKE_RESPONSE_PAYOFF_GAP_MS
       : 0
     debugLog('applySessionSnapshot.stakeFxDecision', {
@@ -2709,9 +2739,6 @@ export default function LiveGame() {
     setLatchedVillainTableCard(nextVillainTableCard)
     previousSessionRef.current = nextSession
     setUsePostPayoffNextHandDelay(Boolean(handEndPayoff))
-    if (!previousHeroPlay && nextHeroPlay) {
-      triggerHeroPlayMotion()
-    }
     if (shouldDelayOpeningStakeFxUntilAfterDeal) {
       triggerStakeFx(null)
     } else {
@@ -2860,16 +2887,15 @@ export default function LiveGame() {
         if (heroLedJustCompletedRound && resolvedRoundTransition.villainCard) {
           setPendingVillainRevealCardId(resolvedRoundTransition.villainCard.id)
           setOpponentRevealInFlight(false)
-          triggerHeroPlayMotion()
           queueOpponentRevealAfterHeroPlay(
             resolvedOpponentRevealSourceIndex,
             resolvedRoundTransition.villainCard.id,
             cardSoundCueForDisplay(resolvedRoundTransition.villainCard),
+            heroReplyDelayMs,
           )
           const scoreAndMatchFxDelayMs = Math.max(
             stakeResponsePayoffDelayMs,
-            heroPlayMotionSettleMs
-            + HERO_RESPONSE_FOLLOW_DELAY_MS
+            heroReplyDelayMs
             + opponentPlayOverlayMs,
           )
           const runId = startHandEndPayoffSequence(scoreAndMatchFxDelayMs)
@@ -2909,7 +2935,6 @@ export default function LiveGame() {
     if (resolvedRoundTransition) {
       clearOpponentPlayAnimation()
       if (heroLedJustCompletedRound && resolvedRoundTransition.villainCard) {
-        triggerHeroPlayMotion()
         if (nextVillainTableCard && shouldStageOpponentReveal) {
           // Villain won the just-completed round and already led the next round (bot plays
           // synchronously). Animate villain's round-1 card after hero settles (must hide it
@@ -2932,6 +2957,7 @@ export default function LiveGame() {
             ),
             resolvedRoundTransition.villainCard.id,
             cardSoundCueForDisplay(resolvedRoundTransition.villainCard),
+            heroReplyDelayMs,
           )
           roundResultPreviewTimeoutRef.current = window.setTimeout(() => {
             roundResultPreviewTimeoutRef.current = null
@@ -2943,7 +2969,7 @@ export default function LiveGame() {
               delayMs: opponentPlayAfterAcceptDelayMs,
               soundCue: cardSoundCueForDisplay(nextVillainTableCard),
             })
-          }, heroPlayMotionSettleMs + HERO_RESPONSE_FOLLOW_DELAY_MS + opponentPlayOverlayMs + roundResultPreviewMs)
+          }, heroReplyDelayMs + opponentPlayOverlayMs + roundResultPreviewMs)
           return
         }
         // The opponent responded in the same round the user led — hide the response until after that card
@@ -2954,9 +2980,10 @@ export default function LiveGame() {
           resolvedOpponentRevealSourceIndex,
           resolvedRoundTransition.villainCard.id,
           cardSoundCueForDisplay(resolvedRoundTransition.villainCard),
+          heroReplyDelayMs,
         )
         const roundPreviewClearDelayMs = Math.max(
-          heroPlayMotionSettleMs + HERO_RESPONSE_FOLLOW_DELAY_MS + opponentPlayOverlayMs + roundResultPreviewMs,
+          heroReplyDelayMs + opponentPlayOverlayMs + roundResultPreviewMs,
           stakeFxDelayMs,
         )
         roundResultPreviewTimeoutRef.current = window.setTimeout(() => {
@@ -3007,6 +3034,7 @@ export default function LiveGame() {
           opponentRevealSourceIndex,
           nextVillainTableCard.id,
           cardSoundCueForDisplay(nextVillainTableCard),
+          heroReplyDelayMs,
         )
         return
       }
@@ -3022,6 +3050,7 @@ export default function LiveGame() {
   }, [
     clearOpponentPlayAnimation,
     clearHeroFlipTimeouts,
+    clearHeroPlayOverlay,
     clearBetweenHandsDeck,
     clearBotElevenDecisionTimeout,
     clearOpeningVillainActionDelayTimeout,
@@ -3029,7 +3058,10 @@ export default function LiveGame() {
     clearRoundResultPreviewTimeout,
     clearStakeResponseRevealTimeout,
     dispatchEngineEvent,
-    heroPlayMotionSettleMs,
+    heroResponseFollowDelayMs,
+    postRoundStakeRevealGapMs,
+    acceptResponseFollowDelayMs,
+    resolveHeroPlayRevealDelayMs,
     layoutMoveDurationS,
     matchResultSoundDelayMs,
     openingVillainActionDelayMs,
@@ -3060,7 +3092,6 @@ export default function LiveGame() {
     setDevVillainCardsStale,
     session,
     triggerStakeFx,
-    triggerHeroPlayMotion,
     lastHandEndPayoffRef,
     previousSessionRef,
   ])
@@ -3078,10 +3109,13 @@ export default function LiveGame() {
   const canAct =
     session?.publicView.hand_in_progress &&
     session.publicView.current_player === session.humanPlayer &&
+    !isPending &&
+    !isAutoStartingHand &&
     !isDealingCards &&
     !isResolvedRoundPreviewActive &&
     !stakeResponseRevealBlocked &&
-    !openingVillainActionBlocked
+    !openingVillainActionBlocked &&
+    !pendingVillainRevealCardId
   const humanRaiseDecisionPending = displayedPendingRaise?.raised_by === session?.botPlayer
   const botRaiseDecisionPending = displayedPendingRaise?.raised_by === session?.humanPlayer
   const humanElevenDecisionPending = pendingDecision?.player === session?.humanPlayer
@@ -3091,7 +3125,24 @@ export default function LiveGame() {
     isDealingCards ||
     isResolvedRoundPreviewActive ||
     stakeResponseRevealBlocked ||
-    openingVillainActionBlocked
+    openingVillainActionBlocked ||
+    Boolean(pendingVillainRevealCardId)
+
+  const pendingGameplayAction = pendingAction?.kind === 'player-action' ||
+    pendingAction?.kind === 'continue-match' || pendingAction?.kind === 'refresh-match'
+  const pendingCardPlay = pendingAction?.kind === 'player-action' &&
+    (pendingAction.action.type === 'play_face_up' || pendingAction.action.type === 'play_face_down')
+  useEffect(() => {
+    setShowPendingActionFeedback(false)
+    if (!pendingGameplayAction) return
+    const timeout = window.setTimeout(() => {
+      setShowPendingActionFeedback(true)
+    }, pendingCardPlay ? Math.max(heroPlayMotionSettleMs, MIN_CARD_PENDING_FEEDBACK_MS) : PENDING_ACTION_FEEDBACK_MS)
+    return () => window.clearTimeout(timeout)
+  }, [pendingAction, pendingCardPlay, pendingGameplayAction, heroPlayMotionSettleMs])
+  const pendingActionStatus = pendingGameplayAction && showPendingActionFeedback
+    ? tStatus(pendingAction?.kind === 'continue-match' ? 'dealPending' : 'movePending')
+    : null
 
   const heroScore = displayScore.hero
   const villainScore = displayScore.villain
@@ -3267,6 +3318,7 @@ export default function LiveGame() {
       })
     }
     if (isDealingCards) return tStatus('dealing')
+    if (isPending) return tStatus('resolvingProgress')
     if (isResolvedRoundPreviewActive) return tStatus('roundSettled')
     if (!session.publicView.hand_in_progress) return tStatus('betweenHands')
     if (stakeFxCallout) return stakeFxLiveBadge ? `${stakeFxCallout} - ${stakeFxLiveBadge}` : stakeFxCallout
@@ -3526,6 +3578,7 @@ export default function LiveGame() {
     clearHeroFlipTimeouts()
     clearHeroPlayOverlay()
     clearHeroPlayMotionTimeout()
+    heroPlayRevealReadyAtRef.current = null
     clearBotElevenDecisionTimeout()
     clearOpeningVillainActionDelayTimeout()
     clearQueuedSoundTimeouts()
@@ -3592,7 +3645,8 @@ export default function LiveGame() {
       type: 'session-failed',
       failure: {
         ...failure,
-        retryAction: shouldClearBrokenMatchQuery(failure.code) ? null : options.retryAction,
+        startFailure: options.retryAction === 'start-match',
+        retryAction: shouldClearBrokenMatchQuery(failure.code) || failure.code === 'MATCH_CHANGED' ? null : options.retryAction,
         retryMatchId: options.retryMatchId ?? null,
       },
     })
@@ -3600,7 +3654,10 @@ export default function LiveGame() {
     return failure
   }, [dispatchEngineEvent, resetToLauncher])
 
-  const recoverTimedOutMatch = useCallback(async (matchId: string) => {
+  const recoverTimedOutMatch = useCallback(async (matchId: string, options: {
+    syncUrl?: boolean
+    previousIdleSession?: SessionPayload
+  } = {}) => {
     for (let attempt = 0; attempt < SESSION_TIMEOUT_RECOVERY_ATTEMPTS; attempt += 1) {
       if (attempt > 0) {
         await sleep(SESSION_TIMEOUT_RECOVERY_RETRY_DELAY_MS)
@@ -3614,7 +3671,18 @@ export default function LiveGame() {
           'Refreshing the live session took too long.',
           recoveryAbort,
         )
+        if (
+          options.previousIdleSession &&
+          !recoveredSession.publicView.hand_in_progress &&
+          recoveredSession.publicView.winner == null &&
+          !didScoreChange(options.previousIdleSession, recoveredSession)
+        ) {
+          // A refresh may succeed before the timed-out deal has taken effect.
+          // Wait for actual progress within the same bounded recovery budget.
+          continue
+        }
         applySessionSnapshot(recoveredSession, 'load')
+        if (options.syncUrl) syncSessionUrl(recoveredSession.matchId)
         setSessionFailure(null)
         return true
       } catch (recoveryError) {
@@ -3625,7 +3693,7 @@ export default function LiveGame() {
     }
 
     return false
-  }, [applySessionSnapshot, setSessionFailure])
+  }, [applySessionSnapshot, setSessionFailure, syncSessionUrl])
 
   const resumeDeferredBotElevenDecision = useCallback(async (matchId: string) => {
     const currentSession = previousSessionRef.current
@@ -3682,43 +3750,43 @@ export default function LiveGame() {
 
   resumeDeferredBotElevenDecisionRef.current = resumeDeferredBotElevenDecision
 
-  const startNewGame = useCallback(async (dealerChoice: DealerChoice = 'random') => {
-    if (actionLockRef.current || llmSelectionIssue) return
+  const submitStartMatch = useCallback(async (attempt: StartMatchAttempt) => {
+    if (actionLockRef.current) return
     primeSound()
     actionLockRef.current = true
+    startAttemptRef.current = attempt
     closeOverlayMenus()
     dispatchEngineEvent({ type: 'action-pending', action: { kind: 'start-match' } })
-    setLastHandReview(null)
-    clearBetweenHandsDeck()
-    resetHandEndPayoffState({ hero: 0, villain: 0 })
-    clearResolvedRoundPreview()
-    setStagedFaceDownCardIds(new Set<string>())
-    setUsePostPayoffNextHandDelay(false)
     setPendingNewMatchRequest(null)
-    setMatchHandHistory([])
     try {
       const startMatchAbort = new AbortController()
       const nextSession = await withClientTimeout(
-        createBotSession({
-          humanPlayer: 0,
-          startingDealer: dealerChoice === 'random' ? undefined : dealerChoice,
-          botKind: selectedBotKind,
-          botProfile: selectedBotProfile,
-          botModel: isLlmBotKind(selectedBotKind) ? selectedBotModel || undefined : undefined,
-          apiKey: isLlmBotKind(selectedBotKind) ? selectedApiKey.trim() || undefined : undefined,
-          signal: startMatchAbort.signal,
-        }),
+        createBotSession({ ...attempt, signal: startMatchAbort.signal }),
         START_MATCH_TIMEOUT_MS,
         'Starting the match took too long.',
         startMatchAbort,
       )
+      previousSessionRef.current = null
+      lastHandEndPayoffRef.current = null
+      setLastHandReview(null)
+      clearBetweenHandsDeck()
+      resetHandEndPayoffState({ hero: 0, villain: 0 })
+      clearResolvedRoundPreview()
+      setStagedFaceDownCardIds(new Set<string>())
+      setUsePostPayoffNextHandDelay(false)
+      setMatchHandHistory([])
       applySessionSnapshot(nextSession, 'create')
       syncSessionUrl(nextSession.matchId)
+      startAttemptRef.current = null
     } catch (nextError) {
+      if (matchResultKey) {
+        setVisibleMatchWinner(null)
+        setDismissedMatchResultKey(matchResultKey)
+      }
       presentSessionFailure(nextError, {
         retryAction: 'start-match',
-        resetSession: true,
-        clearUrl: true,
+        resetSession: !session,
+        clearUrl: !session,
       })
     } finally {
       actionLockRef.current = false
@@ -3730,18 +3798,31 @@ export default function LiveGame() {
     clearResolvedRoundPreview,
     closeOverlayMenus,
     dispatchEngineEvent,
-    llmSelectionIssue,
+    lastHandEndPayoffRef,
+    matchResultKey,
     presentSessionFailure,
+    previousSessionRef,
     primeSound,
     resetHandEndPayoffState,
-    selectedApiKey,
-    selectedBotKind,
-    selectedBotModel,
-    selectedBotProfile,
+    session,
     syncSessionUrl,
     actionLockRef,
     setLastHandReview,
   ])
+
+  const startNewGame = useCallback(async (dealerChoice: DealerChoice = 'random', replaceMatchId?: string) => {
+    if (actionLockRef.current || matchStartBlocked) return
+    await submitStartMatch({
+      requestId: createStartRequestId(),
+      replaceMatchId,
+      humanPlayer: 0,
+      startingDealer: dealerChoice === 'random' ? undefined : dealerChoice,
+      botKind: selectedBotKind,
+      botProfile: selectedBotProfile,
+      botModel: isLlmBotKind(selectedBotKind) ? selectedBotModel || undefined : undefined,
+      apiKey: isLlmBotKind(selectedBotKind) ? selectedApiKey.trim() || undefined : undefined,
+    })
+  }, [actionLockRef, matchStartBlocked, selectedApiKey, selectedBotKind, selectedBotModel, selectedBotProfile, submitStartMatch])
 
   const requestStartNewGame = useCallback((
     dealerChoice: DealerChoice = newMatchDealerChoice,
@@ -3754,7 +3835,7 @@ export default function LiveGame() {
     const shouldOpenRecoverySetup =
       !session &&
       sessionFailure != null &&
-      shouldClearBrokenMatchQuery(sessionFailure.code)
+      !sessionFailure.startFailure && shouldClearBrokenMatchQuery(sessionFailure.code)
     if (shouldOpenRecoverySetup) {
       resetToLauncher({ clearUrl: true })
       return
@@ -3796,8 +3877,9 @@ export default function LiveGame() {
     if (!pendingNewMatchRequest) return
     closeOverlayMenus()
     setPendingNewMatchRequest(null)
-    void startNewGame(pendingNewMatchRequest.dealerChoice)
-  }, [closeOverlayMenus, pendingNewMatchRequest, startNewGame])
+    const replaceMatchId = session?.publicView.winner == null ? session?.matchId : undefined
+    void startNewGame(pendingNewMatchRequest.dealerChoice, replaceMatchId)
+  }, [closeOverlayMenus, pendingNewMatchRequest, session, startNewGame])
 
   useEffect(() => {
     if (!pendingNewMatchRequest) return
@@ -3903,7 +3985,7 @@ export default function LiveGame() {
     setActiveUtilitySurface(null)
   }, [closeOverlayMenus, pendingNewMatchRequest, setActiveUtilitySurface])
 
-  const loadExistingGame = useCallback(async (matchId: string) => {
+  const loadExistingGame = useCallback(async (matchId: string, resume = true) => {
     if (actionLockRef.current) return
     actionLockRef.current = true
     dispatchEngineEvent({ type: 'action-pending', action: { kind: 'load-match', matchId } })
@@ -3916,7 +3998,7 @@ export default function LiveGame() {
     try {
       const loadAbort = new AbortController()
       const nextSession = await withClientTimeout(
-        fetchSession(matchId, { signal: loadAbort.signal }),
+        (resume ? resumeSession : fetchSession)(matchId, { signal: loadAbort.signal }),
         MATCH_LOAD_TIMEOUT_MS,
         'Loading that match took too long.',
         loadAbort,
@@ -3924,7 +4006,7 @@ export default function LiveGame() {
       applySessionSnapshot(nextSession, 'load')
       syncSessionUrl(nextSession.matchId)
     } catch (nextError) {
-      if (isEngineTimeoutError(nextError) && await recoverTimedOutMatch(matchId)) {
+      if (isEngineTimeoutError(nextError) && await recoverTimedOutMatch(matchId, { syncUrl: true })) {
         return
       }
       presentSessionFailure(nextError, {
@@ -3977,7 +4059,7 @@ export default function LiveGame() {
       )
       applySessionSnapshot(nextSession, 'next-hand')
     } catch (nextError) {
-      if (isEngineTimeoutError(nextError) && await recoverTimedOutMatch(session.matchId)) {
+      if (isEngineTimeoutError(nextError) && await recoverTimedOutMatch(session.matchId, { previousIdleSession: session })) {
         return
       }
       presentSessionFailure(nextError, {
@@ -4083,7 +4165,7 @@ export default function LiveGame() {
   }, [dealerMarkHandKey, didHydrateStoredUiSettings, session?.matchId])
 
   useEffect(() => {
-    if (!session || isPending || isAutoStartingHand || isHandEndSequenceRunning || isResolvedRoundPreviewActive) return undefined
+    if (!session || sessionFailure || pendingNewMatchRequest || isPending || isAutoStartingHand || isHandEndSequenceRunning || isResolvedRoundPreviewActive) return undefined
     if (session.publicView.winner != null || session.publicView.hand_in_progress) return undefined
 
     const timeoutId = window.setTimeout(() => {
@@ -4091,7 +4173,7 @@ export default function LiveGame() {
     }, autoStartDelayMs)
 
     return () => { window.clearTimeout(timeoutId) }
-  }, [autoStartDelayMs, continueMatch, isAutoStartingHand, isHandEndSequenceRunning, isPending, isResolvedRoundPreviewActive, session])
+  }, [autoStartDelayMs, continueMatch, isAutoStartingHand, isHandEndSequenceRunning, isPending, isResolvedRoundPreviewActive, pendingNewMatchRequest, session, sessionFailure])
 
   useEffect(() => {
     return () => {
@@ -4316,7 +4398,10 @@ export default function LiveGame() {
   })
 
   const act = useCallback(async (action: SessionAction) => {
-    if (!session || actionLockRef.current) return
+    if (!session || actionLockRef.current || previousSessionRef.current !== session) return
+    if (action.type !== 'play_face_up' && action.type !== 'play_face_down') {
+      heroPlayRevealReadyAtRef.current = null
+    }
     primeSound()
     const optimisticStakeFx = deriveOptimisticStakeFx(session, action)
     actionLockRef.current = true
@@ -4406,6 +4491,7 @@ export default function LiveGame() {
         heroFaceDownPlaySoundOverrideRef.current = null
       }
       clearHeroPlayMotionTimeout()
+      heroPlayRevealReadyAtRef.current = null
       clearHeroPlayOverlay()
       setHeroPlayMotionActive(false)
       if (optimisticStakeFx) {
@@ -4438,34 +4524,50 @@ export default function LiveGame() {
     triggerStakeFx,
     fastModeEnabled,
     actionLockRef,
+    previousSessionRef,
   ])
 
   const retrySessionFailure = useCallback(() => {
     if (!sessionFailure) return
 
-    setSessionFailure(null)
-
     if (sessionFailure.retryAction === 'start-match') {
-      requestStartNewGame()
+      if (sessionFailure.retryAt != null && sessionFailure.retryAt > Date.now()) return
+      if (startAttemptRef.current) void submitStartMatch(startAttemptRef.current)
       return
     }
+
+    setSessionFailure(null)
 
     if (
       (sessionFailure.retryAction === 'load-match' || sessionFailure.retryAction === 'refresh-match') &&
       sessionFailure.retryMatchId
     ) {
-      void loadExistingGame(sessionFailure.retryMatchId)
+      void loadExistingGame(sessionFailure.retryMatchId, sessionFailure.retryAction === 'load-match')
       return
     }
 
     if (sessionFailure.retryAction === 'continue-match') {
       void continueMatch()
     }
-  }, [continueMatch, loadExistingGame, requestStartNewGame, sessionFailure, setSessionFailure])
+  }, [continueMatch, loadExistingGame, sessionFailure, setSessionFailure, submitStartMatch])
+
+  const replaceCapacityMatch = useCallback((matchId: string) => {
+    if (!startAttemptRef.current || actionLockRef.current) return
+    void submitStartMatch({ ...startAttemptRef.current, requestId: createStartRequestId(), replaceMatchId: matchId })
+  }, [actionLockRef, submitStartMatch])
 
   const dismissSessionFailure = useCallback(() => {
+    startAttemptRef.current = null
     setSessionFailure(null)
   }, [setSessionFailure])
+
+  const startWithPersonalKey = useCallback(() => {
+    if (sessionFailure?.startFailure && startAttemptRef.current) {
+      void submitStartMatch({ ...startAttemptRef.current, requestId: createStartRequestId(), apiKey: selectedApiKey.trim() })
+      return
+    }
+    requestStartNewGame(newMatchDealerChoice, { confirm: false })
+  }, [newMatchDealerChoice, requestStartNewGame, selectedApiKey, sessionFailure, submitStartMatch])
 
   function handleRaiseOrReraise() {
     if (raiseDisabled) return
@@ -4784,7 +4886,8 @@ export default function LiveGame() {
         return false
       }
       const rejectReason =
-        !canAct ? 'cannot-act'
+        actionLockRef.current || previousSessionRef.current !== session ? 'action-in-flight'
+        : !canAct ? 'cannot-act'
         : isPending ? 'is-pending'
         : isAutoStartingHand ? 'auto-starting-hand'
         : isDealingCards ? 'is-dealing-cards'
@@ -4823,14 +4926,15 @@ export default function LiveGame() {
           ?? (stagedFaceDownCardIds.has(cardId) ? 'card_play' : null)
       }
       setStagedFaceDownCardIds((current) => removeStagedFaceDownCardId(current, cardId))
-      if (type === 'play_face_up') {
-        startHeroPlayOverlay(cardId)
+      if (startHeroPlayOverlay(cardId)) {
         triggerHeroPlayMotion()
+      } else {
+        heroPlayRevealReadyAtRef.current = null
       }
       void act(action)
       return true
     },
-    [act, canAct, isAutoStartingHand, isDealingCards, isPending, session, stagedFaceDownCardIds, startHeroPlayOverlay, triggerHeroPlayMotion],
+    [act, actionLockRef, canAct, isAutoStartingHand, isDealingCards, isPending, previousSessionRef, session, stagedFaceDownCardIds, startHeroPlayOverlay, triggerHeroPlayMotion],
   )
 
   const toggleStagedFaceDownCard = useCallback((cardId: string) => {
@@ -5147,24 +5251,15 @@ export default function LiveGame() {
   ])
 
   useEffect(() => {
-    if (displayedHeroTableCard) return
-    clearHeroPlayMotionTimeout()
-    heroPlayRevealReadyAtRef.current = null
-    setHeroPlayMotionActive(false)
-  }, [clearHeroPlayMotionTimeout, displayedHeroTableCard])
-
-  useEffect(() => {
-    if (!heroPlayOverlay || heroPlayOverlayReadyCardId !== heroPlayOverlay.cardId) return
-    if (!displayedHeroTableCard || displayedHeroTableCard.id !== heroPlayOverlay.cardId) return
-
-    setHeroPlayOverlay(null)
-    setHeroPlayOverlayReadyCardId(null)
-  }, [displayedHeroTableCard, heroPlayOverlay, heroPlayOverlayReadyCardId])
-
-  useEffect(() => {
-    if (!heroPlayMotionActive || !displayedHeroTableCard) return
-    scheduleHeroPlayMotionClear()
-  }, [displayedHeroTableCard, heroPlayMotionActive, scheduleHeroPlayMotionClear])
+    if (!heroPlayOverlay) return
+    if (!isPending && displayedHeroTableCard?.id !== heroPlayOverlay.cardId) {
+      clearHeroPlayOverlay()
+      return
+    }
+    if (heroPlayOverlayReadyCardId === heroPlayOverlay.cardId && displayedHeroTableCard?.id === heroPlayOverlay.cardId) {
+      clearHeroPlayOverlay()
+    }
+  }, [clearHeroPlayOverlay, displayedHeroTableCard, heroPlayOverlay, heroPlayOverlayReadyCardId, isPending])
 
   return (
     <LayoutGroup>
@@ -5299,13 +5394,15 @@ export default function LiveGame() {
           <LiveSessionFailureNote
             failure={sessionFailure}
             hasSession={Boolean(session)}
-            isStartDisabled={matchStartDisabled}
+            isStartDisabled={sessionFailure.startFailure && startAttemptRef.current ? isPending || isAutoStartingHand || isDealingCards : matchStartDisabled}
             onRetry={retrySessionFailure}
             onStartFresh={() => { requestStartNewGame() }}
             onDismiss={dismissSessionFailure}
+            onResumeMatch={rejoinRecentLocalMatch}
+            onReplaceMatch={replaceCapacityMatch}
             apiKeyValue={selectedApiKey}
             onApiKeyChange={setSelectedApiKey}
-            onUseApiKey={() => { requestStartNewGame(newMatchDealerChoice, { confirm: false }) }}
+            onUseApiKey={startWithPersonalKey}
           />
         )}
 
@@ -5370,6 +5467,7 @@ export default function LiveGame() {
                   isHeroDragActive={isHeroDragActive}
                   isHeroDragOverDropTarget={isHeroDragOverDropTarget}
                   heroPlayMotionActive={heroPlayMotionActive}
+                  pendingActionStatus={pendingActionStatus}
                   fastModeEnabled={fastModeEnabled}
                   lampSwingLeadMs={devLampSwingLeadMs}
                   introPhase={farolIntroPhase}
@@ -5406,7 +5504,6 @@ export default function LiveGame() {
                       submitHeroCardAction={submitHeroCardAction}
                       handleHideCardChoice={handleHideCardChoice}
                       playStagedHideSound={playStagedHideSound}
-                      triggerHeroPlayMotion={triggerHeroPlayMotion}
                       handleHeroCardDrag={handleHeroCardDrag}
                       handleHeroCardDragEnd={handleHeroCardDragEnd}
                       isPointInsideHeroSlot={isPointInsideHeroSlot}

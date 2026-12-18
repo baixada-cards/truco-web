@@ -169,6 +169,44 @@
   margin-top: 2px;
 }
 
+.fsfn-capacity-matches {
+  grid-column: 1 / -1;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fsfn-capacity-matches li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid rgba(65, 44, 24, 0.16);
+}
+
+.fsfn-capacity-matches li > div:first-child {
+  display: grid;
+  gap: 4px;
+  color: var(--ink-1);
+  font-size: 0.83rem;
+}
+
+.fsfn-capacity-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fsfn-countdown {
+  grid-column: 1 / -1;
+  margin: 10px 0 0;
+  color: var(--ink-0);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
 .fsfn-byok {
   margin-top: 16px;
   display: grid;

@@ -34,10 +34,14 @@ export function readGameplayHints(): GameplayHintsState {
 
 export function persistGameplayHints(state: GameplayHintsState): void {
   if (typeof window === 'undefined') return
-  window.localStorage.setItem(
-    GAMEPLAY_HINTS_STORAGE_KEY,
-    JSON.stringify(sanitizeGameplayHints(state)),
-  )
+  try {
+    window.localStorage.setItem(
+      GAMEPLAY_HINTS_STORAGE_KEY,
+      JSON.stringify(sanitizeGameplayHints(state)),
+    )
+  } catch {
+    return
+  }
 }
 
 export function shouldShowRaiseHint(state: GameplayHintsState): boolean {

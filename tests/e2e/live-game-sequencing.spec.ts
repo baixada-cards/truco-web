@@ -509,8 +509,8 @@ async function mockStaticSession(page: Page, session: ReturnType<typeof buildWai
     })
   })
 
-  await page.route(`**/api/game/session/${session.matchId}*`, async (route) => {
-    if (route.request().method() !== 'GET') {
+  await page.route(`**/api/game/session/${session.matchId}{,/resume}`, async (route) => {
+    if (route.request().method() !== 'GET' && !route.request().url().endsWith('/resume')) {
       await route.continue()
       return
     }
@@ -643,8 +643,8 @@ async function mockDeferredBotElevenMatch(page: Page) {
     })
   })
 
-  await page.route(`**/api/game/session/${initialSession.matchId}*`, async (route) => {
-    if (route.request().method() !== 'GET') {
+  await page.route(`**/api/game/session/${initialSession.matchId}{,/resume}`, async (route) => {
+    if (route.request().method() !== 'GET' && !route.request().url().endsWith('/resume')) {
       await route.continue()
       return
     }
@@ -723,8 +723,8 @@ async function mockActionSequenceMatch(page: Page, options: {
     })
   })
 
-  await page.route(`**/api/game/session/${initialSession.matchId}*`, async (route) => {
-    if (route.request().method() !== 'GET') {
+  await page.route(`**/api/game/session/${initialSession.matchId}{,/resume}`, async (route) => {
+    if (route.request().method() !== 'GET' && !route.request().url().endsWith('/resume')) {
       await route.continue()
       return
     }

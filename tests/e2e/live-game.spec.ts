@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Request } from '@playwright/test'
+import { writeFile } from 'node:fs/promises'
 
 type ObservedSessionAction = {
   type: string
@@ -39,6 +40,13 @@ test.beforeEach(async ({ page }, testInfo) => {
     }))
   })
 })
+
+function isSessionReadRequest(request: Request, matchId: string) {
+  const path = `/api/game/session/${matchId}`
+  const pathname = new URL(request.url()).pathname
+  return (request.method() === 'GET' && pathname === path) ||
+    (request.method() === 'POST' && pathname === `${path}/resume`)
+}
 
 async function waitForHeroTurn(page: Page) {
   const deadline = Date.now() + 12_000
@@ -594,8 +602,8 @@ async function mockFinishedMatch(page: Page, options: {
     })
   })
 
-  await page.route(`**/api/game/session/${session.matchId}*`, async (route) => {
-    if (route.request().method() !== 'GET') {
+  await page.route(`**/api/game/session/${session.matchId}{,/resume}`, async (route) => {
+    if (route.request().method() !== 'GET' && !route.request().url().endsWith('/resume')) {
       await route.continue()
       return
     }
@@ -713,8 +721,8 @@ async function mockWaitingTurnMatch(page: Page, options?: { dealer?: 0 | 1 }) {
     })
   })
 
-  await page.route(`**/api/game/session/${session.matchId}*`, async (route) => {
-    if (route.request().method() !== 'GET') {
+  await page.route(`**/api/game/session/${session.matchId}{,/resume}`, async (route) => {
+    if (route.request().method() !== 'GET' && !route.request().url().endsWith('/resume')) {
       await route.continue()
       return
     }
@@ -1121,8 +1129,8 @@ async function mockStaticSession(page: Page, session: ReturnType<typeof buildWai
     })
   })
 
-  await page.route(`**/api/game/session/${session.matchId}*`, async (route) => {
-    if (route.request().method() !== 'GET') {
+  await page.route(`**/api/game/session/${session.matchId}{,/resume}`, async (route) => {
+    if (route.request().method() !== 'GET' && !route.request().url().endsWith('/resume')) {
       await route.continue()
       return
     }
@@ -1172,8 +1180,8 @@ async function mockActionSequenceMatch(page: Page, options: {
     })
   })
 
-  await page.route(`**/api/game/session/${initialSession.matchId}*`, async (route) => {
-    if (route.request().method() !== 'GET') {
+  await page.route(`**/api/game/session/${initialSession.matchId}{,/resume}`, async (route) => {
+    if (route.request().method() !== 'GET' && !route.request().url().endsWith('/resume')) {
       await route.continue()
       return
     }
@@ -1230,8 +1238,8 @@ async function mockFreshMatchWithStableId(page: Page, matchId: string) {
     })
   })
 
-  await page.route(`**/api/game/session/${matchId}*`, async (route) => {
-    if (route.request().method() !== 'GET') {
+  await page.route(`**/api/game/session/${matchId}{,/resume}`, async (route) => {
+    if (route.request().method() !== 'GET' && !route.request().url().endsWith('/resume')) {
       await route.continue()
       return
     }
@@ -1269,13 +1277,12 @@ async function mockSequentialMatchStarts(page: Page, matchIds: string[]) {
 
   await page.route('**/api/game/session/**', async (route) => {
     const request = route.request()
-    if (request.method() !== 'GET' || !activeSession) {
+    if (!activeSession) {
       await route.continue()
       return
     }
 
-    const url = new URL(request.url())
-    if (url.pathname !== `/api/game/session/${activeSession.matchId}`) {
+    if (!isSessionReadRequest(request, activeSession.matchId)) {
       await route.continue()
       return
     }
@@ -1736,8 +1743,8 @@ async function mockHideCardMatch(page: Page) {
     })
   })
 
-  await page.route(`**/api/game/session/${initialSession.matchId}*`, async (route) => {
-    if (route.request().method() !== 'GET') {
+  await page.route(`**/api/game/session/${initialSession.matchId}{,/resume}`, async (route) => {
+    if (route.request().method() !== 'GET' && !route.request().url().endsWith('/resume')) {
       await route.continue()
       return
     }
@@ -2108,8 +2115,8 @@ async function mockHandEndPayoffMatch(page: Page) {
     })
   })
 
-  await page.route(`**/api/game/session/${initialSession.matchId}*`, async (route) => {
-    if (route.request().method() !== 'GET') {
+  await page.route(`**/api/game/session/${initialSession.matchId}{,/resume}`, async (route) => {
+    if (route.request().method() !== 'GET' && !route.request().url().endsWith('/resume')) {
       await route.continue()
       return
     }
@@ -2163,8 +2170,8 @@ async function mockMatchWinningHandEndPayoffMatch(page: Page) {
     })
   })
 
-  await page.route(`**/api/game/session/${initialSession.matchId}*`, async (route) => {
-    if (route.request().method() !== 'GET') {
+  await page.route(`**/api/game/session/${initialSession.matchId}{,/resume}`, async (route) => {
+    if (route.request().method() !== 'GET' && !route.request().url().endsWith('/resume')) {
       await route.continue()
       return
     }
@@ -2566,8 +2573,8 @@ async function mockVisibleOpponentCurrentRoundMatch(page: Page) {
     })
   })
 
-  await page.route(`**/api/game/session/${session.matchId}*`, async (route) => {
-    if (route.request().method() !== 'GET') {
+  await page.route(`**/api/game/session/${session.matchId}{,/resume}`, async (route) => {
+    if (route.request().method() !== 'GET' && !route.request().url().endsWith('/resume')) {
       await route.continue()
       return
     }
@@ -2614,8 +2621,8 @@ async function mockOpponentThirdCardTableRender(page: Page) {
     })
   })
 
-  await page.route(`**/api/game/session/${initialSession.matchId}*`, async (route) => {
-    if (route.request().method() !== 'GET') {
+  await page.route(`**/api/game/session/${initialSession.matchId}{,/resume}`, async (route) => {
+    if (route.request().method() !== 'GET' && !route.request().url().endsWith('/resume')) {
       await route.continue()
       return
     }
@@ -2660,12 +2667,7 @@ async function mockSessionLoadFailure(page: Page, options: {
 
   await page.route('**/api/game/session/**', async (route) => {
     const request = route.request()
-    const url = new URL(request.url())
-
-    if (
-      request.method() !== 'GET' ||
-      url.pathname !== `/api/game/session/${matchId}`
-    ) {
+    if (!isSessionReadRequest(request, matchId)) {
       await route.continue()
       return
     }
@@ -2782,8 +2784,9 @@ function buildStakeFxScenarioSession(options: {
 async function mockStakeFxScenario(page: Page, options: {
   initialSession: ReturnType<typeof buildStakeFxScenarioSession>
   nextSessionsByAction: Record<string, ReturnType<typeof buildStakeFxScenarioSession>>
+  actionDelayMs?: number
 }) {
-  const { initialSession, nextSessionsByAction } = options
+  const { initialSession, nextSessionsByAction, actionDelayMs = 0 } = options
   let currentSession = cloneJson(initialSession)
 
   await page.route('**/api/game/session', async (route) => {
@@ -2799,8 +2802,8 @@ async function mockStakeFxScenario(page: Page, options: {
     })
   })
 
-  await page.route(`**/api/game/session/${initialSession.matchId}*`, async (route) => {
-    if (route.request().method() !== 'GET') {
+  await page.route(`**/api/game/session/${initialSession.matchId}{,/resume}`, async (route) => {
+    if (route.request().method() !== 'GET' && !route.request().url().endsWith('/resume')) {
       await route.continue()
       return
     }
@@ -2827,6 +2830,8 @@ async function mockStakeFxScenario(page: Page, options: {
     if (actionType && nextSessionsByAction[actionType]) {
       currentSession = cloneJson(nextSessionsByAction[actionType])
     }
+
+    if (actionDelayMs > 0) await page.waitForTimeout(actionDelayMs)
 
     await route.fulfill({
       status: 200,
@@ -3055,7 +3060,121 @@ test('replacement confirmation launches the chosen dealer and bot after an expli
   expect(startRequests[1]?.startingDealer).toBe(1)
   expect(startRequests[1]?.botKind).toBe('heuristic')
   expect(startRequests[1]?.botProfile).toBe('aggressive')
+  expect(startRequests[0]?.replaceMatchId).toBeUndefined()
+  expect(startRequests[1]?.replaceMatchId).toBe(activeMatchId)
+  expect(startRequests[1]?.requestId).not.toBe(startRequests[0]?.requestId)
   await expect.poll(() => new URL(page.url()).searchParams.get('match')).toBe(replacementMatchId)
+})
+
+test('lost replacement response preserves the old table and retries the same request', async ({ page }, testInfo) => {
+  const activeSession = buildWaitingTurnSession()
+  const successor = buildWaitingTurnSession({ score: { '0': 0, '1': 0 } })
+  successor.matchId = 'retried-successor'
+  const attempts: Array<Record<string, unknown>> = []
+  await page.route(`**/api/game/session/${activeSession.matchId}/resume`, (route) => route.fulfill({ json: activeSession }))
+  await page.route('**/api/game/session', async (route) => {
+    attempts.push(route.request().postDataJSON())
+    if (attempts.length === 1) await route.abort('connectionreset')
+    else await route.fulfill({ json: successor })
+  })
+
+  await page.goto(`/?match=${activeSession.matchId}`)
+  await expectLiveMatchReady(page)
+  await expect(page.getByTestId('score-row-hero')).toHaveAttribute('data-score-points', '4')
+  await openSettingsDrawer(page)
+  await page.getByTestId('live-game-new-match-button').click()
+  await page.getByTestId('live-game-new-match-confirmation').getByRole('button', { name: /quit match/i }).click()
+
+  const note = page.getByTestId('live-session-failure')
+  await expect(note).toBeVisible()
+  await expect(note).toBeInViewport({ ratio: 0.95 })
+  await expect(page).toHaveURL(new RegExp(`match=${activeSession.matchId}$`))
+  await expect(page.getByTestId('score-row-hero')).toHaveAttribute('data-score-points', '4')
+  await expect(page.getByTestId('score-row-villain')).toHaveAttribute('data-score-points', '3')
+  expect(attempts[0]).toMatchObject({ requestId: expect.any(String), replaceMatchId: activeSession.matchId })
+  await page.screenshot({ path: testInfo.outputPath('failed-replacement.png'), animations: 'disabled' })
+
+  await note.getByRole('button', { name: /try again/i }).click()
+  await expect(page).toHaveURL(/match=retried-successor$/)
+  await expect(page.getByTestId('score-row-hero')).toHaveAttribute('data-score-points', '0')
+  expect(attempts).toEqual([attempts[0], attempts[0]])
+})
+
+for (const choice of ['Resume', 'End and replace'] as const) {
+  test(`capacity picker can ${choice.toLowerCase()} a specifically selected table`, async ({ page }, testInfo) => {
+    const matches = [
+      { match_id: 'other-table', score: { '0': 2, '1': 3 }, bot_kind: 'random', human_player: 0, idle_seconds: 20 },
+      { match_id: 'chosen-table', score: { '0': 5, '1': 9 }, bot_kind: 'heuristic', human_player: 1, idle_seconds: 120 },
+    ]
+    const attempts: Array<Record<string, unknown>> = []
+    const resumed: string[] = []
+    const successor = buildWaitingTurnSession()
+    successor.matchId = 'capacity-successor'
+    const selected = buildWaitingTurnSession()
+    selected.matchId = 'chosen-table'
+    await page.route('**/api/game/session', async (route) => {
+      attempts.push(route.request().postDataJSON())
+      if (attempts.length === 1) {
+        await route.fulfill({ status: 429, json: { code: 'SESSION_LIMIT_REACHED', message: 'Full', details: { matches } } })
+      } else {
+        await route.fulfill({ json: successor })
+      }
+    })
+    await page.route('**/api/game/session/chosen-table/resume', async (route) => {
+      resumed.push(route.request().method())
+      await route.fulfill({ json: selected })
+    })
+
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Start Match' }).click()
+    const picker = page.getByTestId('capacity-matches')
+    await expect(picker).toBeVisible()
+    await expect(picker.locator('li')).toHaveCount(2)
+    const chosen = picker.locator('li').filter({ hasText: 'You 9, them 5' })
+    await expect(chosen).toContainText('Heuristic')
+    await expect(chosen).toContainText('2 minutes ago')
+    await page.screenshot({ path: testInfo.outputPath('capacity-picker.png') })
+    await chosen.getByRole('button', { name: choice, exact: true }).click()
+
+    if (choice === 'Resume') {
+      await expect(page).toHaveURL(/match=chosen-table$/)
+      expect(resumed).toEqual(['POST'])
+      expect(attempts).toHaveLength(1)
+    } else {
+      await expect(page).toHaveURL(/match=capacity-successor$/)
+      expect(attempts[1]?.replaceMatchId).toBe('chosen-table')
+      expect(attempts[1]?.requestId).not.toBe(attempts[0]?.requestId)
+      expect(resumed).toEqual([])
+    }
+  })
+}
+
+test('match-start rate limit shows a separate countdown and retries the same start', async ({ page }, testInfo) => {
+  const attempts: Array<Record<string, unknown>> = []
+  const successor = buildWaitingTurnSession()
+  successor.matchId = 'rate-limit-successor'
+  await page.route('**/api/game/session', async (route) => {
+    attempts.push(route.request().postDataJSON())
+    if (attempts.length === 1) {
+      await route.fulfill({ status: 429, json: { code: 'RATE_LIMITED', message: 'Wait', details: { retry_after_seconds: 3 } } })
+    } else {
+      await route.fulfill({ json: successor })
+    }
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Start Match' }).click()
+  const note = page.getByTestId('live-session-failure')
+  const retry = note.getByRole('button', { name: /try again/i })
+  await expect(note).toContainText('Too many matches started.')
+  await expect(note.getByTestId('rate-limit-countdown')).toBeVisible()
+  await expect(retry).toBeDisabled()
+  await expect(note.getByTestId('capacity-matches')).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('rate-countdown.png') })
+  await expect(retry).toBeEnabled()
+  expect(attempts).toHaveLength(1)
+  await retry.click()
+  await expect(page).toHaveURL(/match=rate-limit-successor$/)
+  expect(attempts).toEqual([attempts[0], attempts[0]])
 })
 
 test('fast mode migrates the legacy preference and persists shell toggling', async ({ page }) => {
@@ -3258,6 +3377,55 @@ test('starting a fresh match clears stale last-hand review copy for a recycled m
   await expect(page.getByTestId('live-arena-coach-dock-trigger')).toHaveCount(0)
   await expect(page.getByTestId('live-arena-compact-coach-toggle')).toHaveCount(0)
 })
+
+for (const solverAvailable of [false, true]) {
+  test(`saved solver selection waits for availability (${solverAvailable ? 'enabled' : 'disabled'})`, async ({ page }, testInfo) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem('truco-live-match-setup-v1', JSON.stringify({ selectedBotKind: 'solver' }))
+    })
+    let releaseStatus!: () => void
+    const status = new Promise<void>((resolve) => { releaseStatus = resolve })
+    await page.route('**/api/game/session/solver-bot', async (route) => {
+      await status
+      await route.fulfill({ json: { enabled: solverAvailable, profiles: solverAvailable ? 1 : 0 } })
+    })
+    const requestedBotKinds: string[] = []
+    await page.route('**/api/game/session', async (route) => {
+      const botKind = route.request().postDataJSON().botKind as string
+      requestedBotKinds.push(botKind)
+      const session = buildWaitingTurnSession()
+      session.botKind = botKind
+      await route.fulfill({ json: session })
+    })
+
+    await page.goto('/')
+    const opponent = page.getByTestId('live-game-launcher-bot-trigger')
+    const start = page.getByTestId('live-game-launcher-start-button')
+    try {
+      await expect(opponent).toContainText('The Solution')
+      await expect(page.getByText('Checking whether The Solution is available.')).toBeVisible()
+      await expect(start).toBeDisabled()
+      expect(requestedBotKinds).toEqual([])
+    } finally {
+      releaseStatus()
+    }
+
+    if (!solverAvailable) {
+      await expect(page.getByText('The Solution is unavailable. Choose another opponent to start a match.')).toBeVisible()
+      await expect(opponent).toContainText('The Solution')
+      await expect(start).toBeDisabled()
+      await page.screenshot({ path: testInfo.outputPath('solver-unavailable.png') })
+      await opponent.click()
+      await expect(page.getByTestId('live-game-launcher-bot-option-solver')).toHaveCount(0)
+      await page.getByTestId('live-game-launcher-bot-option-heuristic').click()
+    }
+
+    await expect(start).toBeEnabled()
+    await start.click()
+    await expect.poll(() => requestedBotKinds).toEqual([solverAvailable ? 'solver' : 'heuristic'])
+    await expectLiveMatchReady(page)
+  })
+}
 
 test('starting a match syncs the url and survives reload', async ({ page }) => {
   await startMockedMatch(page)
@@ -3557,6 +3725,67 @@ test('hand end payoff highlights the winning trace row and transfers stake into 
   await expect(page.getByTestId('live-arena-compact-coach-toggle')).toHaveCount(0)
 })
 
+test('blocked optional storage still lets a hand finish and update the score', async ({ page }, testInfo) => {
+  const pageErrors: Error[] = []
+  page.on('pageerror', (error) => pageErrors.push(error))
+  await page.addInitScript(() => {
+    const setItem = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith('truco-live-last-hand-review:') || key === 'truco.live.strengthGuide.discovery') {
+        throw new DOMException('Storage full', 'QuotaExceededError')
+      }
+      return setItem.call(this, key, value)
+    }
+  })
+  await mockHandEndPayoffMatch(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Start Match' }).click()
+  await expect(page.locator('.table-status')).toContainText('Your turn')
+  await page.locator('.hand.player-hand .card').first().click()
+  await expect(page.getByTestId('score-row-hero')).toHaveAttribute('data-score-points', '7')
+  await expect(page.getByTestId('live-session-failure')).toHaveCount(0)
+  expect(pageErrors).toEqual([])
+  await page.screenshot({ path: testInfo.outputPath('blocked-storage-payoff.png') })
+})
+
+for (const status of [503, 504]) {
+  test(`next-hand ${status} keeps the failure visible before retry${status === 504 ? ' when recovery returns the finished hand' : ''}`, async ({ page }, testInfo) => {
+    const finished = buildHandEndPayoffResolvedSession()
+    const next = buildWaitingTurnSession({ dealer: 1, score: finished.publicView.score })
+    next.matchId = finished.matchId
+    let startAttempts = 0
+    let loadAttempts = 0
+
+    await page.route(`**/api/game/session/${finished.matchId}{,/resume}`, async (route) => {
+      loadAttempts += 1
+      await route.fulfill({ json: finished })
+    })
+    await page.route(`**/api/game/session/${finished.matchId}/start-hand`, async (route) => {
+      startAttempts += 1
+      if (startAttempts === 1) {
+        await route.fulfill({ status, json: { message: 'Next hand unavailable' } })
+        return
+      }
+      await route.fulfill({ json: next })
+    })
+
+    await page.goto(`/?match=${finished.matchId}`)
+    const failure = page.getByTestId('live-session-failure')
+    const retry = failure.getByRole('button', { name: 'Retry next hand' })
+    await expect(retry).toBeVisible()
+    if (status === 504) expect(loadAttempts).toBeGreaterThan(1)
+    await page.waitForTimeout(1600)
+    await expect(retry).toBeVisible()
+    expect(startAttempts).toBe(1)
+    await page.screenshot({ path: testInfo.outputPath('next-hand-recovery.png') })
+
+    await retry.click()
+    await expect(page.getByTestId('live-session-failure')).toHaveCount(0)
+    await expect(page.locator('.table-status')).toContainText('Your turn')
+    expect(startAttempts).toBe(2)
+  })
+}
+
 test('match-complete celebration and score payoff arm as soon as the final card lands', async ({ page }) => {
   await mockMatchWinningHandEndPayoffMatch(page)
   await page.goto('/')
@@ -3710,6 +3939,148 @@ test('villain response overlay starts after the hero card finishes moving on scr
   expect(timings?.opponentOverlayAt).not.toBeNull()
   expect((timings?.opponentOverlayAt ?? 0) - (timings?.heroMotionIdleAt ?? 0)).toBeGreaterThanOrEqual(0)
 })
+
+for (const fastMode of [false, true]) {
+  for (const actionDelayMs of [0, 350, 900]) {
+    test(`card timing ${fastMode ? 'fast' : 'normal'} with ${actionDelayMs}ms response delay`, async ({ page }, testInfo) => {
+      await page.addInitScript((fastMode) => {
+        window.localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({ deckPickerCompleted: true, fastMode }))
+      }, fastMode)
+      await mockActionSequenceMatch(page, {
+        initialSession: buildHeroLeadReadySession(),
+        actionSession: buildHeroLeadIntoVillainLeadSession(),
+        actionDelayMs,
+      })
+      await startMockedMatch(page)
+      await waitForHeroTurn(page)
+      await page.evaluate(() => {
+        const timings = {
+          inputAt: null as number | null,
+          firstFeedbackAt: null as number | null,
+          heroTableAt: null as number | null,
+          opponentAt: null as number | null,
+          nextOpponentAt: null as number | null,
+          nextInputAt: null as number | null,
+          pendingAt: null as number | null,
+        }
+        const probe = window as typeof window & { __cardTiming?: typeof timings }
+        probe.__cardTiming = timings
+        document.addEventListener('pointerup', () => { timings.inputAt = performance.now() }, { once: true, capture: true })
+        const record = () => {
+          if (timings.inputAt != null) {
+            const now = performance.now()
+            if (document.querySelector('[data-testid="hero-table-slot"] .card[data-card-id="hero-1"]')) timings.heroTableAt ??= now
+            if (timings.heroTableAt != null || document.querySelector('[data-testid="hero-play-overlay"]')) timings.firstFeedbackAt ??= now
+            if (document.querySelector('[data-testid="opponent-play-overlay"], .current-opponent-card .card[data-card-id="villain-round-1"]')) timings.opponentAt ??= now
+            if (document.querySelector('.current-opponent-card .card[data-card-id="villain-round-2"]')) timings.nextOpponentAt ??= now
+            if (document.querySelector('[data-testid="live-pending-action"]')) timings.pendingAt ??= now
+            if (timings.firstFeedbackAt != null && document.querySelector('.player-hand .card.is-playable')) timings.nextInputAt ??= now
+          }
+          if (timings.nextInputAt == null) window.requestAnimationFrame(record)
+        }
+        window.requestAnimationFrame(record)
+      })
+      const requestObserver = observeSessionActionRequests(page)
+      const firstCard = page.locator('.player-hand .card').first()
+      await firstCard.click()
+
+      if (actionDelayMs === 900) {
+        await expect(page.getByTestId('live-pending-action')).toBeVisible()
+        await expect(page.getByTestId('live-pending-action')).toBeInViewport({ ratio: 1 })
+        // The second card remains on the table in the hand, but a second tap
+        // must not start another action while the first is pending.
+        await page.locator('.player-hand .card').first().click({ force: true })
+        await page.screenshot({ path: testInfo.outputPath('move-pending.png') })
+      }
+      await expect(page.locator('.player-hand .card.is-playable')).toHaveCount(2)
+      await expect(activeOpponentTableSlot(page).locator('.card[data-card-id="villain-round-2"]')).toBeVisible()
+      await expectOnlyFaceUpPlayRequest(requestObserver.actionRequests)
+      requestObserver.dispose()
+
+      const result = await page.evaluate(() => {
+        const timings = (window as typeof window & { __cardTiming?: Record<string, number | null> }).__cardTiming
+        const resource = performance.getEntriesByType('resource').find((entry) => entry.name.endsWith('/actions')) as PerformanceResourceTiming | undefined
+        return { timings, responseAt: resource?.responseEnd ?? null }
+      })
+      const timingPath = testInfo.outputPath('card-timings.json')
+      await writeFile(timingPath, JSON.stringify(result, null, 2))
+      await testInfo.attach('card-timings.json', { path: timingPath, contentType: 'application/json' })
+      const timing = result.timings!
+      expect(result.responseAt).not.toBeNull()
+      expect(timing.firstFeedbackAt).not.toBeNull()
+      expect(timing.heroTableAt).not.toBeNull()
+      expect(timing.opponentAt).not.toBeNull()
+      expect(timing.nextInputAt).not.toBeNull()
+      expect(timing.nextOpponentAt).not.toBeNull()
+      expect(timing.firstFeedbackAt! - timing.inputAt!).toBeLessThan(180)
+      expect(timing.opponentAt! - timing.heroTableAt!).toBeGreaterThanOrEqual(0)
+      const heroLandingDeadline = timing.inputAt! + (fastMode ? 0 : 240)
+      const revealDeadline = timing.inputAt! + (fastMode ? 0 : 330)
+      expect(timing.heroTableAt! - Math.max(result.responseAt!, heroLandingDeadline)).toBeLessThan(180)
+      expect(timing.opponentAt! - Math.max(result.responseAt!, revealDeadline)).toBeLessThan(200)
+      expect(timing.nextInputAt!).toBeGreaterThanOrEqual(timing.nextOpponentAt!)
+      if (actionDelayMs === 900) expect(timing.pendingAt).not.toBeNull()
+    })
+  }
+}
+
+test('slow card response reveals a villain raise without restarting hero motion', async ({ page }, testInfo) => {
+  await mockActionSequenceMatch(page, {
+    initialSession: buildHeroLeadReadySession(),
+    actionSession: buildHeroPlayIntoVillainRaiseSession(),
+    actionDelayMs: 900,
+  })
+  await startMockedMatch(page)
+  await waitForHeroTurn(page)
+  await page.locator('.player-hand .card').first().click()
+  await expect(page.getByTestId('live-pending-action')).toBeVisible()
+  await expect(page.locator('.live-arena__board')).not.toHaveClass(/is-response-focus/)
+  await page.waitForFunction(() => document.querySelector('.live-arena__board.is-response-focus'))
+  const revealDelay = await page.evaluate(() => {
+    const response = performance.getEntriesByType('resource').find((entry) => entry.name.endsWith('/actions')) as PerformanceResourceTiming
+    return performance.now() - response.responseEnd
+  })
+  expect(revealDelay).toBeLessThan(250)
+  await expect(page.getByTestId('hero-play-overlay')).toHaveCount(0)
+  await expect(page.getByTestId('live-stake-fx-callout')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('recovered-raise.png') })
+})
+
+for (const fastMode of [false, true]) {
+  test(`next deal pending feedback in ${fastMode ? 'fast' : 'normal'} mode`, async ({ page }, testInfo) => {
+    await page.addInitScript((fastMode) => {
+      window.localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({ deckPickerCompleted: true, fastMode }))
+    }, fastMode)
+    const finished = buildHandEndPayoffResolvedSession()
+    const next = buildWaitingTurnSession({ dealer: 1, score: finished.publicView.score })
+    next.matchId = finished.matchId
+    next.legalActions = next.playerView.hand!.hand.map((card) => ({ type: 'play_face_up' as const, card_id: card.id }))
+    let requests = 0
+    await page.route(`**/api/game/session/${finished.matchId}/resume`, (route) => route.fulfill({ json: finished }))
+    await page.route(`**/api/game/session/${finished.matchId}/start-hand`, async (route) => {
+      requests += 1
+      await page.waitForTimeout(900)
+      await route.fulfill({ json: next })
+    })
+    await page.goto(`/?match=${finished.matchId}`)
+    await expect(page.getByTestId('live-pending-action')).toContainText('Waiting for the next hand')
+    await expect(page.getByTestId('live-pending-action')).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('.player-hand .card.is-playable')).toHaveCount(0)
+    await page.screenshot({ path: testInfo.outputPath('deal-pending.png') })
+    const nextInputDelay = await page.evaluate(() => new Promise<number>((resolve) => {
+      const tick = () => {
+        const response = performance.getEntriesByType('resource').find((entry) => entry.name.endsWith('/start-hand')) as PerformanceResourceTiming | undefined
+        if (response && document.querySelector('.player-hand .card.is-playable')) resolve(performance.now() - response.responseEnd)
+        else window.requestAnimationFrame(tick)
+      }
+      window.requestAnimationFrame(tick)
+    }))
+    await testInfo.attach('next-input-delay-ms', { body: String(nextInputDelay), contentType: 'text/plain' })
+    expect(nextInputDelay).toBeLessThan(fastMode ? 200 : 3500)
+    expect(requests).toBe(1)
+    if (fastMode) await expect(page.getByTestId('deal-overlay-card')).toHaveCount(0)
+  })
+}
 
 test('villain raise after hero play waits for the hero card to finish landing', async ({ page }) => {
   await mockActionSequenceMatch(page, {
@@ -3889,11 +4260,6 @@ test('villain raise after hero play waits for the hero card to land', async ({ p
 
   await page.locator('.hand.player-hand .card').first().click()
 
-  await expect(heroSlot).toHaveAttribute('data-motion-state', 'animating')
-  await expect(stake).toHaveAttribute('data-stake-fx-action', '')
-  await expect(board).not.toHaveClass(/is-response-focus/)
-
-  await page.waitForTimeout(340)
   await expect(heroSlot).toHaveAttribute('data-motion-state', 'animating')
   await expect(stake).toHaveAttribute('data-stake-fx-action', '')
   await expect(board).not.toHaveClass(/is-response-focus/)
@@ -4803,6 +5169,7 @@ test('hero can drag a card onto the table slot to play it', async ({ page }) => 
   await mockActionSequenceMatch(page, {
     initialSession: buildHeroLeadReadySession(),
     actionSession: buildHeroLeadVillainResponseSession(),
+    actionDelayMs: 900,
   })
   await startMockedMatch(page)
   await waitForHeroTurn(page)
@@ -4819,6 +5186,7 @@ test('hero can drag a card onto the table slot to play it', async ({ page }) => 
     await dragCardToSlot(page, firstHeroCard, heroTableSlot)
 
     await expectOnlyFaceUpPlayRequest(requestObserver.actionRequests)
+    await expect(page.getByTestId('live-pending-action')).toBeVisible()
     await expect(heroHandCards).toHaveCount(2)
     await expect
       .poll(async () => {
@@ -5091,6 +5459,7 @@ test.describe('compact touch interactions', () => {
     await mockActionSequenceMatch(page, {
       initialSession: buildHeroLeadReadySession(),
       actionSession: buildHeroLeadVillainResponseSession(),
+      actionDelayMs: 900,
     })
     await startMockedMatch(page)
     await waitForHeroTurn(page)
@@ -5136,7 +5505,13 @@ test.describe('compact touch interactions', () => {
       await firstHeroCard.tap()
 
       await expectOnlyFaceUpPlayRequest(requestObserver.actionRequests)
+      await expect(page.getByTestId('live-pending-action')).toBeVisible()
+      await expect(page.getByTestId('live-pending-action')).toBeInViewport({ ratio: 1 })
+      await heroHandCards.first().tap()
+      await page.screenshot({ path: testInfo.outputPath('compact-pending-move.png') })
       await expect(heroHandCards).toHaveCount(2)
+      await expect(activeOpponentTableSlot(page).locator('.card:not(.placeholder)')).toBeVisible()
+      expect(requestObserver.actionRequests).toHaveLength(1)
     } finally {
       requestObserver.dispose()
     }
@@ -5440,7 +5815,7 @@ test('Farol scorepad stays stable when the dealer changes', async ({ page }) => 
   }
 
   await page.unroute('**/api/game/session')
-  await page.unroute('**/api/game/session/mock-waiting-turn-match*')
+  await page.unroute('**/api/game/session/mock-waiting-turn-match{,/resume}')
   await page.unroute('**/api/game/session/mock-waiting-turn-match/actions')
   await page.unroute('**/api/game/session/mock-waiting-turn-match/start-hand')
   await mockStaticSession(page, buildWaitingTurnSession({ dealer: 1 }))
@@ -6037,7 +6412,7 @@ test('stale match recovery returns to the standard launcher before creating a fr
       return
     }
 
-    if (request.method() === 'GET' && url.pathname === `/api/game/session/${staleMatchId}`) {
+    if (isSessionReadRequest(request, staleMatchId)) {
       await route.fulfill({
         status: 404,
         contentType: 'application/json',
@@ -6049,7 +6424,7 @@ test('stale match recovery returns to the standard launcher before creating a fr
       return
     }
 
-    if (request.method() === 'GET' && activeSession && url.pathname === `/api/game/session/${activeSession.matchId}`) {
+    if (activeSession && isSessionReadRequest(request, activeSession.matchId)) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -6101,68 +6476,80 @@ test('stale match recovery returns to the standard launcher before creating a fr
   await expect.poll(() => new URL(page.url()).searchParams.get('match')).toBe(freshMatchId)
 })
 
-test('stale match recovery can rejoin the last saved match', async ({ page }) => {
-  const staleMatchId = 'missing-rejoin-link'
-  const recentMatchId = 'recent-local-match'
-  const recentSession = cloneJson(buildWaitingTurnSession())
-  recentSession.matchId = recentMatchId
+for (const recoverFromTimeout of [false, true]) {
+  test(`stale match recovery can rejoin the last saved match${recoverFromTimeout ? ' after a timeout' : ''}`, async ({ page }, testInfo) => {
+    const staleMatchId = 'missing-rejoin-link'
+    const recentMatchId = 'recent-local-match'
+    const recentSession = cloneJson(buildWaitingTurnSession())
+    recentSession.matchId = recentMatchId
+    let recentLoadAttempts = 0
 
-  await page.addInitScript(
-    ({ matchId }) => {
-      window.localStorage.setItem('truco-live-recent-match-v1', JSON.stringify({
-        matchId,
-        opponent: 'Heuristic · balanced',
-        youScore: 12,
-        themScore: 9,
-        updatedAt: Date.now() - 3 * 60_000,
-        botKind: 'heuristic',
-        botProfile: 'balanced',
-        botModel: null,
-      }))
-    },
-    { matchId: recentMatchId },
-  )
+    await page.addInitScript(
+      ({ matchId }) => {
+        window.localStorage.setItem('truco-live-recent-match-v1', JSON.stringify({
+          matchId,
+          opponent: 'Heuristic · balanced',
+          youScore: 12,
+          themScore: 9,
+          updatedAt: Date.now() - 3 * 60_000,
+          botKind: 'heuristic',
+          botProfile: 'balanced',
+          botModel: null,
+        }))
+      },
+      { matchId: recentMatchId },
+    )
 
-  await page.route('**/api/game/session**', async (route) => {
-    const request = route.request()
-    const url = new URL(request.url())
+    await page.route('**/api/game/session**', async (route) => {
+      const request = route.request()
 
-    if (request.method() === 'GET' && url.pathname === `/api/game/session/${staleMatchId}`) {
-      await route.fulfill({
-        status: 404,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          code: 'MATCH_NOT_FOUND',
-          message: 'Missing match record.',
-        }),
-      })
-      return
-    }
+      if (isSessionReadRequest(request, staleMatchId)) {
+        await route.fulfill({
+          status: 404,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            code: 'MATCH_NOT_FOUND',
+            message: 'Missing match record.',
+          }),
+        })
+        return
+      }
 
-    if (request.method() === 'GET' && url.pathname === `/api/game/session/${recentMatchId}`) {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(recentSession),
-      })
-      return
-    }
+      if (isSessionReadRequest(request, recentMatchId)) {
+        recentLoadAttempts += 1
+        if (recoverFromTimeout && recentLoadAttempts === 1) {
+          await route.fulfill({ status: 504, json: { message: 'Temporary timeout' } })
+          return
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(recentSession),
+        })
+        return
+      }
 
-    await route.continue()
+      await route.continue()
+    })
+
+    await page.goto(`/?match=${staleMatchId}`)
+
+    const failure = await expectSessionFailureCopy(page, 'No match by that name.')
+    await expect(failure).toContainText('LAST ENTRY')
+    await expect(failure).toContainText('Heuristic · Balanced')
+    await expect(failure.getByRole('button', { name: /rejoin last match/i })).toBeVisible()
+
+    await failure.getByRole('button', { name: /rejoin last match/i }).click()
+
+    await expect.poll(() => new URL(page.url()).searchParams.get('match')).toBe(recentMatchId)
+    await expectLiveMatchReady(page)
+    expect(recentLoadAttempts).toBe(recoverFromTimeout ? 2 : 1)
+    await page.reload()
+    await expectLiveMatchReady(page)
+    expect(recentLoadAttempts).toBe(recoverFromTimeout ? 3 : 2)
+    await page.screenshot({ path: testInfo.outputPath('recovered-match.png') })
   })
-
-  await page.goto(`/?match=${staleMatchId}`)
-
-  const failure = await expectSessionFailureCopy(page, 'No match by that name.')
-  await expect(failure).toContainText('LAST ENTRY')
-  await expect(failure).toContainText('Heuristic · Balanced')
-  await expect(failure.getByRole('button', { name: /rejoin last match/i })).toBeVisible()
-
-  await failure.getByRole('button', { name: /rejoin last match/i }).click()
-
-  await expect.poll(() => new URL(page.url()).searchParams.get('match')).toBe(recentMatchId)
-  await expectLiveMatchReady(page)
-})
+}
 
 test('expired matches still map from status when the backend code is unexpected', async ({ page }) => {
   await mockSessionLoadFailure(page, {
@@ -6248,6 +6635,30 @@ test('villain accepting a hero raise shows the live-stakes transient state', asy
   await expect(page.getByTestId('live-stake-fx-live-badge')).toContainText('+3 is live')
   await expect(page.getByTestId('live-decision-panel')).toContainText('Stake locked at +3')
   await expect(page.getByTestId('live-decision-fx-ribbon')).toContainText('They accept')
+})
+
+test('slow raise acknowledges immediately and blocks a repeated raise', async ({ page }, testInfo) => {
+  const matchId = 'slow-raise-response'
+  const initialSession = buildStakeFxScenarioSession({
+    matchId,
+    handValue: 1,
+    currentPlayer: 0,
+    legalActions: [{ type: 'raise', to: 3 }],
+  })
+  const acceptedSession = buildStakeFxScenarioSession({ matchId, handValue: 3, currentPlayer: 1, lastRaisedBy: 0, legalActions: [] })
+  await mockStakeFxScenario(page, { initialSession, nextSessionsByAction: { raise: acceptedSession }, actionDelayMs: 900 })
+  await startMockedMatch(page)
+  const requests = observeSessionActionRequests(page)
+  const peg = page.getByTestId('live-stake-indicator')
+  await expect(peg).toHaveAttribute('aria-label', 'Raise to 3')
+  await peg.click()
+  await expect(peg).toHaveAttribute('data-stake-fx-actor', 'hero')
+  await expect(page.getByTestId('live-pending-action')).toBeVisible()
+  await peg.click({ force: true })
+  await page.screenshot({ path: testInfo.outputPath('raise-pending.png') })
+  await expect(page.getByTestId('live-stake-fx-callout')).toContainText('They accept')
+  expect(requests.actionRequests).toEqual([{ type: 'raise', cardId: undefined, to: 3 }])
+  requests.dispose()
 })
 
 test('villain folding to the stake peg raise waits for the hero raise beat before payoff', async ({ page }) => {

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 
@@ -13,15 +13,10 @@ const guideFixture = JSON.parse(gunzipSync(readFileSync(new URL(
 const chartFixture = guideFixture.docs['11x11-tc0-d0.json']
 const STUDY_LAB_TEST_URL = process.env.STUDY_LAB_BASE_URL ?? '/en/lab/study'
 
-test('Study Lab route loads a deterministic solution fixture', async ({ page }) => {
-  await page.addInitScript(() => {
-    window.localStorage.setItem('truco-study-tour-v3', '1')
-  })
+async function mockStudyFixture(page: Page) {
   await page.route('**/study/manifest.json', async (route) => {
     await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
+      json: {
         format: 'study-manifest/v1',
         spots: [{
           score: [11, 11],
@@ -30,16 +25,36 @@ test('Study Lab route loads a deterministic solution fixture', async ({ page }) 
           file: 'study-e2e-chart.json',
         }],
         queued: [],
-      }),
+      },
     })
   })
   await page.route('**/study/study-e2e-chart.json', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify(chartFixture),
-    })
+    await route.fulfill({ json: chartFixture })
   })
+}
+
+test('study lab tour opens even when browser storage is denied', async ({ page }, testInfo) => {
+  const pageErrors: Error[] = []
+  page.on('pageerror', (error) => pageErrors.push(error))
+  await page.addInitScript(() => {
+    const getItem = Storage.prototype.getItem
+    Storage.prototype.getItem = function (key) {
+      if (key === 'truco-study-tour-v3') throw new DOMException('Storage denied', 'SecurityError')
+      return getItem.call(this, key)
+    }
+  })
+  await mockStudyFixture(page)
+  await page.goto(`${STUDY_LAB_TEST_URL}?tour=1`)
+  await expect(page.getByRole('dialog', { name: 'Study lab tour' })).toBeVisible()
+  expect(pageErrors).toEqual([])
+  await page.screenshot({ path: testInfo.outputPath('blocked-storage-tour.png') })
+})
+
+test('Study Lab route loads a deterministic solution fixture', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem('truco-study-tour-v3', '1')
+  })
+  await mockStudyFixture(page)
   await page.goto(STUDY_LAB_TEST_URL)
 
   await expect(page.getByRole('heading', { name: 'Solution charts' })).toBeVisible()
@@ -61,6 +76,35 @@ test('Study Lab route loads a deterministic solution fixture', async ({ page }) 
   const playHand = page.getByTestId('study-lab-play-hand-button')
   await expect(playHand).toBeVisible()
   await expect(playHand).toBeEnabled()
+})
+
+test('seeded match capacity picker replaces only the chosen table and keeps the study position', async ({ page }, testInfo) => {
+  await page.addInitScript(() => { window.localStorage.setItem('truco-study-tour-v3', '1') })
+  await mockStudyFixture(page)
+  const attempts: Array<Record<string, unknown>> = []
+  await page.route('**/api/game/session/seeded', async (route) => {
+    attempts.push(route.request().postDataJSON())
+    if (attempts.length === 1) {
+      await route.fulfill({ status: 429, json: { code: 'SESSION_LIMIT_REACHED', message: 'Full', details: { matches: [
+        { match_id: 'seeded-predecessor', score: { '0': 1, '1': 4 }, bot_kind: 'random', human_player: 0, idle_seconds: 12 },
+      ] } } })
+    } else {
+      await route.fulfill({ json: { matchId: 'seeded-successor' } })
+    }
+  })
+  await page.route('**/api/game/session/seeded-successor/resume', (route) => route.fulfill({ status: 404, json: { code: 'MATCH_NOT_FOUND' } }))
+  await page.goto(STUDY_LAB_TEST_URL)
+  await page.getByRole('button', { name: 'Help: tour & guide' }).click()
+  await page.getByTestId('study-lab-play-hand-button').click()
+  const picker = page.getByTestId('capacity-matches')
+  await expect(picker).toContainText('You 1, them 4')
+  await page.screenshot({ path: testInfo.outputPath('seeded-capacity-picker.png') })
+  await picker.getByRole('button', { name: 'End and replace' }).click()
+  await expect(page).toHaveURL(/match=seeded-successor$/)
+  expect(attempts[0]?.replaceMatchId).toBeUndefined()
+  expect(attempts[1]?.replaceMatchId).toBe('seeded-predecessor')
+  expect(attempts[1]?.requestId).not.toBe(attempts[0]?.requestId)
+  expect(attempts[1]).toEqual({ ...attempts[0], requestId: attempts[1]?.requestId, replaceMatchId: 'seeded-predecessor' })
 })
 
 test('rules plate moves compact raise actions clear of the stake peg', async ({ page }, testInfo) => {

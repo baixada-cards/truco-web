@@ -7,6 +7,8 @@ const liveSessionFailureCodes = [
   'ENGINE_TIMEOUT',
   'ENGINE_UNAVAILABLE',
   'SESSION_LIMIT_REACHED',
+  'RATE_LIMITED',
+  'MATCH_CHANGED',
   'ENGINE_REJECTED_REQUEST',
   'BOT_PROVIDER_UNAVAILABLE',
   'BOT_MODEL_REQUIRED',
@@ -23,6 +25,16 @@ export type LiveSessionFailure = {
   description: string
   detail: string | null
   status: number | null
+  capacityMatches?: CapacityMatch[]
+  retryAt?: number
+}
+
+export type CapacityMatch = {
+  match_id: string
+  score: { '0': number; '1': number }
+  bot_kind: string
+  human_player: 0 | 1
+  idle_seconds: number
 }
 
 const liveSessionFailureCodeSet = new Set<string>(liveSessionFailureCodes)
@@ -45,8 +57,8 @@ const liveSessionFailureCodeAliases: Record<string, LiveSessionFailureCode> = {
   MATCH_UNKNOWN: 'MATCH_NOT_FOUND',
   NOT_FOUND: 'MATCH_NOT_FOUND',
   SESSION_LIMIT_REACHED: 'SESSION_LIMIT_REACHED',
-  RATE_LIMITED: 'SESSION_LIMIT_REACHED',
-  TOO_MANY_REQUESTS: 'SESSION_LIMIT_REACHED',
+  RATE_LIMITED: 'RATE_LIMITED',
+  TOO_MANY_REQUESTS: 'RATE_LIMITED',
   TOO_MANY_SESSIONS: 'SESSION_LIMIT_REACHED',
   ENGINE_REJECTED_REQUEST: 'ENGINE_REJECTED_REQUEST',
   REQUEST_REJECTED: 'ENGINE_REJECTED_REQUEST',
@@ -64,7 +76,7 @@ const liveSessionStatusFallbacks: Partial<Record<number, LiveSessionFailureCode>
   404: 'MATCH_NOT_FOUND',
   410: 'MATCH_EXPIRED',
   422: 'ENGINE_REJECTED_REQUEST',
-  429: 'SESSION_LIMIT_REACHED',
+  429: 'RATE_LIMITED',
   503: 'ENGINE_UNAVAILABLE',
   504: 'ENGINE_TIMEOUT',
 }
@@ -96,11 +108,25 @@ export function normalizeLiveSessionErrorCode(
 
 export function toLiveSessionFailure(error: unknown): LiveSessionFailure {
   if (error instanceof SessionRequestError) {
-    return describeLiveSessionFailure(
+    const failure = describeLiveSessionFailure(
       normalizeLiveSessionErrorCode(error.code, error.status),
       error.message,
       error.status,
     )
+    const nested = error.details?.details
+    const details = nested && typeof nested === 'object'
+      ? { ...error.details, ...nested }
+      : error.details
+
+    if (failure.code === 'SESSION_LIMIT_REACHED' && Array.isArray(details?.matches)) {
+      failure.capacityMatches = details.matches.filter(isCapacityMatch)
+    } else if (failure.code === 'RATE_LIMITED') {
+      const seconds = details?.retry_after_seconds
+      if (typeof seconds === 'number' && Number.isFinite(seconds) && seconds >= 0) {
+        failure.retryAt = Date.now() + seconds * 1000
+      }
+    }
+    return failure
   }
 
   if (error instanceof Error) {
@@ -108,6 +134,16 @@ export function toLiveSessionFailure(error: unknown): LiveSessionFailure {
   }
 
   return describeLiveSessionFailure('UNKNOWN')
+}
+
+function isCapacityMatch(value: unknown): value is CapacityMatch {
+  if (!value || typeof value !== 'object') return false
+  const match = value as Partial<CapacityMatch>
+  return typeof match.match_id === 'string' && match.match_id.length > 0 &&
+    typeof match.bot_kind === 'string' &&
+    (match.human_player === 0 || match.human_player === 1) &&
+    typeof match.idle_seconds === 'number' && Number.isFinite(match.idle_seconds) && match.idle_seconds >= 0 &&
+    Number.isInteger(match.score?.['0']) && Number.isInteger(match.score?.['1'])
 }
 
 export function shouldClearBrokenMatchQuery(code: NormalizedLiveSessionFailureCode) {
@@ -164,7 +200,23 @@ function describeLiveSessionFailure(
       return {
         code,
         title: 'Session limit reached',
-        description: 'The live service has hit its session limit. Wait a moment, close an older match, then try again.',
+        description: 'This browser has too many unfinished matches. Resume one, end and replace one, or wait for a match to expire.',
+        detail: null,
+        status: status ?? null,
+      }
+    case 'RATE_LIMITED':
+      return {
+        code,
+        title: 'Too many match starts',
+        description: 'Too many matches have been started recently. Wait before trying again.',
+        detail: null,
+        status: status ?? null,
+      }
+    case 'MATCH_CHANGED':
+      return {
+        code,
+        title: 'The match changed',
+        description: 'The chosen table advanced while the new match was opening. Review the table before replacing it again.',
         detail: null,
         status: status ?? null,
       }

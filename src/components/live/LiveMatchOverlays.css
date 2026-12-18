@@ -2294,6 +2294,13 @@
   text-shadow: none;
 }
 
+.ts-atlas-paper .mmc-status.is-warning,
+.ts-atlas-paper .rm-note.is-warning {
+  color: var(--ts-ink);
+  border-color: rgba(106, 74, 32, 0.30);
+  background: rgba(106, 74, 32, 0.08);
+}
+
 .rm-sub {
   max-width: 32ch;
   margin: 14px auto 0;

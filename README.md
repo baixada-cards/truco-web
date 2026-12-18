@@ -81,6 +81,37 @@ Provider keys are server-side configuration. A player-supplied key is held in
 memory for the match and transits the BFF to the server; it is not persisted.
 Dev-only mutation and private-view routes are always disabled in production.
 
+## Match recovery
+
+The localized home and study pages establish the signed browser cookie before
+the first deal. Keep the cookie secret stable across web instances. Each new
+start has a request ID. Retrying that start with the same cookie and ID
+recovers the existing match while the server still holds it.
+
+Production defaults allow five unfinished games per browser and ten successful
+starts in a rolling five-minute window. At capacity, players can resume or
+replace a selected table. The server deals the new game before retiring the
+selected game. A rate-limit response instead gives the time until another start.
+
+Moves and explicit resumes renew the 30-minute idle window. Closing a tab
+leaves the match available. Background reads do not renew it. Finished games
+free their slot immediately and remain readable for 30 minutes from completion.
+All these windows depend on the in-memory server instance surviving.
+
+Roll out the server before the web app. The compatibility paths for older
+servers use a separate deal and read-only recovery. Older servers ignore
+replacement and request IDs, so they cannot provide atomic replacement or
+deduplicate starts.
+
+## Live session snapshots
+
+The web API requests one snapshot from the server for each move, next hand,
+bot turn or explicit resume. The snapshot includes the board, the human
+player's view and legal actions from the same turn. A reload uses the
+server's `GET /matches/:id/session` route. While older releases are still in
+service, an ignored snapshot header or a missing endpoint falls back to the
+legacy reads. A failed move is never replayed to fetch its result.
+
 ## Container
 
 The production image is built by the stack integration repository after it
