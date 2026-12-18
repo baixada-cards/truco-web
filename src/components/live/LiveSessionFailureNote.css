@@ -112,7 +112,8 @@
 }
 
 .farol-session-failure.is-inline .fsfn-note__folio {
-  grid-column: 1 / -1;
+  align-self: center;
+  flex-wrap: wrap;
   margin-bottom: 0;
 }
 
@@ -134,8 +135,8 @@
 }
 
 .farol-session-failure.is-inline .fsfn-note__stamp {
-  top: 18px;
-  right: 22px;
+  position: static;
+  justify-self: end;
   opacity: 0.72;
 }
 
@@ -399,6 +400,10 @@
 
   .farol-session-failure.is-inline .fsfn-note {
     display: block;
+  }
+
+  .farol-session-failure.is-inline .fsfn-note__folio {
+    margin-bottom: 10px;
   }
 
   .farol-session-failure.is-inline .fsfn-note__actions {
