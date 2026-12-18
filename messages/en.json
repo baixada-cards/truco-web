@@ -92,7 +92,9 @@
     "provider": {
       "loadingModels": "Loading provider models...",
       "catalogTimeout": "Loading the LLM provider catalog took too long.",
-      "catalogLoadFailed": "The app could not load the LLM provider catalog."
+      "catalogLoadFailed": "The app could not load the LLM provider catalog.",
+      "solverChecking": "Checking whether The Solution is available.",
+      "solverUnavailable": "The Solution is unavailable. Choose another opponent to start a match."
     }
   },
   "Live": {
@@ -241,6 +243,8 @@
       "tapHidden": "Tap a hidden card to play it",
       "resolving": "Resolving",
       "resolvingProgress": "Resolving...",
+      "movePending": "Move pending…",
+      "dealPending": "Waiting for the next hand…",
       "theyThinking": "They are thinking",
       "yourTurn": "Your turn",
       "theirTurn": "Their turn",
@@ -336,7 +340,7 @@
     "newMatch": {
       "subtitle": "confirm",
       "title": "Quit match?",
-      "copy": "The current table will be cleared.",
+      "copy": "Your unfinished match will end when the new table is ready.",
       "cancel": "keep playing",
       "confirm": "Quit match",
       "divider": "new match",
@@ -348,6 +352,15 @@
       "retryNextHand": "Retry next hand",
       "retryLoading": "Retry loading match",
       "startFresh": "Start fresh match",
+      "capacity": {
+        "score": "You {you}, them {them}",
+        "opponent": "Against {opponent}",
+        "idleSeconds": "Last active {count, plural, one {# second} other {# seconds}} ago",
+        "idleMinutes": "Last active {count, plural, one {# minute} other {# minutes}} ago",
+        "resume": "Resume",
+        "replace": "End and replace"
+      },
+      "rateCountdown": "Try again in {count, plural, one {# second} other {# seconds}}.",
       "byok": {
         "label": "Your OpenRouter key",
         "placeholder": "sk-or-…",
@@ -392,7 +405,25 @@
         "SESSION_LIMIT_REACHED": {
           "default": {
             "title": "The table limit has been reached.",
-            "description": "The live service has too many active matches for this browser. Close an older match, wait a moment, then try again."
+            "description": "This browser has too many unfinished matches. Resume one, end and replace one, or wait for a match to expire."
+          }
+        },
+        "RATE_LIMITED": {
+          "default": {
+            "title": "Too many matches started.",
+            "description": "This browser has reached the recent match-start limit. Wait before trying again."
+          }
+        },
+        "MATCH_CHANGED": {
+          "default": {
+            "title": "The selected match changed.",
+            "description": "That table advanced while the new match was opening. Review it before choosing to replace it again."
+          }
+        },
+        "MATCH_REPLACEMENT_UNAVAILABLE": {
+          "default": {
+            "title": "The selected match is unavailable.",
+            "description": "The table chosen for replacement could not be opened. Choose another table or start again."
           }
         },
         "BOT_PROVIDER_UNAVAILABLE": {

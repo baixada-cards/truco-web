@@ -64,40 +64,21 @@ export async function loadMatchMetadata(matchId: string, ownerSubject?: string) 
   )
 }
 
-export async function loadSessionPayload(
-  matchId: string,
-  options: {
-    notice?: string
-    ownerSubject?: string
-  } = {},
-) {
-  const metadata = await loadMatchMetadata(matchId, options.ownerSubject)
+type EngineSnapshot = {
+  metadata: MatchMetadata
+  state: unknown
+  public_view: unknown
+  player_view: unknown
+  legal_actions: unknown[]
+}
+
+function sessionPayload(matchId: string, snapshot: EngineSnapshot, notice?: string) {
+  const { metadata, state, public_view: publicView, player_view: playerView, legal_actions: legalActions } = snapshot
   const humanPlayer = metadata.human_player
-  const botPlayer = metadata.bot_player ?? (humanPlayer === 0 ? 1 : 0)
-  const ownerRequestInit = ownedMatchRequestInit(options.ownerSubject)
-  const results = await Promise.allSettled([
-    jsonEngineRequest(`/matches/${matchId}`, ownerRequestInit),
-    jsonEngineRequest(`/matches/${matchId}/public-view`, ownerRequestInit),
-    jsonEngineRequest(`/matches/${matchId}/players/${humanPlayer}/view`, ownerRequestInit),
-    loadLegalActions(matchId, options.ownerSubject),
-  ])
-
-  const failedResults = results.filter(
-    (result): result is PromiseRejectedResult => result.status === 'rejected',
-  )
-
-  if (failedResults.length > 0) {
-    throw prioritizeSessionLoadError(failedResults.map((result) => result.reason))
-  }
-
-  const [state, publicView, playerView, legalActions] = results.map(
-    (result) => (result as PromiseFulfilledResult<unknown>).value,
-  ) as [unknown, unknown, unknown, unknown]
-
   return {
     matchId,
     humanPlayer,
-    botPlayer: metadata.bot_player ?? botPlayer,
+    botPlayer: metadata.bot_player ?? (humanPlayer === 0 ? 1 : 0),
     botKind: metadata.bot_kind ?? null,
     botProfile: metadata.bot_profile ?? null,
     botModel: metadata.bot_model ?? null,
@@ -107,8 +88,76 @@ export async function loadSessionPayload(
     publicView,
     playerView,
     legalActions,
-    notice: options.notice ?? null,
+    notice: notice ?? null,
   }
+}
+
+function missingEndpoint(error: unknown) {
+  return error instanceof EngineServiceRequestError && error.status === 404 && !error.code
+}
+
+export async function mutateSession(
+  matchId: string,
+  ownerSubject: string,
+  operation: 'actions' | 'start-hand/random' | 'bot-turns' | 'resume',
+  json?: unknown,
+) {
+  const headers = withAnonymousSubjectHeader(undefined, ownerSubject)
+  headers.set('x-truco-session-snapshot', 'true')
+  try {
+    const result = await jsonEngineRequest<EngineSnapshot | { state: unknown } | { hand: unknown } | null>(
+      `/matches/${matchId}/${operation}`,
+      { method: 'POST', headers, json },
+    )
+    // Old servers ignore the header. Never repeat a mutation to obtain its result.
+    if (result && 'metadata' in result) {
+      return sessionPayload(matchId, result)
+    }
+  } catch (error) {
+    if (operation !== 'resume' || !missingEndpoint(error)) throw error
+  }
+  return loadLegacySession(matchId, { ownerSubject })
+}
+
+type LoadOptions = { notice?: string; ownerSubject?: string }
+
+export async function loadSessionPayload(matchId: string, options: LoadOptions = {}) {
+  try {
+    const snapshot = await jsonEngineRequest<EngineSnapshot>(
+      `/matches/${matchId}/session`,
+      ownedMatchRequestInit(options.ownerSubject),
+    )
+    return sessionPayload(matchId, snapshot, options.notice)
+  } catch (error) {
+    if (!missingEndpoint(error)) throw error
+    return loadLegacySession(matchId, options)
+  }
+}
+
+async function loadLegacySession(matchId: string, options: LoadOptions) {
+  const metadata = await loadMatchMetadata(matchId, options.ownerSubject)
+  const humanPlayer = metadata.human_player
+  const ownerRequestInit = ownedMatchRequestInit(options.ownerSubject)
+  const results = await Promise.allSettled([
+    jsonEngineRequest(`/matches/${matchId}`, ownerRequestInit),
+    jsonEngineRequest(`/matches/${matchId}/public-view`, ownerRequestInit),
+    jsonEngineRequest(`/matches/${matchId}/players/${humanPlayer}/view`, ownerRequestInit),
+    loadLegalActions(matchId, options.ownerSubject),
+  ])
+
+  const [state, publicView, playerView, legalActions] = results
+  if (state.status !== 'fulfilled' || publicView.status !== 'fulfilled' ||
+      playerView.status !== 'fulfilled' || legalActions.status !== 'fulfilled') {
+    const errors = results.flatMap(result => result.status === 'rejected' ? [result.reason] : [])
+    throw prioritizeSessionLoadError(errors)
+  }
+  return sessionPayload(matchId, {
+    metadata,
+    state: state.value,
+    public_view: publicView.value,
+    player_view: playerView.value,
+    legal_actions: legalActions.value,
+  }, options.notice)
 }
 
 function prioritizeSessionLoadError(errors: unknown[]) {
@@ -139,7 +188,7 @@ function prioritizeSessionLoadError(errors: unknown[]) {
 
 async function loadLegalActions(matchId: string, ownerSubject?: string) {
   try {
-    return await jsonEngineRequest(
+    return await jsonEngineRequest<unknown[]>(
       `/matches/${matchId}/legal-actions`,
       ownedMatchRequestInit(ownerSubject),
     )

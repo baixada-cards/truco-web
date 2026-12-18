@@ -52,6 +52,7 @@ export type GatherState = {
 }
 
 export type SessionFailureState = LiveSessionFailure & {
+  startFailure?: boolean
   retryAction: 'start-match' | 'load-match' | 'refresh-match' | 'continue-match' | null
   retryMatchId: string | null
 }

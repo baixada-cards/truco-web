@@ -8,10 +8,24 @@ import {
   manilhaRankOf,
   markStrengthGuideHandSeen,
   markStrengthGuideOpened,
+  persistStrengthGuideDiscovery,
   rankingForTurnup,
   rankLabel,
   shouldPulseStrengthGuide,
 } from './strength-guide.ts'
+
+test('strength guide discovery remains usable when browser storage is denied', () => {
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { get localStorage() { throw new DOMException('Denied', 'SecurityError') } },
+  })
+
+  try {
+    assert.doesNotThrow(() => persistStrengthGuideDiscovery(buildDefaultStrengthGuideDiscovery()))
+  } finally {
+    Reflect.deleteProperty(globalThis, 'window')
+  }
+})
 
 test('rankingForTurnup promotes the next rank and orders manilhas by suit strength', () => {
   const ranking = rankingForTurnup({ rank: 'A', suit: 'SPADES' }, 'french')

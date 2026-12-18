@@ -1,11 +1,7 @@
 import { NextResponse } from 'next/server.js'
 
-import {
-  requireAnonymousSubject,
-  withAnonymousSubjectHeader,
-} from '../../../../../../src/server/anonymous-subject'
-import { jsonEngineRequest } from '../../../../../../src/server/engine-service'
-import { loadSessionPayload } from '../../../../../../src/server/game-session'
+import { requireAnonymousSubject } from '../../../../../../src/server/anonymous-subject'
+import { mutateSession } from '../../../../../../src/server/game-session'
 import { engineErrorResponse } from '../../../../../../src/server/route-error'
 
 export async function POST(
@@ -18,14 +14,7 @@ export async function POST(
     const ownerSubject = requireAnonymousSubject(request)
     await request.json().catch(() => ({}))
 
-    await jsonEngineRequest(`/matches/${matchId}/bot-turns`, {
-      method: 'POST',
-      headers: withAnonymousSubjectHeader(undefined, ownerSubject),
-    })
-
-    return NextResponse.json(
-      await loadSessionPayload(matchId, { ownerSubject }),
-    )
+    return NextResponse.json(await mutateSession(matchId, ownerSubject, 'bot-turns'))
   } catch (error) {
     return engineErrorResponse(error, 'Failed to advance bot turns')
   }

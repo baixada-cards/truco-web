@@ -5,6 +5,7 @@ import { Fragment, startTransition, useEffect, useMemo, useRef, useState } from 
 
 import styles from './StudyLab.module.css'
 import { LanguagePicker } from './components/live/LanguagePicker'
+import { LiveSessionFailureNote } from './components/live/LiveSessionFailureNote'
 import {
   BlockBadge,
   BlockCellContent,
@@ -97,7 +98,9 @@ import {
 } from './lib/study-data'
 import { formatBlockView, parseBlockView } from './lib/block-view'
 import { buildStudyPlaySeed } from './lib/study-play'
-import { createSeededBotSession, fetchSolverBotStatus } from './lib/session-api'
+import { createSeededBotSession, createStartRequestId, fetchSolverBotStatus, type CreateSeededBotSessionOptions } from './lib/session-api'
+import type { SessionFailureState } from './lib/live-engine-events'
+import { shouldClearBrokenMatchQuery, toLiveSessionFailure } from './lib/live-session-failures'
 import {
   parseStudyString,
   resolveDraftSlots,
@@ -107,6 +110,8 @@ import {
   validateDraftsTogether,
   StudyStringError,
 } from './lib/study-string'
+
+type SeededStartAttempt = Omit<CreateSeededBotSessionOptions, 'signal'> & { requestId: string }
 
 interface ManifestSpot {
   score: [number, number]
@@ -301,7 +306,12 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
     const params = new URLSearchParams(window.location.search)
     const requested = params.get('tour')
     const forced = requested === '1' || requested === 'full'
-    const seen = window.localStorage.getItem('truco-study-tour-v3') === '1'
+    let seen = false
+    try {
+      seen = window.localStorage.getItem('truco-study-tour-v3') === '1'
+    } catch {
+      /* ignore private-mode storage errors */
+    }
     // an explicit ?s= deep link outranks the first-visit auto-tour — the
     // tour's baseline step would silently replace the linked spot
     if (!forced && (seen || params.get('s'))) return
@@ -437,7 +447,32 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
     return () => { cancelled = true }
   }, [])
   const [playBusy, setPlayBusy] = useState(false)
-  const [playError, setPlayError] = useState<string | null>(null)
+  const [playError, setPlayError] = useState<SessionFailureState | null>(null)
+  const playBusyRef = useRef(false)
+  const playAttemptRef = useRef<SeededStartAttempt | null>(null)
+
+  async function submitPlay(attempt: SeededStartAttempt) {
+    if (playBusyRef.current) return
+    playBusyRef.current = true
+    playAttemptRef.current = attempt
+    setPlayBusy(true)
+    setPlayError(null)
+    try {
+      const session = await createSeededBotSession(attempt)
+      window.location.href = `/${locale}/?match=${encodeURIComponent(session.matchId)}`
+    } catch (error) {
+      const failure = toLiveSessionFailure(error)
+      setHelpOpen(false)
+      setPlayError({
+        ...failure,
+        startFailure: true,
+        retryAction: shouldClearBrokenMatchQuery(failure.code) || failure.code === 'MATCH_CHANGED' ? null : 'start-match',
+        retryMatchId: null,
+      })
+      playBusyRef.current = false
+      setPlayBusy(false)
+    }
+  }
   const doc = spot ? docs[spotKey(spot)] : undefined
   const brGapEntry = spot ? brGaps[spotKey(spot)] : undefined
   const brGapRecords = brGapEntry instanceof Map ? brGapEntry : null
@@ -2509,7 +2544,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
                     role="menuitem"
                     className={styles.helpMenuItem}
                     data-testid="study-lab-play-hand-button"
-                    disabled={playBusy || !playSeed?.ok}
+                    disabled={playBusy || playError != null || !playSeed?.ok}
                     aria-label={t('menuPlayHandAria')}
                     title={
                       playSeed?.ok
@@ -2519,10 +2554,9 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
                         : t('menuPlayHandOver')
                     }
                     onClick={() => {
-                      if (!playSeed?.ok || playBusy) return
-                      setPlayBusy(true)
-                      setPlayError(null)
-                      void createSeededBotSession({
+                      if (!playSeed?.ok || playBusy || playError) return
+                      void submitPlay({
+                        requestId: createStartRequestId(),
                         humanPlayer: playSeed.seed.humanPlayer,
                         score: playSeed.seed.score,
                         dealer: playSeed.seed.dealer,
@@ -2532,26 +2566,12 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
                         history: playSeed.seed.history,
                         botKind: solverBotEnabled ? 'solver' : 'heuristic',
                       })
-                        .then((session) => {
-                          window.location.href = `/${locale}/?match=${session.matchId}`
-                        })
-                        .catch((error: unknown) => {
-                          setPlayBusy(false)
-                          setPlayError(
-                            error instanceof Error ? error.message : t('menuPlayHandFailed'),
-                          )
-                        })
                     }}
                   >
                     {playBusy ? t('menuPlayHandBusy') : t('menuPlayHand')} ↗
                   </button>
                   {playSeed && !playSeed.ok ? (
                     <div className={styles.helpMenuItem}>{t('menuPlayHandOver')}</div>
-                  ) : null}
-                  {playError ? (
-                    <div className={styles.helpMenuItem} role="alert">
-                      {playError}
-                    </div>
                   ) : null}
                 </div>
               </>
@@ -2582,6 +2602,27 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
             </button>
           </div>
         </div>
+
+        {playError && (
+          <LiveSessionFailureNote
+            failure={playError}
+            hasSession
+            isStartDisabled={playBusy}
+            onRetry={() => {
+              if (playError.retryAt != null && playError.retryAt > Date.now()) return
+              if (playAttemptRef.current) void submitPlay(playAttemptRef.current)
+            }}
+            onStartFresh={() => { setPlayError(null) }}
+            onDismiss={() => {
+              playAttemptRef.current = null
+              setPlayError(null)
+            }}
+            onResumeMatch={(matchId) => { window.location.href = `/${locale}/?match=${encodeURIComponent(matchId)}` }}
+            onReplaceMatch={(matchId) => {
+              if (playAttemptRef.current) void submitPlay({ ...playAttemptRef.current, requestId: createStartRequestId(), replaceMatchId: matchId })
+            }}
+          />
+        )}
 
         <div className={styles.stringBar}>
           <span className={styles.stringLabel} title={t('stringTitle')}>

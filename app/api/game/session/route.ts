@@ -31,6 +31,8 @@ export async function POST(request: Request) {
       // here; it transits to the engine in plaintext.
       apiKey?: string
       seed?: number
+      requestId?: string
+      replaceMatchId?: string
     }
     const anonymousSubject = resolveAnonymousSubject(request)
     const humanPlayer = body.humanPlayer === 1 ? 1 : 0
@@ -76,7 +78,7 @@ export async function POST(request: Request) {
       human_player: 0 | 1
       bot_player: 0 | 1
       state: unknown
-      public_view: unknown
+      public_view: { hand: unknown; winner: 0 | 1 | null }
     }>('/bot-matches', {
       method: 'POST',
       json: {
@@ -89,13 +91,20 @@ export async function POST(request: Request) {
         api_key: body.apiKey,
         seed: body.seed,
         owner_subject: anonymousSubject.subject,
+        request_id: body.requestId,
+        replace_match_id: body.replaceMatchId,
+        start_hand: true,
       },
     })
 
-    await jsonEngineRequest(`/matches/${created.match_id}/start-hand/random`, {
-      method: 'POST',
-      headers: withAnonymousSubjectHeader(undefined, anonymousSubject.subject),
-    })
+    // The previous engine release ignores start_hand. Its create response
+    // contains no hand, so only then do we use the legacy separate deal.
+    if (created.public_view.hand === null && created.public_view.winner === null) {
+      await jsonEngineRequest(`/matches/${created.match_id}/start-hand/random`, {
+        method: 'POST',
+        headers: withAnonymousSubjectHeader(undefined, anonymousSubject.subject),
+      })
+    }
 
     const response = NextResponse.json(
       await loadSessionPayload(

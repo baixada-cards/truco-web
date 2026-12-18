@@ -270,10 +270,14 @@ export function readStrengthGuideDiscovery(): StrengthGuideDiscovery {
 export function persistStrengthGuideDiscovery(discovery: StrengthGuideDiscovery) {
   if (typeof window === 'undefined') return
 
-  window.localStorage.setItem(
-    STRENGTH_GUIDE_DISCOVERY_STORAGE_KEY,
-    JSON.stringify(sanitizeStrengthGuideDiscovery(discovery)),
-  )
+  try {
+    window.localStorage.setItem(
+      STRENGTH_GUIDE_DISCOVERY_STORAGE_KEY,
+      JSON.stringify(sanitizeStrengthGuideDiscovery(discovery)),
+    )
+  } catch {
+    return
+  }
 }
 
 export function markStrengthGuideHandSeen(

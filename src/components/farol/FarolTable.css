@@ -1530,6 +1530,25 @@
 button.ft-stake {
   appearance: none;
 }
+
+.ft-pending-action {
+  position: absolute;
+  top: calc(var(--ft-mobile-stake-top, 460px) + 15px);
+  left: calc(50% - 46px);
+  transform: translateX(-100%);
+  max-width: calc(50% - 54px);
+  z-index: 8;
+  padding: 5px 9px;
+  border: 1px solid rgba(213, 179, 106, 0.42);
+  border-radius: 4px;
+  background: rgba(26, 17, 9, 0.92);
+  color: #f3e7cb;
+  font-family: var(--font-sans, sans-serif);
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: left;
+  pointer-events: none;
+}
 .ft-stake .peg {
   cursor: default;
 }

@@ -5,11 +5,25 @@ import {
   buildDefaultGameplayHints,
   dismissElevenHandHint,
   dismissRaiseHint,
+  persistGameplayHints,
   sanitizeGameplayHints,
   setHintsEnabled,
   shouldShowElevenHandHint,
   shouldShowRaiseHint,
 } from './live-gameplay-hints.ts'
+
+test('gameplay hints remain usable when browser storage is full', () => {
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { localStorage: { setItem() { throw new DOMException('Full', 'QuotaExceededError') } } },
+  })
+
+  try {
+    assert.doesNotThrow(() => persistGameplayHints(dismissRaiseHint(buildDefaultGameplayHints())))
+  } finally {
+    Reflect.deleteProperty(globalThis, 'window')
+  }
+})
 
 test('defaults: hints enabled, nothing seen', () => {
   const state = buildDefaultGameplayHints()
