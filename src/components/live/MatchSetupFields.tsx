@@ -11,6 +11,7 @@ import {
   NEW_MATCH_DEALER_OPTIONS,
   findLlmProviderCatalog,
   isLlmBotKind,
+  isLocalOpponent,
   resolvePreferredLlmModel,
   type DealerChoice,
 } from '../../lib/live-bot-selection'
@@ -30,6 +31,7 @@ import { OverlaySelectField, type OverlayMenuId } from './OverlaySelectField'
  * renders profile and model fields directly without the wrapping container.
  */
 export function MatchSetupFields({
+  isBrowserOnline,
   scope,
   // Bot selection state
   selectedBotKind,
@@ -59,6 +61,7 @@ export function MatchSetupFields({
   setOverlayMenuOpen,
   setOverlayMenuRef,
 }: {
+  isBrowserOnline: boolean
   scope: 'launcher' | 'replace' | 'settings'
   selectedBotKind: BotKind
   selectedBotProfile: BotProfile
@@ -83,6 +86,7 @@ export function MatchSetupFields({
   setOverlayMenuRef: (menuId: OverlayMenuId, node: HTMLDivElement | null) => void
 }) {
   const tBot = useTranslations('Bot')
+  const tConnection = useTranslations('Live.connection')
   const tCommon = useTranslations('Common')
   const tSetup = useTranslations('Live.matchSetup')
   const isSettings = scope === 'settings'
@@ -102,6 +106,7 @@ export function MatchSetupFields({
     choice === 'random' ? tCommon('random') : choice === 0 ? tCommon('you') : tCommon('them')
   )
   const botKindSummaryText = (kind: BotKind) => {
+    if (!isBrowserOnline && !isLocalOpponent(kind)) return tConnection('requiresInternet')
     switch (kind) {
       case 'random':
       case 'simple':
@@ -132,7 +137,7 @@ export function MatchSetupFields({
   // The solved-strategy opponent is only offered when the service reports
   // policy artifacts; LLM kinds still hinge on their provider being enabled.
   const availableBotKinds = BOT_KIND_OPTIONS.filter((kind) => {
-    if (kind === 'solver') return solverAvailable
+    if (kind === 'solver') return solverAvailable || !isBrowserOnline
     return true
   })
 
@@ -254,7 +259,8 @@ export function MatchSetupFields({
   // Launcher / replace scopes: wrapped sub-fields + dealer picker
   const dealerMenuId: OverlayMenuId = scope === 'launcher' ? 'launcher-dealer' : 'replace-dealer'
   const resolvedDealerChoice = dealerChoice ?? 'random'
-  const showSubFields = selectedBotKind === 'heuristic' || isLlmBotKind(selectedBotKind) || (showBotProviderStatus && Boolean(providerStatusCopy))
+  const showNestedStatus = !isSettings && showBotProviderStatus && Boolean(providerStatusCopy)
+  const showSubFields = selectedBotKind === 'heuristic' || isLlmBotKind(selectedBotKind) || showNestedStatus
 
   return (
     <div className="match-setup-form">
@@ -264,7 +270,7 @@ export function MatchSetupFields({
           {profileField}
           {modelField}
           {apiKeyField}
-          {showBotProviderStatus && providerStatusCopy && (
+          {showNestedStatus && (
             <div
               className={`match-setup-note match-setup-note--subordinate ${matchStartBlocked || providerLoadIssue ? 'is-warning' : ''}`}
               role={matchStartBlocked || providerLoadIssue ? 'alert' : undefined}

@@ -1,6 +1,8 @@
 import { SessionRequestError } from './session-api.ts'
 
 const liveSessionFailureCodes = [
+  'LOCAL_STORAGE_UNAVAILABLE',
+  'LOCAL_ENGINE_UNAVAILABLE',
   'MATCH_NOT_FOUND',
   'MATCH_EXPIRED',
   'MATCH_FORBIDDEN',
@@ -156,6 +158,14 @@ function describeLiveSessionFailure(
   status?: number,
 ): LiveSessionFailure {
   switch (code) {
+    case 'LOCAL_STORAGE_UNAVAILABLE':
+    case 'LOCAL_ENGINE_UNAVAILABLE':
+      return {
+        code,
+        title: code === 'LOCAL_STORAGE_UNAVAILABLE' ? 'Cannot access saved games' : 'Local engine unavailable',
+        description: 'Check browser storage and reopen the game while connected.',
+        detail: null, status: null,
+      }
     case 'MATCH_NOT_FOUND':
       return {
         code,

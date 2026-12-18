@@ -1,3 +1,7 @@
+import { canPlayLocally, createLocal, loadLocal, isLocalMatch, updateLocal } from './offline-session.ts'
+import { SessionRequestError } from './session-error.ts'
+export { SessionRequestError } from './session-error.ts'
+
 const sessionApiBasePath = '/api/game/session'
 
 export type BotKind = 'random' | 'simple' | 'heuristic' | 'solver' | 'openai' | 'anthropic' | 'openrouter'
@@ -18,25 +22,6 @@ export type BotDecisionTrace = {
 
 type RequestInitWithJson = RequestInit & {
   json?: unknown
-}
-
-export class SessionRequestError extends Error {
-  code?: string
-  status?: number
-  details?: Record<string, unknown>
-
-  constructor(
-    message: string,
-    code?: string,
-    status?: number,
-    details?: Record<string, unknown>,
-  ) {
-    super(message)
-    this.name = 'SessionRequestError'
-    this.code = code
-    this.status = status
-    this.details = details
-  }
 }
 
 export async function engineFetch<T>(
@@ -272,6 +257,7 @@ export function createStartRequestId() {
 }
 
 export async function createBotSession(options?: CreateBotSessionOptions) {
+  if (canPlayLocally(options?.botKind)) return createLocal(options)
   return engineFetch<SessionPayload>('', {
     method: 'POST',
     signal: options?.signal,
@@ -284,7 +270,7 @@ export async function createBotSession(options?: CreateBotSessionOptions) {
       apiKey: options?.apiKey,
       seed: options?.seed,
       requestId: options?.requestId,
-      replaceMatchId: options?.replaceMatchId,
+      replaceMatchId: isLocalMatch(options?.replaceMatchId) ? undefined : options?.replaceMatchId,
     },
   })
 }
@@ -343,7 +329,7 @@ export async function createSeededBotSession(options: CreateSeededBotSessionOpti
       apiKey: options.apiKey,
       seed: options.seed,
       requestId: options.requestId,
-      replaceMatchId: options.replaceMatchId,
+      replaceMatchId: isLocalMatch(options.replaceMatchId) ? undefined : options.replaceMatchId,
     },
   })
 }
@@ -359,10 +345,12 @@ export async function fetchSolverBotStatus(options?: { signal?: AbortSignal }) {
 }
 
 export async function fetchSession(matchId: string, options?: { signal?: AbortSignal }) {
+  if (isLocalMatch(matchId)) return loadLocal(matchId, options?.signal)
   return engineFetch<SessionPayload>(`/${matchId}`, { signal: options?.signal })
 }
 
 export async function resumeSession(matchId: string, options?: { signal?: AbortSignal }) {
+  if (isLocalMatch(matchId)) return loadLocal(matchId, options?.signal)
   return engineFetch<SessionPayload>(`/${matchId}/resume`, { method: 'POST', signal: options?.signal })
 }
 
@@ -371,6 +359,7 @@ export async function applySessionAction(
   action: SessionAction,
   options?: { signal?: AbortSignal },
 ) {
+  if (isLocalMatch(matchId)) return updateLocal(matchId, 'action', options, action)
   return engineFetch<SessionPayload>(`/${matchId}/actions`, {
     method: 'POST',
     signal: options?.signal,
@@ -382,6 +371,7 @@ export async function startNextHand(
   matchId: string,
   options?: { deferBotEleven?: boolean; viraRank?: string; signal?: AbortSignal },
 ) {
+  if (isLocalMatch(matchId)) return updateLocal(matchId, 'deal', options)
   return engineFetch<SessionPayload>(`/${matchId}/start-hand`, {
     method: 'POST',
     signal: options?.signal,
@@ -394,6 +384,7 @@ export async function startNextHand(
 }
 
 export async function advanceBotTurns(matchId: string, options?: { signal?: AbortSignal }) {
+  if (isLocalMatch(matchId)) return updateLocal(matchId, 'advance', options)
   return engineFetch<SessionPayload>(`/${matchId}/bot-turns`, {
     method: 'POST',
     signal: options?.signal,

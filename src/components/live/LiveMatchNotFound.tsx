@@ -140,7 +140,7 @@ export function LiveMatchNotFound({
             disabled={isStartDisabled}
             onClick={onStartFresh}
           >
-            {t('startFresh')}
+            {reason === 'offline' ? t('startLocal') : t('startFresh')}
           </button>
           {hasRecent && (
             <button

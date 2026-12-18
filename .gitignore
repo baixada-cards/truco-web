@@ -49,3 +49,6 @@ test-results
 
 # built guide books (scripts/build_guide_book.mjs)
 public/downloads/
+
+# Generated from the completed Next.js build and the offline engine artifacts.
+public/offline/shell-manifest.js

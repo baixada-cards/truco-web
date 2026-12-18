@@ -145,6 +145,7 @@ function ScoreRailTally({ score }: { score: number }) {
 
 function ScoreRail({
   active,
+  connectionStatus,
   heroScore,
   villainScore,
   to,
@@ -161,6 +162,7 @@ function ScoreRail({
   scoreCelebration,
 }: {
   active: boolean
+  connectionStatus?: string | null
   heroScore: number
   villainScore: number
   to: number
@@ -199,6 +201,7 @@ function ScoreRail({
             <span>{tTable('unroll')}</span>
           </button>
         )}
+        {connectionStatus && active && <span className="ft-connection-status" role="status" data-testid="live-connection-status">{connectionStatus}</span>}
       </div>
 
       <div className="ft-score-rail-score" aria-label={tTable('scoreAria', { heroScore, villainScore, to })}>
@@ -339,6 +342,7 @@ export function FarolTable({
   onSettingsClick,
   settingsOpen,
   settingsAlert,
+  connectionStatus,
   devControlsButton,
   studyButton,
   scorepadCanUsePaper,
@@ -403,6 +407,7 @@ export function FarolTable({
   onSettingsClick: () => void
   settingsOpen: boolean
   settingsAlert: boolean
+  connectionStatus?: string | null
   devControlsButton?: FarolDockButton | null
   studyButton?: FarolStudyButtonState | null
   scorepadCanUsePaper: boolean
@@ -842,6 +847,7 @@ export function FarolTable({
       >
       <ScoreRail
         active={scorepadRailVisible}
+        connectionStatus={connectionStatus}
         heroScore={heroScore}
         villainScore={villainScore}
         to={12}
@@ -857,6 +863,10 @@ export function FarolTable({
         scoreNumberRefs={scoreNumberRefs}
         scoreCelebration={scoreCelebration}
       />
+
+      {!scorepadRailVisible && connectionStatus && (
+        <span className="ft-connection-status ft-connection-status--table" role="status" data-testid="live-connection-status">{connectionStatus}</span>
+      )}
 
       {/* ScorePad */}
       {scorepadCanUsePaper && (

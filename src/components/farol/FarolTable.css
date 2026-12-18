@@ -705,6 +705,42 @@
   margin-right: clamp(12px, 2vw, 28px);
 }
 
+.ft-connection-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #f3ddb0;
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.ft-connection-status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #d5ad64;
+}
+
+.ft-connection-status--table {
+  position: absolute;
+  top: 18px;
+  right: 24px;
+  z-index: 7;
+  padding: 6px 9px;
+  border-radius: 3px;
+  background: rgba(30, 20, 12, 0.78);
+}
+
+@media (max-width: 380px) {
+  .ft-score-rail-left:has(.ft-connection-status) {
+    margin-right: 4px;
+  }
+}
+
 .ft-score-rail-unroll {
   display: flex;
   align-items: center;

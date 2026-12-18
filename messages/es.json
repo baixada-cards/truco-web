@@ -109,7 +109,20 @@
       "firstDealer": "reparte",
       "startAria": "Iniciar partida",
       "start": "Iniciar",
-      "studyLab": "Explora el laboratorio de soluciones →"
+      "studyLab": "Explora el laboratorio de soluciones →",
+      "studyLabOffline": "Laboratorio de soluciones (en línea)",
+      "history": "Historial de partidas →"
+    },
+    "connection": {
+      "localReady": "Juega en este dispositivo, incluso sin conexión.",
+      "offlineReady": "Sin conexión · puedes seguir jugando en este dispositivo.",
+      "browserUnsupported": "Este navegador necesita conexión para iniciar una partida.",
+      "localPreparing": "Juega en este dispositivo. Preparando el acceso sin conexión…",
+      "localUnavailable": "Juega en este dispositivo. No se puede recargar sin conexión.",
+      "onlineReady": "Este oponente juega en línea.",
+      "onlineOnly": "Este oponente necesita conexión a internet. Elige Aleatorio, Simple o Heurístico para jugar sin conexión.",
+      "requiresInternet": "Requiere conexión a internet.",
+      "offlineBadge": "Sin conexión"
     },
     "settings": {
       "ariaLabel": "Ajustes de la partida en vivo",
@@ -340,6 +353,8 @@
     "newMatch": {
       "subtitle": "confirmar",
       "title": "¿Salir de la partida?",
+      "savedCopy": "Puedes continuar esta partida desde el historial en este dispositivo.",
+      "hostedCopy": "Tu partida en línea seguirá abierta hasta que caduque.",
       "copy": "Tu partida en curso terminará cuando la nueva mesa esté lista.",
       "cancel": "seguir jugando",
       "confirm": "Salir de la partida",
@@ -380,6 +395,18 @@
         "messageLabel": "Mensaje"
       },
       "copy": {
+        "LOCAL_STORAGE_UNAVAILABLE": {
+          "default": {
+            "title": "No se puede acceder a las partidas",
+            "description": "Permite el almacenamiento del sitio y comprueba que haya espacio libre. Luego recarga la última posición guardada."
+          }
+        },
+        "LOCAL_ENGINE_UNAVAILABLE": {
+          "default": {
+            "title": "Motor local no disponible",
+            "description": "Vuelve a conectarte y recarga el juego para descargar el motor."
+          }
+        },
         "ENGINE_REJECTED_REQUEST": {
           "default": {
             "title": "No pudimos cargar la mesa.",
@@ -418,6 +445,10 @@
           "default": {
             "title": "La partida seleccionada cambió.",
             "description": "Esa mesa avanzó mientras se abría la nueva partida. Revísala antes de elegir sustituirla otra vez."
+          },
+          "inline": {
+            "title": "Esta partida cambió en otra pestaña.",
+            "description": "Carga la última posición guardada antes de hacer otra jugada."
           }
         },
         "MATCH_REPLACEMENT_UNAVAILABLE": {
@@ -483,11 +514,12 @@
       "offline": {
         "stamp": "SIN CONEXIÓN",
         "headline": "No podemos alcanzar la mesa.",
-        "explanation": "Estás sin conexión, así que no podemos ver si esa partida sigue en curso. Puedes jugar una local mientras tanto - se sincronizará cuando vuelvas."
+        "explanation": "Esta partida en línea necesita conexión a internet. Puedes volver cuando tengas conexión o iniciar otra partida en este dispositivo."
       },
       "lastEntry": "ÚLTIMA ENTRADA",
       "recentLine": "{opponent} - tú {youScore} - él {themScore} - {when}",
       "startFresh": "iniciar partida nueva",
+      "startLocal": "jugar en este dispositivo",
       "rejoinLast": "volver a la última partida",
       "retryConnection": "reintentar conexión",
       "pasteAgain": "pegar enlace otra vez",

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRe
 import { useLocale, useTranslations } from 'next-intl'
 import type { BotKind, BotProfile, LlmProviderCatalog } from '../../lib/session-api'
 import type { DealerChoice } from '../../lib/live-bot-selection'
+import { isLlmBotKind } from '../../lib/live-bot-selection'
 import type { LiveGamePreferences } from '../../lib/live-game-preferences'
 import type { LiveSoundSettings } from '../../lib/live-sound-settings'
 import type { SettingsDrawerSection } from '../../lib/use-live-panel-layout'
@@ -116,6 +117,7 @@ export function LiveSettingsDrawer({
   requestStartNewGame,
   newMatchDealerChoice,
   showBotProviderStatus,
+  isBrowserOnline,
   matchStartBlocked,
   providerLoadIssue,
   providerStatusCopy,
@@ -168,6 +170,7 @@ export function LiveSettingsDrawer({
   requestStartNewGame: (dealerChoice: DealerChoice) => void
   newMatchDealerChoice: DealerChoice
   showBotProviderStatus: boolean
+  isBrowserOnline: boolean
   matchStartBlocked: boolean
   providerLoadIssue: string | null
   providerStatusCopy: string | null
@@ -457,6 +460,7 @@ export function LiveSettingsDrawer({
               </div>
 
               <MatchSetupFields
+                isBrowserOnline={isBrowserOnline}
                 scope="settings"
                 selectedBotKind={selectedBotKind}
                 selectedBotProfile={selectedBotProfile}
@@ -488,32 +492,31 @@ export function LiveSettingsDrawer({
               {showBotProviderStatus && providerStatusCopy && (
                 <div
                   className={`live-settings-drawer__note ${matchStartBlocked || providerLoadIssue ? 'is-warning' : ''}`}
+                  data-testid="live-match-connection-note"
                   role={matchStartBlocked || providerLoadIssue ? 'alert' : undefined}
                 >
                   {providerStatusCopy}
                 </div>
               )}
 
-              {showBotProviderStatus && (
+              {showBotProviderStatus && (selectedBotKind === 'solver' || isLlmBotKind(selectedBotKind)) && (
                 <div className="live-settings-drawer__action-row">
                   <button
                     type="button"
                     className="sp-stamp"
-                    disabled={isLoadingProviders || isPending || isAutoStartingHand}
+                    disabled={!isBrowserOnline || isLoadingProviders || isPending || isAutoStartingHand}
                     onClick={() => { void refreshProviderCatalogs() }}
                   >
                     {tSettings('reloadLlm')}
                   </button>
-                  {selectedBotKind !== 'heuristic' && (
-                    <button
-                      type="button"
-                      className="sp-stamp"
-                      disabled={isPending || isAutoStartingHand}
-                      onClick={switchBackToHeuristic}
-                    >
-                      {tSettings('useHeuristic')}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="sp-stamp"
+                    disabled={isPending || isAutoStartingHand}
+                    onClick={switchBackToHeuristic}
+                  >
+                    {tSettings('useHeuristic')}
+                  </button>
                 </div>
               )}
             </SettingsSection>

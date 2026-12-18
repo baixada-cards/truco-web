@@ -8,6 +8,7 @@ import {
   isBotProfile,
   isDealerChoice,
   isLlmBotKind,
+  isLocalOpponent,
   resolvePreferredLlmModel,
   validateLlmBotSelection,
 } from './live-bot-selection.ts'
@@ -88,6 +89,13 @@ test('solver is a recognized non-LLM bot kind listed before the LLM options', ()
   const firstLlmIndex = BOT_KIND_OPTIONS.findIndex((k) => isLlmBotKind(k))
   assert.ok(solverIndex >= 0 && solverIndex < firstLlmIndex)
   assert.ok(solverIndex > BOT_KIND_OPTIONS.indexOf('heuristic'))
+})
+
+test('Random, Simple and Heuristic are selectable on-device opponents', () => {
+  assert.deepEqual(BOT_KIND_OPTIONS.filter(isLocalOpponent), ['random', 'simple', 'heuristic'])
+  assert.equal(isLocalOpponent('solver'), false)
+  assert.equal(isLocalOpponent('openai'), false)
+  assert.equal(sanitizeLiveMatchSetupPreferences({ selectedBotKind: 'simple' }).selectedBotKind, 'simple')
 })
 
 test('server-side validation runs for an openrouter selection', () => {

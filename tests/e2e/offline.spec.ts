@@ -1,0 +1,163 @@
+import { chromium, expect, test, type Page } from '@playwright/test'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+async function install(page: Page, bot: string) {
+  await page.addInitScript(kind => {
+    // Fix the deal and bot stream so the first card cannot end the hand.
+    const random = crypto.getRandomValues.bind(crypto)
+    Object.defineProperty(crypto, 'getRandomValues', { value: (buffer: Uint32Array) =>
+      buffer instanceof Uint32Array && buffer.length === 1 ? buffer.fill(42) : random(buffer) })
+    localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({ deckPickerCompleted: true, fastMode: true }))
+    localStorage.setItem('truco-live-match-setup-v1', JSON.stringify({ selectedBotKind: kind, newMatchDealerChoice: 1 }))
+  }, bot)
+  await page.goto('/en', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('html')).toHaveAttribute('data-offline-shell', 'ready', { timeout: 30000 })
+}
+
+for (const bot of ['random', 'simple', 'heuristic']) {
+  test(`${bot} plays without the session service and survives offline reload`, async ({ page, context }, info) => {
+    const calls: string[] = []
+    page.on('request', request => {
+      if (request.url().includes('/api/game/session') && request.method() === 'POST') calls.push(request.url())
+    })
+    await install(page, bot)
+    await context.setOffline(true)
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.getByRole('button', { name: 'Start Match' }).click()
+    await expect(page).toHaveURL(/match=local-/)
+    await page.locator('.player-hand .card.is-playable').first().click()
+    await expect(page.locator('.player-hand .card')).toHaveCount(2)
+    // A card leaves the hand optimistically before the worker returns.
+    await expect.poll(() => revision(page)).toBe(2)
+    const url = page.url()
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(page.locator('.player-hand .card')).toHaveCount(2)
+    await page.goto('/en/history')
+    await expect(page.locator('article h2')).toContainText(bot, { ignoreCase: true })
+    await page.getByRole('button', { name: 'Replay' }).click()
+    await page.getByRole('button', { name: 'Next' }).click()
+    await expect(page.locator('section')).toContainText('Step 2')
+    await page.screenshot({ path: info.outputPath('history.png') })
+    await page.getByRole('link', { name: 'Resume' }).click()
+    await expect(page).toHaveURL(url)
+    await expect(page.locator('.player-hand .card')).toHaveCount(2)
+    expect(calls).toEqual([])
+  })
+}
+
+test('reopens a saved game in an offline browser after restart', async ({ baseURL }, info) => {
+  const dir = await mkdtemp(join(tmpdir(), 'truco-offline-'))
+  const launch = (offline: boolean) => chromium.launchPersistentContext(dir, { baseURL, offline, viewport: { width: 390, height: 844 } })
+  let context = await launch(false)
+  try {
+    let page = await context.newPage()
+    await install(page, 'random')
+    await page.getByRole('button', { name: 'Start Match' }).click()
+    await expect(page).toHaveURL(/match=local-/)
+    const url = page.url()
+    await context.close()
+    context = await launch(true)
+    page = await context.newPage()
+    await page.goto('/' + new URL(url).search)
+    await expect(page.locator('.player-hand .card.is-playable')).toHaveCount(3)
+    await page.locator('.player-hand .card.is-playable').first().click()
+    await expect(page.locator('.player-hand .card')).toHaveCount(2)
+    await expect.poll(() => revision(page)).toBe(2)
+    await page.goto('/en/history')
+    page.once('dialog', dialog => dialog.accept())
+    await page.getByRole('button', { name: 'Delete' }).click()
+    await expect(page.locator('article')).toHaveCount(0)
+    await page.goto('/en')
+    await expect(page.getByRole('button', { name: 'Start Match' })).toBeEnabled()
+    await page.screenshot({ path: info.outputPath('offline-mobile.png') })
+  } finally {
+    await context.close()
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+async function revision(page: Page) {
+  return page.evaluate(() => new Promise<number>((resolve, reject) => {
+    const db = indexedDB.open('truco-local')
+    db.onerror = () => reject(db.error)
+    db.onsuccess = () => {
+      const request = db.result.transaction('matches').objectStore('matches').get(new URL(location.href).searchParams.get('match')!)
+      request.onsuccess = () => resolve(request.result.revision)
+      request.onerror = () => reject(request.error)
+      db.result.close()
+    }
+  }))
+}
+
+test('offline launcher keeps online opponents separate and allows switching to a local bot', async ({ page, context }) => {
+  await page.setViewportSize({ width: 375, height: 660 })
+  await install(page, 'solver')
+  await context.setOffline(true)
+  await page.goto('/en?match=hosted-example')
+  await page.getByRole('button', { name: /play on this device/i }).click()
+  const start = page.getByTestId('live-game-launcher-start-button')
+  for (const kind of ['solver', 'openai', 'openrouter', 'anthropic', 'simple']) {
+    await page.getByTestId('live-game-launcher-bot-trigger').click()
+    await page.getByTestId('live-game-launcher-bot-option-' + kind).click()
+    if (kind !== 'simple') await expect(start).toBeDisabled()
+  }
+  await start.click()
+  await expect(page).toHaveURL(/match=local-/)
+})
+
+test('two offline tabs cannot overwrite each other’s moves', async ({ page, context }) => {
+  await install(page, 'simple')
+  await context.setOffline(true)
+  await page.getByTestId('live-game-launcher-start-button').click()
+  await expect(page).toHaveURL(/match=local-/)
+  const other = await context.newPage()
+  await other.goto(page.url())
+  const cards = '.player-hand .card.is-playable'
+  await expect(other.locator(cards)).toHaveCount(3)
+  await page.locator(cards).first().click()
+  await expect.poll(() => revision(page)).toBe(2)
+  await other.locator(cards).last().click()
+  await expect(other.getByText(/match changed|another tab/i).first()).toBeVisible()
+  await expect.poll(() => revision(page)).toBe(2)
+  await other.getByRole('button', { name: 'Retry loading match' }).click()
+  await expect(other.locator('.player-hand .card')).toHaveCount(2)
+  await expect(other.getByTestId('live-session-failure')).toHaveCount(0)
+})
+
+test('a browser with local play still sends the solved opponent to the server', async ({ page }) => {
+  await page.route('**/api/game/session/solver-bot', route => route.fulfill({ json: { enabled: true, profiles: 1 } }))
+  await page.route('**/api/game/session', route => route.fulfill({ status: 503, json: { code: 'ENGINE_UNAVAILABLE' } }))
+  await install(page, 'solver')
+  const request = page.waitForRequest('**/api/game/session')
+  await page.getByTestId('live-game-launcher-start-button').click()
+  expect((await request).postDataJSON().botKind).toBe('solver')
+  await expect(page.getByTestId('live-session-failure')).toBeVisible()
+  await expect(page).not.toHaveURL(/match=local-/)
+})
+
+test('unavailable storage reports a local failure without sending the deal online', async ({ page }) => {
+  await page.addInitScript(() => {
+    indexedDB.open = () => { throw new DOMException('Storage blocked', 'SecurityError') }
+  })
+  const requests: string[] = []
+  page.on('request', request => { if (request.method() === 'POST') requests.push(request.url()) })
+  await install(page, 'simple')
+  await page.getByTestId('live-game-launcher-start-button').click()
+  await expect(page.getByText('Cannot access saved games')).toBeVisible()
+  expect(requests.filter(url => url.includes('/api/game/session'))).toEqual([])
+})
+
+test('first visit in English also installs Portuguese and Spanish tables and history', async ({ page, context }) => {
+  await install(page, 'simple')
+  await context.setOffline(true)
+  for (const locale of ['pt-BR', 'es']) {
+    await page.getByTestId('language-picker-launcher').getByRole('button').click()
+    await page.getByTestId('language-picker-option-' + locale).click()
+    await expect(page).toHaveURL(new RegExp('/' + locale + '$'))
+    await expect(page.getByTestId('live-game-launcher-start-button')).toBeEnabled()
+  }
+  await page.getByTestId('live-game-launcher-history-link').click()
+  await expect(page.getByRole('heading', { name: 'Historial de partidas' })).toBeVisible()
+})
