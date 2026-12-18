@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { useSearchParams } from 'next/navigation'
 
@@ -57,6 +57,15 @@ export function LanguagePicker({
       document.removeEventListener('keydown', onDocumentKeyDown)
     }
   }, [closeAndFocusTrigger, open, variant])
+
+  function selectLanguage(event: ReactMouseEvent<HTMLAnchorElement>) {
+    setOpen(false)
+    if (!navigator.onLine && variant !== 'guide' && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      // The worker holds HTML documents, not Next's router data requests.
+      event.preventDefault()
+      window.location.replace(event.currentTarget.href)
+    }
+  }
 
   function openMenuAt(index: number) {
     setOpen(true)
@@ -155,9 +164,7 @@ export function LanguagePicker({
                     itemRefs.current[index] = node
                   }}
                   data-testid={`language-picker-option-${option.locale}`}
-                  onClick={() => {
-                    setOpen(false)
-                  }}
+                  onClick={selectLanguage}
                   onKeyDown={(event) => {
                     handleItemKeyDown(event, index)
                   }}
@@ -225,9 +232,7 @@ export function LanguagePicker({
                   itemRefs.current[index] = node
                 }}
                 data-testid={`language-picker-option-${option.locale}`}
-                onClick={() => {
-                  setOpen(false)
-                }}
+                onClick={selectLanguage}
                 onKeyDown={(event) => {
                   handleItemKeyDown(event, index)
                 }}

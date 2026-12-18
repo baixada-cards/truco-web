@@ -10,6 +10,7 @@ import '../../src/index.css'
 import '../../src/App.css'
 
 import { routing } from '../../src/i18n/routing'
+import OfflineShell from '../../src/components/OfflineShell'
 
 const icons: Metadata['icons'] = {
   icon: [
@@ -63,6 +64,7 @@ export default async function LocaleLayout({
         />
       </head>
       <body suppressHydrationWarning>
+        <OfflineShell />
         <NextIntlClientProvider>{children}</NextIntlClientProvider>
       </body>
     </html>

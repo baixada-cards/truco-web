@@ -56,6 +56,12 @@ const nextConfig = {
   async redirects() {
     return baixadaApexRedirects
   },
+  async headers() {
+    return ['/sw.js', '/offline/shell-manifest.js'].map((source) => ({
+      source,
+      headers: [{ key: 'Cache-Control', value: 'no-store' }],
+    }))
+  },
   allowedDevOrigins: [
     '127.0.0.1',
     'localhost',

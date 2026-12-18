@@ -21,6 +21,12 @@ type HeroPlayOverlayProbeState = {
   minHeroHandCardsDuringOverlay: number | null
 }
 
+// These fixtures exercise the hosted transport and mock its HTTP responses.
+// Real browser-engine games are covered in offline.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, 'Worker', { value: undefined }))
+})
+
 const LIVE_GAME_TEST_URL = process.env.LIVE_GAME_BASE_URL ?? 'http://127.0.0.1:3002'
 const SCORE_DISPLAY_STYLE_STORAGE_KEY = 'truco.live.scoreDisplayStyle'
 const DECK_PICKER_TEST_TITLE = 'deck picker defaults to French and settings plus deck hold can switch decks'
@@ -3016,7 +3022,7 @@ test('mid-match replacement setup keeps dealer and bot choices while cancel pres
   await confirmation.getByTestId('new-match-confirm-dealer-trigger').click()
   await confirmation.getByTestId('new-match-confirm-dealer-option-1').click()
   await confirmation.getByTestId('new-match-confirm-bot-trigger').click()
-  await expect(confirmation.getByTestId('new-match-confirm-bot-option-simple')).toHaveCount(0)
+  await expect(confirmation.getByTestId('new-match-confirm-bot-option-simple')).toBeVisible()
   await confirmation.getByTestId('new-match-confirm-bot-option-random').click()
   await expect.poll(() => startRequests.length).toBe(1)
 
@@ -4818,7 +4824,7 @@ test('topbar bot selection applies before match start', async ({ page }) => {
 
   const launcherBotPickerTrigger = page.getByTestId('live-game-launcher-bot-trigger')
   await launcherBotPickerTrigger.click()
-  await expect(page.getByTestId('live-game-launcher-bot-option-simple')).toHaveCount(0)
+  await expect(page.getByTestId('live-game-launcher-bot-option-simple')).toBeVisible()
   await page.getByTestId('live-game-launcher-bot-option-random').click()
   await expect(launcherBotPickerTrigger).toContainText('Random')
   await expect(page.getByTestId('live-game-launcher-bot-menu')).toHaveCount(0)
@@ -6516,7 +6522,7 @@ test('stale match recovery returns to the standard launcher before creating a fr
   await launcher.getByTestId('live-game-launcher-dealer-trigger').click()
   await launcher.getByTestId('live-game-launcher-dealer-option-1').click()
   await launcher.getByTestId('live-game-launcher-bot-trigger').click()
-  await expect(launcher.getByTestId('live-game-launcher-bot-option-simple')).toHaveCount(0)
+  await expect(launcher.getByTestId('live-game-launcher-bot-option-simple')).toBeVisible()
   await launcher.getByTestId('live-game-launcher-bot-option-random').click()
   await launcher.getByTestId('live-game-launcher-start-button').click()
 

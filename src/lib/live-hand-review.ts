@@ -293,3 +293,41 @@ export function normalizeStoredLastHandReview(review: unknown): StoredLastHandRe
     summary: normalizeStoredReviewSummary(review.summary, state),
   }
 }
+
+const lastHandReviewStoragePrefix = 'truco-live-last-hand-review:'
+
+function lastHandReviewStorageKey(matchId: string) {
+  return `${lastHandReviewStoragePrefix}${matchId}`
+}
+
+export function readStoredLastHandReview(matchId: string) {
+  if (typeof window === 'undefined') return null
+
+  try {
+    const raw = window.localStorage.getItem(lastHandReviewStorageKey(matchId))
+    if (!raw) return null
+    return normalizeStoredLastHandReview(JSON.parse(raw) as unknown)
+  } catch {
+    return null
+  }
+}
+
+export function writeStoredLastHandReview(matchId: string, review: StoredLastHandReview) {
+  if (typeof window === 'undefined') return
+
+  try {
+    window.localStorage.setItem(lastHandReviewStorageKey(matchId), JSON.stringify(review))
+  } catch {
+    return
+  }
+}
+
+export function clearStoredLastHandReview(matchId: string) {
+  if (typeof window === 'undefined') return
+
+  try {
+    window.localStorage.removeItem(lastHandReviewStorageKey(matchId))
+  } catch {
+    return
+  }
+}

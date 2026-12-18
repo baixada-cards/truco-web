@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 
+// These fixtures exercise the hosted transport and mock its HTTP responses.
+// Real browser-engine games are covered in offline.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, 'Worker', { value: undefined }))
+})
+
 const BOT_ELEVEN_DECISION_OBSERVED_MIN_DELAY_MS = 200
 
 async function ensureLauncherReady(page: Page) {

@@ -103,7 +103,34 @@ servers use a separate deal and read-only recovery. Older servers ignore
 replacement and request IDs, so they cannot provide atomic replacement or
 deduplicate starts.
 
-## Live session snapshots
+## Offline play
+
+A production build runs `scripts/build_offline_shell.mjs` after Next.js to
+enumerate the current build's files. Serve the public directory and Next
+static assets together over HTTPS (localhost also works). First visit needs
+a connection. The service worker caches public home and history pages in all
+three languages, the engine, worker and assets. Fonts and visited guide pages
+are best effort. No API responses, match URLs or provider credentials are
+stored in the service worker cache. A successful installation exposes
+`document.documentElement.dataset.offlineShell === "ready"`.
+
+New Random, Simple and Heuristic games use the [Rust bridge](offline-engine/README.md)
+in a dedicated worker. See its README for rebuilding or updating the pinned
+engine and bots. Browsers lacking workers, WebAssembly or IndexedDB use the
+hosted path when connected. Enabling the development controls also selects
+the hosted path for new games so state editing works. Solver, LLM, and seeded Study Lab sessions are
+hosted. Existing hosted IDs stay on the server. Opening a new game across
+the local/hosted boundary leaves the earlier game under its original owner.
+
+A local match URL identifies a record in the current browser profile's
+IndexedDB. The device has the entire deal, including hidden cards. This mode
+is for casual play. Each completed operation atomically saves the engine
+checkpoint, random stream positions and a replay frame. A stale write from
+another tab fails. The history page lets players resume, review or delete
+games. Local matches have no hosted quotas or idle timeout. Clearing site
+data or browser eviction can remove them, and they do not sync across devices.
+
+## Hosted session snapshots
 
 The web API requests one snapshot from the server for each move, next hand,
 bot turn or explicit resume. The snapshot includes the board, the human

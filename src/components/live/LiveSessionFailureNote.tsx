@@ -28,6 +28,8 @@ function copyKeyForFailure(failure: SessionFailureState) {
     case 'MATCH_FORBIDDEN':
       return 'MATCH_REPLACEMENT_UNAVAILABLE'
     case 'ENGINE_REJECTED_REQUEST':
+    case 'LOCAL_STORAGE_UNAVAILABLE':
+    case 'LOCAL_ENGINE_UNAVAILABLE':
     case 'ENGINE_TIMEOUT':
     case 'ENGINE_UNAVAILABLE':
     case 'SESSION_LIMIT_REACHED':
@@ -45,7 +47,7 @@ function copyKeyForFailure(failure: SessionFailureState) {
 
 function shouldUseInlineCopy(failure: SessionFailureState, hasSession: boolean) {
   return hasSession && (
-    failure.code === 'ENGINE_REJECTED_REQUEST' ||
+    (failure.code === 'MATCH_CHANGED' && failure.retryAction === 'refresh-match') || failure.code === 'ENGINE_REJECTED_REQUEST' ||
     failure.code === 'UNKNOWN'
   )
 }

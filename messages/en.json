@@ -109,7 +109,20 @@
       "firstDealer": "dealer",
       "startAria": "Start Match",
       "start": "Start",
-      "studyLab": "Explore the solution lab →"
+      "studyLab": "Explore the solution lab →",
+      "studyLabOffline": "Solution lab (online)",
+      "history": "Match history →"
+    },
+    "connection": {
+      "localReady": "Plays on this device, even offline.",
+      "offlineReady": "Offline · you can still play on this device.",
+      "browserUnsupported": "This browser needs a connection to start a game.",
+      "localPreparing": "Plays on this device. Preparing offline access…",
+      "localUnavailable": "Plays on this device. Offline reload is unavailable.",
+      "onlineReady": "This opponent plays online.",
+      "onlineOnly": "This opponent needs an internet connection. Choose Random, Simple or Heuristic to play offline.",
+      "requiresInternet": "Internet connection required.",
+      "offlineBadge": "Offline"
     },
     "settings": {
       "ariaLabel": "Live match settings",
@@ -340,6 +353,8 @@
     "newMatch": {
       "subtitle": "confirm",
       "title": "Quit match?",
+      "savedCopy": "You can resume this match from Match history on this device.",
+      "hostedCopy": "Your online match will stay open until it expires.",
       "copy": "Your unfinished match will end when the new table is ready.",
       "cancel": "keep playing",
       "confirm": "Quit match",
@@ -380,6 +395,18 @@
         "messageLabel": "Message"
       },
       "copy": {
+        "LOCAL_STORAGE_UNAVAILABLE": {
+          "default": {
+            "title": "Cannot access saved games",
+            "description": "Check that site storage is allowed and there is space on this device. Then reload your last saved position."
+          }
+        },
+        "LOCAL_ENGINE_UNAVAILABLE": {
+          "default": {
+            "title": "Local engine unavailable",
+            "description": "Reconnect and reload the game to download the engine again."
+          }
+        },
         "ENGINE_REJECTED_REQUEST": {
           "default": {
             "title": "The table could not be loaded.",
@@ -418,6 +445,10 @@
           "default": {
             "title": "The selected match changed.",
             "description": "That table advanced while the new match was opening. Review it before choosing to replace it again."
+          },
+          "inline": {
+            "title": "This match changed in another tab.",
+            "description": "Reload the latest saved position before making another move."
           }
         },
         "MATCH_REPLACEMENT_UNAVAILABLE": {
@@ -483,11 +514,12 @@
       "offline": {
         "stamp": "OFFLINE",
         "headline": "We cannot reach the table.",
-        "explanation": "You are offline, so we cannot see whether that match is still going. You can play a local one in the meantime - it will sync when you are back."
+        "explanation": "This online match needs an internet connection. You can return when connected, or start a separate match on this device."
       },
       "lastEntry": "LAST ENTRY",
       "recentLine": "{opponent} - you {youScore} - them {themScore} - {when}",
       "startFresh": "start fresh match",
+      "startLocal": "play on this device",
       "rejoinLast": "rejoin last match",
       "retryConnection": "retry connection",
       "pasteAgain": "paste link again",

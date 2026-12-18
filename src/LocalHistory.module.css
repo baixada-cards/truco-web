@@ -1,0 +1,31 @@
+.history {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  background: radial-gradient(ellipse at top, #47301c, #18100b 80%);
+  color: #f8ecd4;
+  font: 16px/1.5 Inter, sans-serif;
+}
+.history > div { max-width: 42rem; margin: auto; padding: 3rem 1rem 6rem; }
+.history h1, .history h2 { font: 500 2.8rem/1.1 'Cormorant Garamond', Georgia, serif; margin: 1rem 0; }
+.history h2 { font-size: 1.6rem; margin: .4rem 0 .9rem; }
+.history p, .history time { color: #d5c0a3; font-size: .9rem; }
+.history article { border-top: 1px solid #866442; padding: 1.4rem 0; }
+.history button, .history a {
+  display: inline-block;
+  border: 1px solid #967141;
+  background: #24180e;
+  color: #f4d599;
+  padding: .65rem .95rem;
+  margin: 0 .5rem .5rem 0;
+  border-radius: .5rem;
+  text-decoration: none;
+  font: inherit;
+  cursor: pointer;
+}
+.history a, .history button:hover:enabled { background: #f4d599; color: #251a11; }
+.history button:disabled { opacity: .5; cursor: default; }
+.replay { padding: 1rem; background: #110b0780; border-radius: .5rem; }
+.row { display: grid; grid-template-columns: 1fr repeat(3, 2.8rem); align-items: center; margin: .8rem 0; min-height: 3rem; }
+.replay b { display: inline-block; background: #f9efd9; color: #26241b; text-align: center; font: bold 1.2rem/3rem Georgia, serif; width: 2.3rem; border-radius: .25rem; }
+.replay .red { color: #aa3421; }

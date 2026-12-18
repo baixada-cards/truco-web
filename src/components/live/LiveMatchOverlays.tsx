@@ -11,6 +11,7 @@ import {
   NEW_MATCH_DEALER_OPTIONS,
   findLlmProviderCatalog,
   isLlmBotKind,
+  isLocalOpponent,
   resolvePreferredLlmModel,
 } from '../../lib/live-bot-selection'
 import { LanguagePicker } from './LanguagePicker'
@@ -56,6 +57,7 @@ export type MatchHistoryResult = 'W' | 'L'
 // ---------------------------------------------------------------------------
 
 interface MatchSetupSharedProps {
+  isBrowserOnline: boolean
   selectedBotKind: BotKind
   selectedBotProfile: BotProfile
   selectedBotModel: string
@@ -113,7 +115,8 @@ function CarvedMenuOption({
   )
 }
 
-function titleScreenBotOptions(llmProviders: LlmProviderCatalog[], solverAvailable: boolean) {
+function titleScreenBotOptions(llmProviders: LlmProviderCatalog[], solverAvailable: boolean, isBrowserOnline: boolean) {
+  if (!isBrowserOnline) return BOT_KIND_OPTIONS
   return BOT_KIND_OPTIONS.filter((kind) => {
     if (kind === 'solver') return solverAvailable
     return !isLlmBotKind(kind) || Boolean(findLlmProviderCatalog(llmProviders, kind)?.enabled)
@@ -121,6 +124,7 @@ function titleScreenBotOptions(llmProviders: LlmProviderCatalog[], solverAvailab
 }
 
 function CarvedLauncherSetupFields({
+  isBrowserOnline,
   selectedBotKind,
   selectedBotProfile,
   selectedBotModel,
@@ -144,6 +148,7 @@ function CarvedLauncherSetupFields({
   const tCommon = useTranslations('Common')
   const tLauncher = useTranslations('Live.launcher')
   const tBot = useTranslations('Bot')
+  const tConnection = useTranslations('Live.connection')
   const isOpponentMenuOpen = overlayMenuOpen === 'launcher-bot'
   const isProfileMenuOpen = overlayMenuOpen === 'launcher-profile'
   const isModelMenuOpen = overlayMenuOpen === 'launcher-model'
@@ -152,7 +157,7 @@ function CarvedLauncherSetupFields({
   const showProfilePicker = selectedBotKind === 'heuristic'
   const showModelPicker = isLlmBotKind(selectedBotKind) && Boolean(selectedProvider?.enabled)
   const modelPickerDisabled = isLoadingProviders || !selectedProvider?.enabled || modelItems.length === 0
-  const botKindOptions = titleScreenBotOptions(llmProviders, solverAvailable)
+  const botKindOptions = titleScreenBotOptions(llmProviders, solverAvailable, isBrowserOnline)
   const botKindText = (kind: BotKind) => tBot(`kind.${kind}.label`)
   const botProfileText = (profile: BotProfile) => tBot(`profile.${profile}.label`)
   const botProfileDescriptionText = (profile: BotProfile) => tBot(`profile.${profile}.description`)
@@ -160,6 +165,7 @@ function CarvedLauncherSetupFields({
     choice === 'random' ? tCommon('random') : choice === 0 ? tCommon('you') : tCommon('them')
   )
   const botKindSummaryText = (kind: BotKind) => {
+    if (!isBrowserOnline && !isLocalOpponent(kind)) return tConnection('requiresInternet')
     switch (kind) {
       case 'random':
       case 'simple':
@@ -378,6 +384,7 @@ function CarvedLauncherSetupFields({
       {showBotProviderStatus && providerStatusCopy && (
         <div
           className={`mmc-status ${matchStartBlocked || providerLoadIssue ? 'is-warning' : ''}`}
+          data-testid="live-match-connection-note"
           role={matchStartBlocked || providerLoadIssue ? 'alert' : undefined}
         >
           {providerStatusCopy}
@@ -434,15 +441,18 @@ export function LiveLauncherOverlay({
           </button>
         </div>
 
-        {showStudyLabLink && (
-          <a
-            className="mmc-lab-link"
-            href={`/${locale}/lab/study`}
-            data-testid="live-game-launcher-lab-link"
-          >
-            {t('studyLab')}
+        <div className="mmc-launcher-links">
+          <a className="mmc-lab-link" href={`/${locale}/history`} data-testid="live-game-launcher-history-link">
+            {t('history')}
           </a>
-        )}
+          {showStudyLabLink && (setup.isBrowserOnline ? (
+            <a className="mmc-lab-link" href={`/${locale}/lab/study`} data-testid="live-game-launcher-lab-link">
+              {t('studyLab')}
+            </a>
+          ) : (
+            <span className="mmc-lab-link is-disabled" aria-disabled="true">{t('studyLabOffline')}</span>
+          ))}
+        </div>
       </div>
     </div>
   )
@@ -728,6 +738,7 @@ function ReplaceLiveMatchStatus({ status }: { status: LiveReplaceMatchStatus }) 
 }
 
 function ReplaceMatchSetupFields({
+  isBrowserOnline,
   selectedBotKind,
   selectedBotProfile,
   selectedBotModel,
@@ -751,13 +762,14 @@ function ReplaceMatchSetupFields({
   const tCommon = useTranslations('Common')
   const tLauncher = useTranslations('Live.launcher')
   const tBot = useTranslations('Bot')
+  const tConnection = useTranslations('Live.connection')
   const isBotMenuOpen = overlayMenuOpen === 'replace-bot'
   const isProfileMenuOpen = overlayMenuOpen === 'replace-profile'
   const isModelMenuOpen = overlayMenuOpen === 'replace-model'
   const isDealerMenuOpen = overlayMenuOpen === 'replace-dealer'
   const modelItems = selectedProvider?.models ?? []
   const showModelPicker = isLlmBotKind(selectedBotKind)
-  const botKindOptions = titleScreenBotOptions(llmProviders, solverAvailable)
+  const botKindOptions = titleScreenBotOptions(llmProviders, solverAvailable, isBrowserOnline)
   const botKindText = (kind: BotKind) => tBot(`kind.${kind}.label`)
   const botProfileText = (profile: BotProfile) => tBot(`profile.${profile}.label`)
   const botProfileDescriptionText = (profile: BotProfile) => tBot(`profile.${profile}.description`)
@@ -765,6 +777,7 @@ function ReplaceMatchSetupFields({
     choice === 'random' ? tCommon('random') : choice === 0 ? tCommon('you') : tCommon('them')
   )
   const botKindSummaryText = (kind: BotKind) => {
+    if (!isBrowserOnline && !isLocalOpponent(kind)) return tConnection('requiresInternet')
     switch (kind) {
       case 'random':
       case 'simple':
@@ -885,6 +898,7 @@ function ReplaceMatchSetupFields({
       {showBotProviderStatus && providerStatusCopy && (
         <div
           className={`rm-note ${matchStartBlocked || providerLoadIssue ? 'is-warning' : ''}`}
+          data-testid="live-match-connection-note"
           role={matchStartBlocked || providerLoadIssue ? 'alert' : undefined}
         >
           {providerStatusCopy}

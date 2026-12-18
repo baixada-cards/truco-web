@@ -1,5 +1,6 @@
 'use client'
 
+import { canPlayLocally, isLocalMatch } from './lib/offline-session.ts'
 import { useSearchParams } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -32,6 +33,7 @@ import { debugLog } from './lib/debug-log-client.ts'
 import { buildStudySpotString, studySpotAvailability, studySpotSolved } from './lib/study-link.ts'
 import {
   findLlmProviderCatalog,
+  isLocalOpponent,
   getLlmSelectionIssue,
   isLlmBotKind,
   resolvePreferredLlmModel,
@@ -150,7 +152,9 @@ import {
 import { resolveElevenTensionSoundCue } from './lib/eleven-tension-fx'
 import {
   buildStoredReviewRounds,
-  normalizeStoredLastHandReview,
+  readStoredLastHandReview,
+  writeStoredLastHandReview,
+  clearStoredLastHandReview,
   type StoredLastHandReview,
   type StoredReviewSummary,
 } from './lib/live-hand-review'
@@ -256,7 +260,6 @@ const NEXT_HAND_AFTER_PAYOFF_DELAY_MS = 140
 const FAST_MODE_NEXT_HAND_AFTER_PAYOFF_DELAY_MS = 40
 const FAROL_INTRO_PLAYABLE_HOLD_MS = 2000
 const FAROL_INTRO_SETTLE_MS = 1600
-const lastHandReviewStoragePrefix = 'truco-live-last-hand-review:'
 type FarolIntroPhase = 'tilted' | 'settling' | null
 type DealTarget = 'player' | 'opponent'
 
@@ -905,42 +908,6 @@ function playerSubjectLabel(player: number | null | undefined, humanPlayer: Seat
   return player === humanPlayer ? 'You' : 'They'
 }
 
-function lastHandReviewStorageKey(matchId: string) {
-  return `${lastHandReviewStoragePrefix}${matchId}`
-}
-
-function readStoredLastHandReview(matchId: string) {
-  if (typeof window === 'undefined') return null
-
-  try {
-    const raw = window.localStorage.getItem(lastHandReviewStorageKey(matchId))
-    if (!raw) return null
-    return normalizeStoredLastHandReview(JSON.parse(raw) as unknown)
-  } catch {
-    return null
-  }
-}
-
-function writeStoredLastHandReview(matchId: string, review: StoredLastHandReview) {
-  if (typeof window === 'undefined') return
-
-  try {
-    window.localStorage.setItem(lastHandReviewStorageKey(matchId), JSON.stringify(review))
-  } catch {
-    return
-  }
-}
-
-function clearStoredLastHandReview(matchId: string) {
-  if (typeof window === 'undefined') return
-
-  try {
-    window.localStorage.removeItem(lastHandReviewStorageKey(matchId))
-  } catch {
-    return
-  }
-}
-
 function isCompactLiveViewport(width: number, height: number) {
   return width <= 420 || (width <= 540 && height <= 760)
 }
@@ -1125,7 +1092,7 @@ function matchNotFoundReasonForFailure(
   isBrowserOnline: boolean,
 ): MatchNotFoundReason | null {
   if (!failure || failure.startFailure) return null
-  if (!isBrowserOnline && failure.retryMatchId && failure.code === 'ENGINE_UNAVAILABLE') return 'offline'
+  if (!isBrowserOnline && failure.retryMatchId && !isLocalMatch(failure.retryMatchId) && failure.code === 'ENGINE_UNAVAILABLE') return 'offline'
   if (failure.code === 'MATCH_EXPIRED') return 'expired'
   if (failure.code === 'MATCH_NOT_FOUND' || failure.code === 'MATCH_FORBIDDEN') return 'notfound'
   return null
@@ -1134,6 +1101,7 @@ function matchNotFoundReasonForFailure(
 export default function LiveGame() {
   const tCommon = useTranslations('Common')
   const tBot = useTranslations('Bot')
+  const tConnection = useTranslations('Live.connection')
   const tHints = useTranslations('Live.hints')
   const tStatus = useTranslations('Live.status')
   const tActions = useTranslations('Live.actions')
@@ -1153,7 +1121,8 @@ export default function LiveGame() {
   // creation.
   const [selectedApiKey, setSelectedApiKey] = useState('')
   const [recentLiveMatch, setRecentLiveMatch] = useState<RecentLiveMatch | null>(null)
-  const [isBrowserOnline, setIsBrowserOnline] = useState(getInitialBrowserOnline)
+  const [isBrowserOnline, setIsBrowserOnline] = useState(true)
+  const [offlineShellState, setOfflineShellState] = useState('installing')
   const {
     overlayMenuOpen,
     setOverlayMenuOpen,
@@ -1293,6 +1262,8 @@ export default function LiveGame() {
   // Whether the engine service has solver policy artifacts mounted; gates the
   // solved-strategy opponent option in the launcher.
   useEffect(() => {
+    if (!isBrowserOnline || !getInitialBrowserOnline()) return
+    setSolverAvailability('loading')
     let cancelled = false
     const controller = new AbortController()
     withClientTimeout(
@@ -1307,7 +1278,7 @@ export default function LiveGame() {
       cancelled = true
       controller.abort()
     }
-  }, [])
+  }, [isBrowserOnline])
   // Deep link from the study lab: ?bot=solver preselects the solved-strategy
   // opponent once its artifacts are confirmed available. Applied once.
   const solverDeepLinkAppliedRef = useRef(false)
@@ -1515,8 +1486,22 @@ export default function LiveGame() {
     }
   }, [])
 
+  useEffect(() => {
+    if (!canPlayLocally()) {
+      setOfflineShellState('hosted')
+      return
+    }
+    const root = document.documentElement
+    const update = () => setOfflineShellState(root.dataset.offlineShell ?? 'installing')
+    update()
+    const observer = new MutationObserver(update)
+    observer.observe(root, { attributes: true, attributeFilter: ['data-offline-shell'] })
+    return () => observer.disconnect()
+  }, [])
+
   const activeMatchId = session?.matchId ?? bootMatchId
-  const matchNotFoundReason = matchNotFoundReasonForFailure(sessionFailure, isBrowserOnline)
+  const remoteMatchOffline = !isBrowserOnline && Boolean(activeMatchId && !isLocalMatch(activeMatchId))
+  const matchNotFoundReason = remoteMatchOffline ? 'offline' : matchNotFoundReasonForFailure(sessionFailure, isBrowserOnline)
   const matchNotFoundLink = buildLiveSessionPath(sessionFailure?.retryMatchId ?? bootMatchId ?? 'unknown')
   const formatRecentWhen = (updatedAt: number, now = Date.now()) => {
     const elapsedMs = Math.max(0, now - updatedAt)
@@ -1543,7 +1528,8 @@ export default function LiveGame() {
     }
     return kindLabel
   }
-  const matchNotFoundRecent = recentLiveMatch && recentLiveMatch.matchId !== sessionFailure?.retryMatchId
+  const matchNotFoundRecent = recentLiveMatch && recentLiveMatch.matchId !== (sessionFailure?.retryMatchId ?? activeMatchId) &&
+    (isBrowserOnline || isLocalMatch(recentLiveMatch.matchId))
     ? {
         opponent: recentOpponentLabel(recentLiveMatch),
         youScore: recentLiveMatch.youScore,
@@ -1622,16 +1608,25 @@ export default function LiveGame() {
   const solverSelectionIssue = selectedBotKind === 'solver' && !solverAvailable
     ? tBot(solverAvailability === 'loading' ? 'provider.solverChecking' : 'provider.solverUnavailable')
     : null
-  const matchStartBlocked = Boolean(llmSelectionIssue || solverSelectionIssue)
+  const localSelection = isLocalOpponent(selectedBotKind) && offlineShellState !== 'hosted'
+  const offlineSelectionIssue = !isBrowserOnline && !localSelection
+    ? tConnection(offlineShellState === 'hosted' ? 'browserUnsupported' : 'onlineOnly') : null
+  const matchStartBlocked = Boolean(offlineSelectionIssue || llmSelectionIssue || solverSelectionIssue)
   const matchStartDisabled = isPending || isAutoStartingHand || isDealingCards || matchStartBlocked
-  const providerStatusCopy = solverSelectionIssue ?? (isLlmBotKind(selectedBotKind)
+  const localConnectionCopy = tConnection(offlineShellState === 'ready'
+    ? isBrowserOnline ? 'localReady' : 'offlineReady'
+    : offlineShellState === 'unavailable' ? 'localUnavailable' : 'localPreparing')
+  const providerStatusCopy = offlineSelectionIssue ?? solverSelectionIssue ?? (isLlmBotKind(selectedBotKind)
     ? isLoadingProviders
       ? tBot('provider.loadingModels')
       : llmSelectionIssue ??
         selectedProvider?.note ??
         tBot('model.chooseConfigured')
-    : null)
-  const showBotProviderStatus = Boolean(solverSelectionIssue) || isLlmBotKind(selectedBotKind) || Boolean(providerLoadIssue)
+    : localSelection
+      ? localConnectionCopy
+      : tConnection('onlineReady'))
+  const showBotProviderStatus = true
+  const selectedProviderLoadIssue = isLlmBotKind(selectedBotKind) && isBrowserOnline ? providerLoadIssue : null
 
   const handleBotKindChange = useCallback((nextKind: BotKind) => {
     setSelectedBotKind(nextKind)
@@ -1716,6 +1711,7 @@ export default function LiveGame() {
   }, [])
 
   const refreshProviderCatalogs = useCallback(async () => {
+    if (!getInitialBrowserOnline()) return
     setIsLoadingProviders(true)
     try {
       const providerAbort = new AbortController()
@@ -3107,6 +3103,8 @@ export default function LiveGame() {
     ? null
     : pendingRaise
   const canAct =
+    !remoteMatchOffline &&
+    sessionFailure?.code !== 'MATCH_CHANGED' &&
     session?.publicView.hand_in_progress &&
     session.publicView.current_player === session.humanPlayer &&
     !isPending &&
@@ -3237,7 +3235,7 @@ export default function LiveGame() {
     ? pendingBotOverride
     : null
   const matchEndActionsDisabled = isPending || isAutoStartingHand || isDealingCards
-  const showLauncherOverlay = !session && !isPending && !sessionFailure && !launcherTransitioningOut
+  const showLauncherOverlay = !session && !isPending && !sessionFailure && !remoteMatchOffline && !launcherTransitioningOut
   const displayedStake = activeHandEndPayoff?.points ?? displayedPendingRaise?.to ?? currentStake
   const autoStartDelayMs = usePostPayoffNextHandDelay ? nextHandAfterPayoffDelayMs : nextHandDelayMs
   const scoreSideLabelText = (side: ScoreSide) => (
@@ -3548,7 +3546,8 @@ export default function LiveGame() {
   const canReplayLastPayoffFx = Boolean(lastHandEndPayoffRef.current) && !devControlsBusy && !isHandEndSequenceRunning
   const pendingNewMatchSubtitle = tNewMatch('subtitle')
   const pendingNewMatchTitle = tNewMatch('title')
-  const pendingNewMatchCopy = tNewMatch('copy')
+  const pendingNewMatchCopy = tNewMatch(isLocalMatch(activeMatchId)
+    ? 'savedCopy' : localSelection ? 'hostedCopy' : 'copy')
   const pendingNewMatchCancelLabel = tNewMatch('cancel')
   const pendingNewMatchConfirmLabel = tNewMatch('confirm')
   const pendingNewMatchLiveStatus = pendingNewMatchRequest && session
@@ -3563,7 +3562,14 @@ export default function LiveGame() {
 
   const syncSessionUrl = useCallback((matchId: string) => {
     setBootMatchId(matchId)
-    router.replace({ pathname: '/', query: { match: matchId } }, { scroll: false })
+    if (isLocalMatch(matchId)) {
+      const nextUrl = new URL(window.location.href)
+      nextUrl.searchParams.set('match', matchId)
+      nextUrl.searchParams.delete('bot')
+      window.history.replaceState(null, '', nextUrl)
+    } else {
+      router.replace({ pathname: '/', query: { match: matchId } }, { scroll: false })
+    }
   }, [router, setBootMatchId])
 
   const clearSessionUrl = useCallback(() => {
@@ -3634,6 +3640,8 @@ export default function LiveGame() {
     },
   ) => {
     const failure = toLiveSessionFailure(error)
+    const localMatchChanged = failure.code === 'MATCH_CHANGED' &&
+      options.retryAction !== 'start-match' && isLocalMatch(options.retryMatchId)
     const shouldResetSession = options.resetSession ?? shouldClearBrokenMatchQuery(failure.code)
     const shouldClearUrl = options.clearUrl ?? shouldClearBrokenMatchQuery(failure.code)
 
@@ -3646,7 +3654,7 @@ export default function LiveGame() {
       failure: {
         ...failure,
         startFailure: options.retryAction === 'start-match',
-        retryAction: shouldClearBrokenMatchQuery(failure.code) || failure.code === 'MATCH_CHANGED' ? null : options.retryAction,
+        retryAction: localMatchChanged ? 'refresh-match' : shouldClearBrokenMatchQuery(failure.code) || failure.code === 'MATCH_CHANGED' ? null : options.retryAction,
         retryMatchId: options.retryMatchId ?? null,
       },
     })
@@ -3696,6 +3704,7 @@ export default function LiveGame() {
   }, [applySessionSnapshot, setSessionFailure, syncSessionUrl])
 
   const resumeDeferredBotElevenDecision = useCallback(async (matchId: string) => {
+    if (!isLocalMatch(matchId) && !getInitialBrowserOnline()) return
     const currentSession = previousSessionRef.current
     if (
       !currentSession ||
@@ -3749,6 +3758,15 @@ export default function LiveGame() {
   ])
 
   resumeDeferredBotElevenDecisionRef.current = resumeDeferredBotElevenDecision
+
+  const wasRemoteMatchOffline = useRef(false)
+  useEffect(() => {
+    const reconnected = wasRemoteMatchOffline.current && !remoteMatchOffline
+    wasRemoteMatchOffline.current = remoteMatchOffline
+    if (reconnected && session && !isLocalMatch(session.matchId) && !sessionFailure && hasPendingBotElevenDecision(session)) {
+      void resumeDeferredBotElevenDecision(session.matchId)
+    }
+  }, [remoteMatchOffline, resumeDeferredBotElevenDecision, session, sessionFailure])
 
   const submitStartMatch = useCallback(async (attempt: StartMatchAttempt) => {
     if (actionLockRef.current) return
@@ -3850,6 +3868,10 @@ export default function LiveGame() {
   }, [activeMatchId, closeOverlayMenus, newMatchDealerChoice, resetToLauncher, session, sessionFailure, startNewGame])
 
   const startFreshFromMatchNotFound = useCallback(() => {
+    if (matchNotFoundReason === 'offline') {
+      resetToLauncher({ clearUrl: true })
+      return
+    }
     if (recentLiveMatch) {
       setSelectedBotKind(recentLiveMatch.botKind)
       setSelectedBotProfile(recentLiveMatch.botProfile ?? 'balanced')
@@ -3857,7 +3879,7 @@ export default function LiveGame() {
     }
 
     requestStartNewGame(newMatchDealerChoice)
-  }, [newMatchDealerChoice, recentLiveMatch, requestStartNewGame])
+  }, [matchNotFoundReason, newMatchDealerChoice, recentLiveMatch, requestStartNewGame, resetToLauncher])
 
   const startLauncherMatch = useCallback(async () => {
     if (launcherTransitioningOut || matchStartDisabled) return
@@ -3987,6 +4009,12 @@ export default function LiveGame() {
 
   const loadExistingGame = useCallback(async (matchId: string, resume = true) => {
     if (actionLockRef.current) return
+    if (!isLocalMatch(matchId) && !getInitialBrowserOnline()) {
+      presentSessionFailure(new SessionRequestError('Offline', 'ENGINE_UNAVAILABLE', 503), {
+        retryAction: 'load-match', retryMatchId: matchId, clearUrl: false,
+      })
+      return
+    }
     actionLockRef.current = true
     dispatchEngineEvent({ type: 'action-pending', action: { kind: 'load-match', matchId } })
     clearBetweenHandsDeck()
@@ -4035,7 +4063,7 @@ export default function LiveGame() {
   }, [loadExistingGame, setSessionFailure])
 
   const continueMatch = useCallback(async () => {
-    if (!session || actionLockRef.current) return
+    if (!session || actionLockRef.current || (!isLocalMatch(session.matchId) && !getInitialBrowserOnline())) return
     actionLockRef.current = true
     clearResolvedRoundPreview()
     setStagedFaceDownCardIds(new Set<string>())
@@ -4073,8 +4101,8 @@ export default function LiveGame() {
   }, [applySessionSnapshot, clearResolvedRoundPreview, devNextViraRank, dispatchEngineEvent, presentSessionFailure, recoverTimedOutMatch, session, showDevControls, actionLockRef])
 
   useEffect(() => {
-    void refreshProviderCatalogs()
-  }, [refreshProviderCatalogs])
+    if (isBrowserOnline) void refreshProviderCatalogs()
+  }, [isBrowserOnline, refreshProviderCatalogs])
 
   useEffect(() => {
     if (!selectedProvider) return
@@ -4165,7 +4193,7 @@ export default function LiveGame() {
   }, [dealerMarkHandKey, didHydrateStoredUiSettings, session?.matchId])
 
   useEffect(() => {
-    if (!session || sessionFailure || pendingNewMatchRequest || isPending || isAutoStartingHand || isHandEndSequenceRunning || isResolvedRoundPreviewActive) return undefined
+    if (!session || remoteMatchOffline || sessionFailure || pendingNewMatchRequest || isPending || isAutoStartingHand || isHandEndSequenceRunning || isResolvedRoundPreviewActive) return undefined
     if (session.publicView.winner != null || session.publicView.hand_in_progress) return undefined
 
     const timeoutId = window.setTimeout(() => {
@@ -4173,7 +4201,7 @@ export default function LiveGame() {
     }, autoStartDelayMs)
 
     return () => { window.clearTimeout(timeoutId) }
-  }, [autoStartDelayMs, continueMatch, isAutoStartingHand, isHandEndSequenceRunning, isPending, isResolvedRoundPreviewActive, pendingNewMatchRequest, session, sessionFailure])
+  }, [autoStartDelayMs, continueMatch, isAutoStartingHand, isHandEndSequenceRunning, isPending, isResolvedRoundPreviewActive, pendingNewMatchRequest, remoteMatchOffline, session, sessionFailure])
 
   useEffect(() => {
     return () => {
@@ -4398,7 +4426,7 @@ export default function LiveGame() {
   })
 
   const act = useCallback(async (action: SessionAction) => {
-    if (!session || actionLockRef.current || previousSessionRef.current !== session) return
+    if (!session || actionLockRef.current || previousSessionRef.current !== session || (!isLocalMatch(session.matchId) && !getInitialBrowserOnline())) return
     if (action.type !== 'play_face_up' && action.type !== 'play_face_down') {
       heroPlayRevealReadyAtRef.current = null
     }
@@ -4557,9 +4585,13 @@ export default function LiveGame() {
   }, [actionLockRef, submitStartMatch])
 
   const dismissSessionFailure = useCallback(() => {
+    if (sessionFailure?.code === 'MATCH_CHANGED' && sessionFailure.retryAction === 'refresh-match') {
+      retrySessionFailure()
+      return
+    }
     startAttemptRef.current = null
     setSessionFailure(null)
-  }, [setSessionFailure])
+  }, [retrySessionFailure, sessionFailure, setSessionFailure])
 
   const startWithPersonalKey = useCallback(() => {
     if (sessionFailure?.startFailure && startAttemptRef.current) {
@@ -5376,13 +5408,13 @@ export default function LiveGame() {
           </>
         )}
 
-        {sessionFailure && matchNotFoundReason && (
+        {matchNotFoundReason && (sessionFailure || remoteMatchOffline) && (
           <LiveMatchNotFound
             reason={matchNotFoundReason}
             link={matchNotFoundLink}
             recent={matchNotFoundRecent}
-            isStartDisabled={matchStartDisabled}
-            isRetryDisabled={isPending}
+            isStartDisabled={matchNotFoundReason === 'offline' ? isPending : matchStartDisabled}
+            isRetryDisabled={isPending || !isBrowserOnline}
             onStartFresh={startFreshFromMatchNotFound}
             onRejoinLocal={rejoinRecentLocalMatch}
             onPasteLink={loadPastedMatchLink}
@@ -5453,7 +5485,8 @@ export default function LiveGame() {
                   scoreCelebration={scoreCelebration}
                   onSettingsClick={toggleSettingsDrawer}
                   settingsOpen={settingsDrawerOpen}
-                  settingsAlert={Boolean(matchStartBlocked || providerLoadIssue)}
+                  settingsAlert={Boolean(matchStartBlocked || selectedProviderLoadIssue)}
+                  connectionStatus={!isBrowserOnline && isLocalMatch(session.matchId) ? tConnection('offlineBadge') : null}
                   studyButton={studyButton}
                   devControlsButton={showDevControls && compactViewportActive ? {
                     isOpen: devPanelOpen,
@@ -5546,7 +5579,7 @@ export default function LiveGame() {
                       decisionFxLabel={decisionFxLabel}
                       settingsButton={!scorepadRailVisible ? {
                         isOpen: settingsDrawerOpen,
-                        hasAlert: Boolean(matchStartBlocked || providerLoadIssue),
+                        hasAlert: Boolean(matchStartBlocked || selectedProviderLoadIssue),
                         onClick: toggleSettingsDrawer,
                       } : null}
                       studyButton={!scorepadRailVisible ? studyButton : null}
@@ -5579,7 +5612,8 @@ export default function LiveGame() {
             newMatchDealerChoice={newMatchDealerChoice}
             showBotProviderStatus={showBotProviderStatus}
             matchStartBlocked={matchStartBlocked}
-            providerLoadIssue={providerLoadIssue}
+            providerLoadIssue={selectedProviderLoadIssue}
+            isBrowserOnline={isBrowserOnline}
             providerStatusCopy={providerStatusCopy}
             expandedSettingsSection={expandedSettingsSection}
             toggleSettingsSection={toggleSettingsSection}
@@ -5744,7 +5778,8 @@ export default function LiveGame() {
             showBotProviderStatus={showBotProviderStatus}
             providerStatusCopy={providerStatusCopy}
             matchStartBlocked={matchStartBlocked}
-            providerLoadIssue={providerLoadIssue}
+            providerLoadIssue={selectedProviderLoadIssue}
+            isBrowserOnline={isBrowserOnline}
             handleBotKindChange={handleBotKindChange}
             setSelectedBotProfile={setSelectedBotProfile}
             setSelectedBotModel={setSelectedBotModel}
@@ -5801,7 +5836,8 @@ export default function LiveGame() {
           showBotProviderStatus={showBotProviderStatus}
           providerStatusCopy={providerStatusCopy}
           matchStartBlocked={matchStartBlocked}
-          providerLoadIssue={providerLoadIssue}
+          providerLoadIssue={selectedProviderLoadIssue}
+          isBrowserOnline={isBrowserOnline}
           handleBotKindChange={handleBotKindChange}
           setSelectedBotProfile={setSelectedBotProfile}
           setSelectedBotModel={setSelectedBotModel}

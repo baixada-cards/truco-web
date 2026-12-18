@@ -24,10 +24,15 @@ const BOT_KIND_IDS = new Set<BotKind>([
 ])
 const BOT_PROFILE_IDS = new Set<BotProfile>(BOT_PROFILE_OPTIONS)
 
-export const heuristicBotKinds: Extract<BotKind, 'random' | 'heuristic'>[] = [
+export const heuristicBotKinds: Extract<BotKind, 'random' | 'simple' | 'heuristic'>[] = [
   'random',
+  'simple',
   'heuristic',
 ]
+
+export function isLocalOpponent(botKind: BotKind) {
+  return botKind === 'random' || botKind === 'simple' || botKind === 'heuristic'
+}
 
 // OpenRouter leads: it is the shared-key path that reaches every model
 // (incl. Grok and the Chinese labs) and supports bring-your-own-key.

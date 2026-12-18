@@ -38,7 +38,7 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      command: 'pnpm exec next build && pnpm exec next start --port 3002',
+      command: 'pnpm build && pnpm exec next start --port 3002',
       cwd: configDir,
       env: {
         ...process.env,
