@@ -55,7 +55,9 @@ function isSessionReadRequest(request: Request, matchId: string) {
 }
 
 async function expectPendingAnnouncement(page: Page) {
-  const announcement = page.getByTestId('live-pending-action')
+  await expect(page.getByTestId('live-pending-action')).toHaveCount(0)
+  const announcement = page.getByTestId('table-announcement')
+  await expect(announcement).not.toBeEmpty()
   await expect(announcement).toHaveAttribute('role', 'status')
   await expect(announcement).toHaveCSS('clip-path', 'inset(50%)')
   await expect(announcement).toHaveCSS('pointer-events', 'none')
@@ -76,9 +78,9 @@ async function waitForHeroTurn(page: Page) {
       return
     }
 
-    const draggableHeroCards = page.locator('.hand.player-hand .card.is-draggable')
-    if (await draggableHeroCards.count() > 0) {
-      await expect(draggableHeroCards.first()).toBeVisible()
+    const playableHeroCards = page.locator('.hand.player-hand .card.is-playable')
+    if (await playableHeroCards.count() > 0) {
+      await expect(playableHeroCards.first()).toBeVisible()
       return
     }
 
@@ -4002,7 +4004,7 @@ for (const fastMode of [false, true]) {
             if (timings.heroTableAt != null || document.querySelector('[data-testid="hero-play-overlay"]')) timings.firstFeedbackAt ??= now
             if (document.querySelector('[data-testid="opponent-play-overlay"], .current-opponent-card .card[data-card-id="villain-round-1"]')) timings.opponentAt ??= now
             if (document.querySelector('.current-opponent-card .card[data-card-id="villain-round-2"]')) timings.nextOpponentAt ??= now
-            if (document.querySelector('[data-testid="live-pending-action"]')) timings.pendingAt ??= now
+            if (document.querySelector('[data-testid="table-announcement"]')?.textContent) timings.pendingAt ??= now
             if (timings.firstFeedbackAt != null && document.querySelector('.player-hand .card.is-playable')) timings.nextInputAt ??= now
           }
           if (timings.nextInputAt == null) window.requestAnimationFrame(record)
@@ -4098,7 +4100,7 @@ for (const fastMode of [false, true]) {
     })
     await page.goto(`/?match=${finished.matchId}`)
     await expectPendingAnnouncement(page)
-    await expect(page.getByTestId('live-pending-action')).toContainText('Waiting for the next hand')
+    await expect(page.getByTestId('table-announcement')).toContainText('Waiting for the next hand')
     await expect(page.locator('.player-hand .card.is-playable')).toHaveCount(0)
     await page.screenshot({ path: testInfo.outputPath('deal-pending.png') })
     const nextInputDelay = await page.evaluate(() => new Promise<number>((resolve) => {
@@ -4224,6 +4226,63 @@ test('villain advances from the completed trace into the next Farol lead without
   await expect(opponentHandCards).toHaveCount(1)
   await expect(activeOpponentTableSlot(page)).toContainText('Q')
 })
+
+for (const scenario of ['bot opens', 'hero already played', 'hero opens', 'public cards']) {
+  test(`second opponent card flies into round two when ${scenario}`, async ({ page }) => {
+    const botOpens = scenario === 'bot opens' || scenario === 'public cards'
+    const initial = botOpens ? buildBotLeadAfterDealSession()
+      : scenario === 'hero already played' ? buildHeroPlayIntoVillainRaiseSession() : buildHeroLeadReadySession()
+    const result = buildHeroLeadIntoVillainLeadSession()
+    result.matchId = initial.matchId
+    if (botOpens) {
+      const first = initial.state.current_hand.state.current_round.plays[0]
+      for (const hand of [result.state.current_hand.state, result.publicView.hand, result.playerView.hand.public_state]) {
+        hand.completed_rounds[0].leader = 1
+      }
+      const round = result.state.current_hand.state.completed_rounds[0]
+      round.plays = [first, round.plays[0]]
+      if (scenario === 'public cards') {
+        initial.state.current_hand.state.current_round.plays = []
+        result.state.current_hand.state.current_round.plays = []
+      }
+    }
+    await mockActionSequenceMatch(page, { initialSession: initial, actionSession: result })
+    await startMockedMatch(page)
+    const trigger = scenario === 'hero already played'
+      ? page.getByRole('button', { name: /^Accept\b/ })
+      : page.locator('.player-hand .card.is-playable').first()
+    await trigger.waitFor()
+    await page.evaluate(() => {
+      const flights = new Map<Element, number[]>()
+      let frame = 0
+      const sample = () => {
+        const overlay = document.querySelector('[data-testid="opponent-play-overlay"]')
+        if (overlay) {
+          const path = flights.get(overlay) ?? []
+          path.push(overlay.getBoundingClientRect().left + overlay.getBoundingClientRect().width / 2, overlay.getBoundingClientRect().top)
+          flights.set(overlay, path)
+        }
+        frame = requestAnimationFrame(sample)
+      }
+      sample()
+      Object.assign(window, { flightDistances: () => {
+        cancelAnimationFrame(frame)
+        return Array.from(flights.values(), path => ({
+            distance: path[1] - path[path.length - 1],
+            endX: path[path.length - 2],
+          }))
+      } })
+    })
+    await trigger.click()
+    await expect(activeOpponentTableSlot(page)).toContainText('Q')
+    await expect(page.locator('.player-hand .card.is-playable')).toHaveCount(2)
+    const paths = await page.evaluate(() => (window as Window & { flightDistances: () => { distance: number; endX: number }[] }).flightDistances())
+    expect(paths).toHaveLength(botOpens ? 1 : 2)
+    for (const flight of paths) expect(Math.abs(flight.distance)).toBeGreaterThan(35)
+    const target = (await activeOpponentTableSlot(page).boundingBox())!
+    expect(Math.abs(paths.at(-1)!.endX - (target.x + target.width / 2))).toBeLessThan(35)
+  })
+}
 
 test('round preview hands off into a moving villain lead instead of leaving the table blank', async ({ page }) => {
   await mockActionSequenceMatch(page, {
@@ -4453,7 +4512,7 @@ test('desktop screenshot coverage captures the reskinned arena states', async ({
   await expect(page.getByTestId('hero-table-slot')).toBeVisible()
 
   const dragSource = page.locator('.ft-root .hand.player-hand .card').first()
-  await expect(dragSource).toHaveClass(/is-draggable/)
+  await expect(dragSource).not.toHaveClass(/is-draggable/)
   const dragSourceBox = await dragSource.boundingBox()
   const heroTableSlotBox = await page.getByTestId('hero-table-slot').boundingBox()
   if (!dragSourceBox || !heroTableSlotBox) {
@@ -4471,7 +4530,7 @@ test('desktop screenshot coverage captures the reskinned arena states', async ({
   await page.mouse.down()
   await page.mouse.move(dragStart.x + 12, dragStart.y - 8, { steps: 4 })
   await page.mouse.move(dragTarget.x, dragTarget.y, { steps: 16 })
-  await expect(page.getByTestId('hero-table-slot')).toHaveClass(/is-drop-target/)
+  await expect(page.getByTestId('hero-table-slot')).not.toHaveClass(/is-drop-target/)
   await expect(page.locator('.ft-played .card.placeholder')).toHaveCount(0)
   await page.locator('.live-arena__board').screenshot({
     path: testInfo.outputPath('live-arena-drag-over-desktop.png'),
@@ -5241,296 +5300,38 @@ test('live arena does not expose coach or lab controls while the lab is unavaila
   await expect(page.getByRole('button', { name: 'Analyze Spot' })).toHaveCount(0)
 })
 
-test('hero can drag a card onto the table slot to play it', async ({ page }) => {
-  await mockActionSequenceMatch(page, {
-    initialSession: buildHeroLeadReadySession(),
-    actionSession: buildHeroLeadVillainResponseSession(),
-    actionDelayMs: 900,
-  })
-  await startMockedMatch(page)
-  await waitForHeroTurn(page)
-
-  const requestObserver = observeSessionActionRequests(page)
-
-  try {
-    const heroHandCards = page.locator('.hand.player-hand .card')
-    const heroTableSlot = page.getByTestId('hero-table-slot')
-    const firstHeroCard = heroHandCards.first()
-
-    await expect(firstHeroCard).toHaveClass(/is-draggable/)
-
-    await dragCardToSlot(page, firstHeroCard, heroTableSlot)
-
-    await expectOnlyFaceUpPlayRequest(requestObserver.actionRequests)
-    await expectPendingAnnouncement(page)
-    await expect(heroHandCards).toHaveCount(2)
-    await expect
-      .poll(async () => {
-        const heroSlotCards = await heroTableSlot.locator('.card:not(.placeholder)').count()
-        const traceCards = await page.locator('.round-reference .card-ref').count()
-        return heroSlotCards + traceCards
-      })
-      .toBeGreaterThan(0)
-  } finally {
-    requestObserver.dispose()
-  }
-})
-
-test('hero can drag a card to a new hand position without playing it', async ({ page }, testInfo) => {
+test('dragging to the table, another card or back to the start never plays or reorders', async ({ page }) => {
   await mockStaticSession(page, buildHeroLeadReadySession())
   await startMockedMatch(page)
   await waitForHeroTurn(page)
-
-  const requestObserver = observeSessionActionRequests(page)
-
-  try {
-    const heroHand = page.locator('.hand.player-hand')
-    const firstSlot = page.getByTestId('hero-hand-slot-0')
-    const lastSlot = page.getByTestId('hero-hand-slot-2')
-
-    await expect(firstSlot.locator('.card')).toHaveAttribute('data-card-id', 'hero-1')
-    await expect(lastSlot.locator('.card')).toHaveAttribute('data-card-id', 'hero-3')
-
-    const firstCardBox = await firstSlot.locator('.card').boundingBox()
-    const lastSlotBox = await lastSlot.boundingBox()
-    if (!firstCardBox || !lastSlotBox) {
-      throw new Error('Missing hero hand reorder geometry.')
-    }
-
-    const dragStart = {
-      x: firstCardBox.x + firstCardBox.width / 2,
-      y: firstCardBox.y + firstCardBox.height / 2,
-    }
-    const dragTarget = {
-      x: lastSlotBox.x + lastSlotBox.width / 2,
-      y: lastSlotBox.y + lastSlotBox.height / 2,
-    }
-
-    await page.mouse.move(dragStart.x, dragStart.y)
-    await page.mouse.down()
-    await page.waitForTimeout(50)
-    await page.mouse.move(dragStart.x + 12, dragStart.y - 8, { steps: 4 })
-    await page.mouse.move(dragTarget.x, dragTarget.y, { steps: 16 })
-    await expect(lastSlot).toHaveClass(/is-reorder-target/)
-    await expect.poll(async () => page.evaluate(() => {
-      const centerX = (element: Element | null) => {
-        if (!(element instanceof HTMLElement)) return null
-        const rect = element.getBoundingClientRect()
-        return rect.left + (rect.width / 2)
-      }
-
-      const firstSlotCenter = centerX(document.querySelector('[data-testid="hero-hand-slot-0"]'))
-      const middleSlotCenter = centerX(document.querySelector('[data-testid="hero-hand-slot-1"]'))
-      const middleCardCenter = centerX(document.querySelector('[data-card-id="hero-2"]'))
-      const rightCardCenter = centerX(document.querySelector('[data-card-id="hero-3"]'))
-      if (
-        firstSlotCenter == null ||
-        middleSlotCenter == null ||
-        middleCardCenter == null ||
-        rightCardCenter == null
-      ) {
-        return Number.POSITIVE_INFINITY
-      }
-
-      return Math.max(
-        Math.abs(middleCardCenter - firstSlotCenter),
-        Math.abs(rightCardCenter - middleSlotCenter),
-      )
-    })).toBeLessThan(4)
-    await page.locator('.live-arena__board').screenshot({
-      path: testInfo.outputPath('live-arena-hand-reorder-target.png'),
-    })
-    await page.mouse.up()
-
-    await expect.poll(async () => heroHand.locator('.card').evaluateAll((cards) => (
-      cards.map((card) => card.getAttribute('data-card-id'))
-    ))).toEqual(['hero-2', 'hero-3', 'hero-1'])
-    await expect.poll(() => requestObserver.actionRequests.length).toBe(0)
-    await expect(lastSlot).toHaveClass(/has-card/)
-  } finally {
-    requestObserver.dispose()
-  }
-})
-
-test('hero hand reorder release lands the dragged card in the previewed slot', async ({ page }) => {
-  await mockStaticSession(page, buildHeroLeadReadySession())
-  await startMockedMatch(page)
-  await waitForHeroTurn(page)
-
-  const requestObserver = observeSessionActionRequests(page)
-
-  try {
-    const heroHand = page.locator('.hand.player-hand')
-    const firstSlot = page.getByTestId('hero-hand-slot-0')
-    const middleSlot = page.getByTestId('hero-hand-slot-1')
-    const lastSlot = page.getByTestId('hero-hand-slot-2')
-
-    await expect(firstSlot.locator('.card')).toHaveAttribute('data-card-id', 'hero-1')
-    await expect(middleSlot.locator('.card')).toHaveAttribute('data-card-id', 'hero-2')
-    await expect(lastSlot.locator('.card')).toHaveAttribute('data-card-id', 'hero-3')
-
-    const firstCardBox = await firstSlot.locator('.card').boundingBox()
-    const middleSlotBox = await middleSlot.boundingBox()
-    if (!firstCardBox || !middleSlotBox) {
-      throw new Error('Missing hero hand reorder release geometry.')
-    }
-
-    const dragStart = {
-      x: firstCardBox.x + firstCardBox.width / 2,
-      y: firstCardBox.y + firstCardBox.height / 2,
-    }
-    const dragTarget = {
-      x: middleSlotBox.x + middleSlotBox.width / 2,
-      y: middleSlotBox.y + middleSlotBox.height / 2,
-    }
-
-    await page.mouse.move(dragStart.x, dragStart.y)
-    await page.mouse.down()
-    await page.waitForTimeout(50)
-    await page.mouse.move(dragStart.x + 12, dragStart.y - 8, { steps: 4 })
-    await page.mouse.move(dragTarget.x, dragTarget.y, { steps: 12 })
-    await expect(middleSlot).toHaveClass(/is-reorder-target/)
-    await expect.poll(async () => page.evaluate(() => {
-      const centerX = (element: Element | null) => {
-        if (!(element instanceof HTMLElement)) return null
-        const rect = element.getBoundingClientRect()
-        return rect.left + (rect.width / 2)
-      }
-
-      const firstSlotCenter = centerX(document.querySelector('[data-testid="hero-hand-slot-0"]'))
-      const middleCardCenter = centerX(document.querySelector('[data-card-id="hero-2"]'))
-      if (firstSlotCenter == null || middleCardCenter == null) {
-        return Number.POSITIVE_INFINITY
-      }
-
-      return Math.abs(middleCardCenter - firstSlotCenter)
-    })).toBeLessThan(4)
-    await page.mouse.up()
-
-    await expect.poll(async () => heroHand.locator('.card').evaluateAll((cards) => (
-      cards.map((card) => card.getAttribute('data-card-id'))
-    ))).toEqual(['hero-2', 'hero-1', 'hero-3'])
-    await expect.poll(async () => page.evaluate(() => {
-      const centerX = (element: Element | null) => {
-        if (!(element instanceof HTMLElement)) return null
-        const rect = element.getBoundingClientRect()
-        return rect.left + (rect.width / 2)
-      }
-
-      const slotCenters = [0, 1, 2].map((index) => (
-        centerX(document.querySelector(`[data-testid="hero-hand-slot-${index}"]`))
-      ))
-      const cardCenters = ['hero-2', 'hero-1', 'hero-3'].map((cardId) => (
-        centerX(document.querySelector(`[data-card-id="${cardId}"]`))
-      ))
-      if (
-        slotCenters.some((center) => center == null) ||
-        cardCenters.some((center) => center == null)
-      ) {
-        return Number.POSITIVE_INFINITY
-      }
-
-      return Math.max(...cardCenters.map((center, index) => (
-        Math.abs(Number(center) - Number(slotCenters[index]))
-      )))
-    })).toBeLessThan(4)
-    await expect.poll(async () => page.evaluate(() => {
-      const centerX = (element: Element | null) => {
-        if (!(element instanceof HTMLElement)) return null
-        const rect = element.getBoundingClientRect()
-        return rect.left + (rect.width / 2)
-      }
-
-      const draggedCardCenter = centerX(document.querySelector('[data-card-id="hero-1"]'))
-      const rightCardCenter = centerX(document.querySelector('[data-card-id="hero-3"]'))
-      if (draggedCardCenter == null || rightCardCenter == null) {
-        return 0
-      }
-
-      return Math.abs(draggedCardCenter - rightCardCenter)
-    })).toBeGreaterThan(60)
-    await expect.poll(() => requestObserver.actionRequests.length).toBe(0)
-  } finally {
-    requestObserver.dispose()
-  }
-})
-
-test('hero hand reorder keeps the dragged card anchored while crossing the hand', async ({ page }) => {
-  await mockStaticSession(page, buildHeroLeadReadySession())
-  await startMockedMatch(page)
-  await waitForHeroTurn(page)
-
-  const requestObserver = observeSessionActionRequests(page)
-
-  try {
-    const firstSlot = page.getByTestId('hero-hand-slot-0')
-    const middleSlot = page.getByTestId('hero-hand-slot-1')
-    const lastSlot = page.getByTestId('hero-hand-slot-2')
-    const draggedCard = page.locator('[data-card-id="hero-1"]')
-    const heroTableSlot = page.getByTestId('hero-table-slot')
-
-    const firstCardBox = await firstSlot.locator('.card').boundingBox()
-    const middleSlotBox = await middleSlot.boundingBox()
-    const lastSlotBox = await lastSlot.boundingBox()
-    if (!firstCardBox || !middleSlotBox || !lastSlotBox) {
-      throw new Error('Missing hero hand crossing geometry.')
-    }
-
-    const dragStart = {
-      x: firstCardBox.x + firstCardBox.width / 2,
-      y: firstCardBox.y + firstCardBox.height / 2,
-    }
-    const hoverPoints = [
-      {
-        x: middleSlotBox.x + middleSlotBox.width / 2,
-        y: middleSlotBox.y + middleSlotBox.height / 2,
-      },
-      {
-        x: lastSlotBox.x + lastSlotBox.width / 2,
-        y: lastSlotBox.y + lastSlotBox.height / 2,
-      },
-      {
-        x: middleSlotBox.x + middleSlotBox.width / 2,
-        y: middleSlotBox.y + middleSlotBox.height / 2,
-      },
-      {
-        x: lastSlotBox.x + lastSlotBox.width / 2,
-        y: lastSlotBox.y + lastSlotBox.height / 2,
-      },
-    ]
-
-    await page.mouse.move(dragStart.x, dragStart.y)
-    await page.mouse.down()
-    await page.waitForTimeout(50)
-    await page.mouse.move(dragStart.x + 12, dragStart.y - 8, { steps: 4 })
-
-    for (const point of hoverPoints) {
-      await page.mouse.move(point.x, point.y, { steps: 14 })
-      await expect.poll(async () => draggedCard.evaluate((element) => {
-        const rect = element.getBoundingClientRect()
-        return rect.top + (rect.height / 2)
-      })).toBeGreaterThan(point.y - 18)
-      await expect.poll(async () => draggedCard.evaluate((element) => {
-        const rect = element.getBoundingClientRect()
-        return rect.top + (rect.height / 2)
-      })).toBeLessThan(point.y + 18)
-      await expect(heroTableSlot).not.toHaveClass(/is-drop-target/)
-    }
-
-    await page.mouse.up()
-    await expect.poll(async () => page.locator('.hand.player-hand .card').evaluateAll((cards) => (
-      cards.map((card) => card.getAttribute('data-card-id'))
-    ))).toEqual(['hero-2', 'hero-3', 'hero-1'])
-    await expect.poll(() => requestObserver.actionRequests.length).toBe(0)
-  } finally {
-    requestObserver.dispose()
-  }
+  const requests = observeSessionActionRequests(page)
+  const cards = page.locator('.hand.player-hand .card')
+  const first = cards.first()
+  await expect(first).toHaveCSS('cursor', 'pointer')
+  const ids = () => cards.evaluateAll(cards => cards.map(card => card.getAttribute('data-card-id')))
+  const original = await ids()
+  await dragCardToSlot(page, first, page.getByTestId('hero-table-slot'))
+  await dragCardToSlot(page, first, page.getByTestId('hero-hand-slot-2'))
+  const box = (await first.boundingBox())!
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 120, y - 100, { steps: 8 })
+  await expect(page.locator('.hand.is-reorder-active, .card.is-draggable, .is-drop-target')).toHaveCount(0)
+  await page.mouse.move(x, y, { steps: 8 })
+  await page.mouse.up()
+  expect(await ids()).toEqual(original)
+  expect(requests.actionRequests).toHaveLength(0)
+  await first.click()
+  await expectOnlyFaceUpPlayRequest(requests.actionRequests)
+  requests.dispose()
 })
 
 test.describe('compact touch interactions', () => {
   test.use({ hasTouch: true })
 
-  test('compact hero can tap a card to play it with the mobile drag affordance', async ({ page }, testInfo) => {
+  test('compact hero can tap a card to play it', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 375, height: 667 })
     await mockActionSequenceMatch(page, {
       initialSession: buildHeroLeadReadySession(),
@@ -5576,7 +5377,7 @@ test.describe('compact touch interactions', () => {
         path: testInfo.outputPath('farol-compact-smaller-hand-cards.png'),
       })
 
-      await expect(firstHeroCard).toHaveClass(/is-draggable/)
+      await expect(firstHeroCard).not.toHaveClass(/is-draggable/)
       await firstHeroCard.scrollIntoViewIfNeeded()
       await firstHeroCard.tap()
 
@@ -5592,33 +5393,26 @@ test.describe('compact touch interactions', () => {
     }
   })
 
-  test('compact hero can drag a card to reorder the hand without playing it', async ({ page }) => {
+  test('a touch swipe cannot reorder cards or play a card', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 })
     await mockStaticSession(page, buildHeroLeadReadySession())
     await startMockedMatch(page)
     await waitForHeroTurn(page)
-
-    const requestObserver = observeSessionActionRequests(page)
-
-    try {
-      const heroHand = page.locator('.hand.player-hand')
-      const firstSlot = page.getByTestId('hero-hand-slot-0')
-      const lastSlot = page.getByTestId('hero-hand-slot-2')
-      const firstHeroCard = firstSlot.locator('.card')
-
-      await expect(firstHeroCard).toHaveClass(/is-draggable/)
-      await expect(firstHeroCard).toHaveAttribute('data-card-id', 'hero-1')
-      await expect(lastSlot.locator('.card')).toHaveAttribute('data-card-id', 'hero-3')
-
-      await dragCardToSlot(page, firstHeroCard, lastSlot)
-
-      await expect.poll(async () => heroHand.locator('.card').evaluateAll((cards) => (
-        cards.map((card) => card.getAttribute('data-card-id'))
-      ))).toEqual(['hero-2', 'hero-3', 'hero-1'])
-      await expect.poll(() => requestObserver.actionRequests.length).toBe(0)
-    } finally {
-      requestObserver.dispose()
+    const requests = observeSessionActionRequests(page)
+    const cards = page.locator('.hand.player-hand .card')
+    const first = cards.first()
+    for (const target of [cards.last(), page.getByTestId('hero-table-slot')]) {
+      const from = (await first.boundingBox())!
+      const to = (await target.boundingBox())!
+      const touch = await page.context().newCDPSession(page)
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from.x + from.width / 2, y: from.y + from.height / 2 }] })
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: to.x + to.width / 2, y: to.y + to.height / 2 }] })
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await touch.detach()
     }
+    expect(await cards.evaluateAll(cards => cards.map(card => card.getAttribute('data-card-id')))).toEqual(['hero-1', 'hero-2', 'hero-3'])
+    expect(requests.actionRequests).toHaveLength(0)
+    requests.dispose()
   })
 
   test('compact upward card drag does not submit a face-down play', async ({ page }) => {
@@ -5635,7 +5429,7 @@ test.describe('compact touch interactions', () => {
       const cardBox = await firstHeroCard.boundingBox()
       if (!cardBox) throw new Error('Missing compact face-down drag geometry.')
 
-      await expect(firstHeroCard).toHaveClass(/is-draggable/)
+      await expect(firstHeroCard).not.toHaveClass(/is-draggable/)
       await page.mouse.move(cardBox.x + cardBox.width / 2, cardBox.y + cardBox.height / 2)
       await page.mouse.down()
       await page.waitForTimeout(50)
@@ -5652,7 +5446,7 @@ test.describe('compact touch interactions', () => {
   })
 })
 
-test('dragging a hero card away from the table slot snaps it back', async ({ page }) => {
+test('dragging a hero card away leaves it in hand', async ({ page }) => {
   await page.goto('/')
   await ensureLauncherReady(page)
   await page.getByRole('button', { name: 'Start Match' }).click()
@@ -5677,7 +5471,7 @@ test('dragging a hero card away from the table slot snaps it back', async ({ pag
   await expect(heroTableSlot.locator('.hero-slot-placeholder')).toHaveCount(1)
 })
 
-test('inactive hero cards tone down while the empty hero slot stays neutral until dragging', async ({ page }) => {
+test('inactive hero cards tone down while the empty hero slot stays neutral', async ({ page }) => {
   await mockWaitingTurnMatch(page)
   await page.goto('/')
   await ensureLauncherReady(page)
@@ -5693,8 +5487,8 @@ test('inactive hero cards tone down while the empty hero slot stays neutral unti
 
   await expect(page.locator('.hand.player-hand .card')).toHaveCount(3)
   await expect(inactiveHeroCard).toHaveClass(/is-inactive/)
-  await expect(inactiveHeroCard).toHaveClass(/is-draggable/)
-  await expect(inactiveHeroCard).toHaveCSS('cursor', 'grab')
+  await expect(inactiveHeroCard).not.toHaveClass(/is-draggable/)
+  await expect(inactiveHeroCard).toHaveCSS('cursor', 'default')
   await expect(page.locator('.hand.player-hand .dge-fold-button')).toHaveCount(0)
 
   const restingShadow = await inactiveHeroCard.evaluate((element) => getComputedStyle(element).boxShadow)
@@ -5841,39 +5635,6 @@ test('play-on-hide defaults on and submits the face-down play from the fold butt
 })
 
 // Quarantined in production Playwright: the explicit fold-button path above still covers face-down play.
-test.skip('dragging a hero card upward into the paper sleeve submits a face-down play', async ({ page }) => {
-  await mockHideCardMatch(page)
-  await page.goto('/')
-  await ensureLauncherReady(page)
-  await page.getByRole('button', { name: 'Start Match' }).click()
-
-  await waitForHeroTurn(page)
-
-  const heroHandCards = page.locator('.hand.player-hand .card')
-  const firstHeroCard = heroHandCards.first()
-  const heroTableSlot = page.getByTestId('hero-table-slot')
-  const firstCardBox = await firstHeroCard.boundingBox()
-  if (!firstCardBox) throw new Error('Missing hero card box.')
-
-  const requestObserver = observeSessionActionRequests(page)
-
-  try {
-    await expect(firstHeroCard).toHaveClass(/is-draggable/)
-    await dragBetweenLocators(
-      page,
-      firstHeroCard,
-      firstCardBox.x + (firstCardBox.width / 2),
-      firstCardBox.y - 72,
-    )
-
-    await expect(heroTableSlot.locator('.card.is-face-down')).toHaveCount(1)
-    await expect(heroHandCards).toHaveCount(2)
-    await expectOnlyHiddenPlayRequest(requestObserver.actionRequests)
-  } finally {
-    requestObserver.dispose()
-  }
-})
-
 test('Farol scorepad stays stable when the dealer changes', async ({ page }) => {
   await mockStaticSession(page, buildWaitingTurnSession({ dealer: 0 }))
   await page.goto('/')

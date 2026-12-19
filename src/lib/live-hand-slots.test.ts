@@ -5,7 +5,6 @@ import {
   deriveStableHandCardSlots,
   deriveVisibleOpponentHandSlots,
   handSlotIndexFromCardId,
-  reorderStableHandCardSlots,
   type StableHandSlotState,
 } from './live-hand-slots.ts'
 import type { SessionCard } from './session-api.ts'
@@ -92,7 +91,7 @@ test('deriveStableHandCardSlots resets remembered custom slots for a new hand', 
   )
 })
 
-test('deriveStableHandCardSlots preserves a player reorder of generated card ids', () => {
+test('deriveStableHandCardSlots preserves the existing arrangement of generated card ids', () => {
   const previous: StableHandSlotState = {
     handKey: 'match:hand-1',
     cardIdsBySlot: ['p0c2', 'p0c0', 'p0c1'],
@@ -108,50 +107,6 @@ test('deriveStableHandCardSlots preserves a player reorder of generated card ids
   assert.deepEqual(
     next.cardsBySlot.map((card) => card?.id ?? null),
     ['p0c2', 'p0c0', 'p0c1'],
-  )
-})
-
-test('reorderStableHandCardSlots inserts onto an occupied slot and shifts neighbors', () => {
-  const previous: StableHandSlotState = {
-    handKey: 'match:hand-1',
-    cardIdsBySlot: ['p0c0', 'p0c1', 'p0c2'],
-  }
-
-  assert.deepEqual(
-    reorderStableHandCardSlots({
-      state: previous,
-      handKey: 'match:hand-1',
-      cardId: 'p0c0',
-      toSlotIndex: 2,
-    })?.cardIdsBySlot,
-    ['p0c1', 'p0c2', 'p0c0'],
-  )
-
-  assert.deepEqual(
-    reorderStableHandCardSlots({
-      state: previous,
-      handKey: 'match:hand-1',
-      cardId: 'p0c2',
-      toSlotIndex: 0,
-    })?.cardIdsBySlot,
-    ['p0c2', 'p0c0', 'p0c1'],
-  )
-})
-
-test('reorderStableHandCardSlots can place a card into an empty hand slot', () => {
-  const previous: StableHandSlotState = {
-    handKey: 'match:hand-1',
-    cardIdsBySlot: ['p0c0', null, 'p0c2'],
-  }
-
-  assert.deepEqual(
-    reorderStableHandCardSlots({
-      state: previous,
-      handKey: 'match:hand-1',
-      cardId: 'p0c2',
-      toSlotIndex: 1,
-    })?.cardIdsBySlot,
-    ['p0c0', 'p0c2', null],
   )
 })
 
