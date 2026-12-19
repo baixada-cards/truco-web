@@ -572,6 +572,18 @@
       "elevenHand": "You have 11 points. Play this hand to contest 3 points, or fold and give your opponent 1."
     },
     "roster": {
+      "forced": "Forced move. No equity lost.",
+      "pending": "Checking the last move…",
+      "missing": "No Study value for this move.",
+      "loss": "Study estimate of {value} pp lost",
+      "mixed": "Study mixes this move with others.",
+      "learn": "Learn",
+      "local": "Local match",
+      "endgame": "From 10 × 10",
+      "feedback": "Equity feedback",
+      "learnTitle": "Learn against The Solution",
+      "learnBody": "After each move, see how many percentage points (pp) it cost you in match win chance. Study estimates cover early decisions only.",
+      "practice": "Start practice",
       "play": "Play",
       "study": "Study",
       "book": "Scorebook",

@@ -464,7 +464,7 @@
 }
 
 .app-shell.is-live-match .live-settings-drawer__section.is-open .live-settings-drawer__section-icon {
-  transform: rotate(45deg);
+  transform: none;
 }
 
 .app-shell.is-live-match .live-settings-drawer__section-body {
@@ -589,7 +589,7 @@
 }
 
 .app-shell.is-live-match .live-settings-drawer__section.is-open .live-settings-drawer__section-icon {
-  transform: rotate(45deg);
+  transform: none;
 }
 
 .app-shell.is-live-match .live-settings-drawer__section-body {
@@ -888,7 +888,7 @@
 }
 
 .app-shell.is-live-match .live-settings-drawer__section.is-open .live-settings-drawer__section-icon {
-  transform: rotate(45deg);
+  transform: none;
 }
 
 .app-shell.is-live-match .live-settings-drawer__section-body {

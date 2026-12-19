@@ -411,7 +411,7 @@ export function LiveLauncherOverlay({
   ...setup
 }: MatchSetupSharedProps & {
   matchStartDisabled: boolean
-  startLauncherMatch: () => void | Promise<void>
+  startLauncherMatch: (learn?: boolean) => void | Promise<void>
   showStudyLabLink: boolean
 }) {
   const t = useTranslations('Live.launcher')
