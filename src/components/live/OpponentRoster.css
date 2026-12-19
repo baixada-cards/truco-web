@@ -47,7 +47,7 @@
   min-width: 0;
   padding: 7px 4px 5px;
   border: 1px solid transparent;
-  font: 600 clamp(19px, 3vw, 25px)/1.25 var(--ts-font-serif);
+  font: 600 clamp(13px, 4.1vw, 25px)/1.25 var(--ts-font-serif);
 }
 
 .roster-players img {

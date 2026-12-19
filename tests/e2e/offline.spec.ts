@@ -54,6 +54,18 @@ for (const bot of ['bento', 'zeca', 'lucia', 'helena']) {
   })
 }
 
+test('all roster names fit inside their portrait buttons with the loaded typeface', async ({ page }) => {
+  await install(page, 'bento')
+  await page.locator('.roster-players').waitFor()
+  for (const width of [320, 375, 390, 510, 640, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.evaluate(() => document.fonts.ready)
+    const overflow = await page.locator('.roster-players button').evaluateAll(buttons =>
+      buttons.filter(button => button.scrollWidth > button.clientWidth).map(button => button.textContent))
+    expect(overflow, `Roster at ${width}px`).toEqual([])
+  }
+})
+
 test('reopens a saved game in an offline browser after restart', async ({ baseURL }, info) => {
   const dir = await mkdtemp(join(tmpdir(), 'truco-offline-'))
   const launch = (offline: boolean) => chromium.launchPersistentContext(dir, { baseURL, offline, viewport: { width: 390, height: 844 } })
