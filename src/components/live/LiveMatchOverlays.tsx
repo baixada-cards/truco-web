@@ -473,7 +473,14 @@ export function LiveLauncherOverlay({
 // LiveMatchCompleteOverlay
 // ---------------------------------------------------------------------------
 
+function Portrait({ kind }: { kind: BotKind | null }) {
+  return isPersona(kind)
+    ? <img className="match-portrait" src={`/portraits/${kind}.png`} alt="" width="96" height="96" />
+    : null
+}
+
 export function LiveMatchCompleteOverlay({
+  botKind,
   showStudyLabLink,
   studySpotHref,
   visibleMatchWinner,
@@ -489,6 +496,7 @@ export function LiveMatchCompleteOverlay({
 }: {
   showStudyLabLink: boolean
   studySpotHref?: string | null
+  botKind: BotKind | null
   visibleMatchWinner: Seat
   humanPlayer: Seat
   heroScore: number
@@ -501,6 +509,7 @@ export function LiveMatchCompleteOverlay({
   dismissMatchCompleteOverlay: () => void
 }) {
   const t = useTranslations('Live.result')
+  const tBot = useTranslations('Bot')
   const tCommon = useTranslations('Common')
   const locale = useLocale()
   const isVictory = visibleMatchWinner === humanPlayer
@@ -544,9 +553,9 @@ export function LiveMatchCompleteOverlay({
               {youScore}
             </div>
           </div>
-          <div className="mmc-tally-rule" aria-hidden="true" />
+          {isPersona(botKind) ? <Portrait kind={botKind} /> : <div className="mmc-tally-rule" aria-hidden="true" />}
           <div className="mmc-tally-side">
-            <div className="mmc-tally-name">{tCommon('them').toLowerCase()}</div>
+            <div className="mmc-tally-name">{isPersona(botKind) ? tBot(`kind.${botKind}.label`) : tCommon('them').toLowerCase()}</div>
             <div className={`mmc-tally-num ${isVictory ? 'is-loser' : 'is-winner'}`}>
               {themScore}
             </div>
@@ -735,16 +744,16 @@ function ReplaceLiveMatchStatus({ status }: { status: LiveReplaceMatchStatus }) 
     >
       <div className="rm-live-bar">
         <div className="rm-live-eyebrow">{t('inProgress')}</div>
-        <div className="rm-live-against">{t('against')} <em>{opponent}</em></div>
+        {!isPersona(status.botKind) && <div className="rm-live-against">{t('against')} <em>{opponent}</em></div>}
       </div>
       <div className="rm-live-score">
         <div className="rm-live-side">
           <div className="rm-live-name">{tCommon('you').toLowerCase()}</div>
           <div className={`rm-live-num ${status.youScore > status.themScore ? 'is-ahead' : ''}`}>{status.youScore}</div>
         </div>
-        <div className="rm-live-rule" aria-hidden="true" />
+        {isPersona(status.botKind) ? <Portrait kind={status.botKind} /> : <div className="rm-live-rule" aria-hidden="true" />}
         <div className="rm-live-side">
-          <div className="rm-live-name">{tCommon('them').toLowerCase()}</div>
+          <div className="rm-live-name">{isPersona(status.botKind) ? opponent : tCommon('them').toLowerCase()}</div>
           <div className={`rm-live-num ${status.themScore > status.youScore ? 'is-ahead' : ''}`}>{status.themScore}</div>
         </div>
       </div>
@@ -824,7 +833,7 @@ function ReplaceMatchSetupFields({
         label={tLauncher('opponent')}
         menuId="replace-bot"
         isOpen={isBotMenuOpen}
-        value={botKindText(selectedBotKind)}
+        value={<><Portrait kind={selectedBotKind} />{botKindText(selectedBotKind)}</>}
         testId="new-match-confirm-bot-trigger"
         menuTestId="new-match-confirm-bot-menu"
         setOverlayMenuOpen={setOverlayMenuOpen}
@@ -841,6 +850,7 @@ function ReplaceMatchSetupFields({
                 setOverlayMenuOpen(null)
               }}
             >
+              <Portrait kind={kind} />
               <span className="rm-menu-option-label">{botKindText(kind)}</span>
               <span className="rm-menu-option-copy">{botKindSummaryText(kind)}</span>
             </ReplaceMenuOption>
@@ -970,7 +980,7 @@ function ReplaceField({
   label: string
   menuId: OverlayMenuId
   isOpen: boolean
-  value: string
+  value: ReactNode
   testId: string
   menuTestId: string
   disabled?: boolean
