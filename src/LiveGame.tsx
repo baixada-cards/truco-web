@@ -4,7 +4,7 @@ import { canPlayLocally, isLocalMatch } from './lib/offline-session.ts'
 import { useSearchParams } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { motion, LayoutGroup, type PanInfo } from 'framer-motion'
+import { motion, LayoutGroup } from 'framer-motion'
 
 import {
   advanceBotTurns,
@@ -93,7 +93,6 @@ import {
   deriveStableHandCardSlots,
   deriveVisibleOpponentHandSlots,
   handSlotIndexFromCardId,
-  reorderStableHandCardSlots,
   type StableHandSlotState,
 } from './lib/live-hand-slots'
 import { FarolActionRail } from './components/farol/FarolActionRail'
@@ -277,13 +276,6 @@ type OptimisticStakeSound = {
   playedAtMs: number
 }
 type HeroFaceDownPlaySoundOverride = 'card_play' | 'suppress'
-type ActiveHeroDrag = {
-  cardId: string
-  index: number
-  canDropOnTable: boolean
-  canPlayFaceDown: boolean
-}
-
 function MotionCardBackGraphic({ deckSystem }: { deckSystem: DeckSystem }) {
   return (
     <DeckCard
@@ -297,7 +289,6 @@ function MotionCardBackGraphic({ deckSystem }: { deckSystem: DeckSystem }) {
   )
 }
 
-const EMPTY_HERO_HAND_REORDER_OFFSETS = [0, 0, 0]
 const EMPTY_SESSION_CARDS: SessionCard[] = []
 
 type StakeFxTimingTarget = Pick<StakeFx, 'action'> & Partial<Pick<StakeFx, 'actor'>>
@@ -1001,7 +992,7 @@ function currentHandSlotKey(session: SessionPayload | null) {
 
   // Deliberately excludes hand.score: the engine mutates it inside the current
   // hand state when the hand ends, and a key change mid-display would reset the
-  // player's drag-reorder (and double-count strength-guide discovery hands).
+  // player's hand slots (and double-count strength-guide discovery hands).
   // The dealer alternates every hand, so consecutive hands always differ.
   return [
     session.matchId,
@@ -1314,12 +1305,6 @@ export default function LiveGame() {
   }, [studySpot, studySpotText, studyManifest, locale, tStudy])
   const [isLoadingProviders, setIsLoadingProviders] = useState(false)
   const [isDealingCards, setIsDealingCards] = useState(false)
-  const [isHeroDragOverDropTarget, setIsHeroDragOverDropTarget] = useState(false)
-  const [isHeroDragActive, setIsHeroDragActive] = useState(false)
-  const [heroHandReorderTargetIndex, setHeroHandReorderTargetIndex] = useState<number | null>(null)
-  const [heroHandReorderSourceIndex, setHeroHandReorderSourceIndex] = useState<number | null>(null)
-  const [heroHandReorderPreviewOffsets, setHeroHandReorderPreviewOffsets] = useState<number[]>(EMPTY_HERO_HAND_REORDER_OFFSETS)
-  const [, setHeroHandOrderRevision] = useState(0)
   const [heroDealSlotsVisible, setHeroDealSlotsVisible] = useState([true, true, true])
   const [heroDealSlotsFaceDown, setHeroDealSlotsFaceDown] = useState([false, false, false])
   const [opponentDealSlotsVisible, setOpponentDealSlotsVisible] = useState([true, true, true])
@@ -1408,11 +1393,6 @@ export default function LiveGame() {
   const opponentSlotRefs = useRef<(HTMLDivElement | null)[]>([])
   const heroHandSlotStateRef = useRef<StableHandSlotState | null>(null)
   const heroHandSlotIndexByCardIdRef = useRef<Map<string, number>>(new Map())
-  const isHeroDragActiveRef = useRef(false)
-  const activeHeroDragRef = useRef<ActiveHeroDrag | null>(null)
-  const heroDragOverDropTargetRef = useRef(false)
-  const heroHandReorderTargetIndexRef = useRef<number | null>(null)
-  const lastHeroDragPointRef = useRef<FixedMotionPoint | null>(null)
   const dealRunIdRef = useRef(0)
   const heroPlayOverlayRunIdRef = useRef(0)
   const heroPlayOverlayTimeoutRef = useRef<number | null>(null)
@@ -2458,10 +2438,12 @@ export default function LiveGame() {
     }
     const previousVillainTableCard = currentRoundCardForSeat(previousSession, previousSession?.botPlayer)
     const nextVillainTableCard = currentRoundCardForSeat(nextSession, nextSession.botPlayer)
+    // Public views may reuse the same placeholder ID across rounds. A lead
+    // in a new round is always a new play, even when its ID repeats.
     const shouldStageOpponentReveal = source !== 'load' &&
       !handEndPayoff &&
       Boolean(nextVillainTableCard) &&
-      nextVillainTableCard?.id !== previousVillainTableCard?.id
+      (Boolean(resolvedRoundTransition) || !previousVillainTableCard || shouldDealNewHand)
     const stagedOpponentCardsBeforeReveal = shouldStageOpponentReveal
       ? Math.min(3, nextOpponentCards + 1)
       : null
@@ -2485,7 +2467,7 @@ export default function LiveGame() {
       Boolean(resolvedRoundTransition?.villainCard)
     const resolvedVillainCardNeedsReveal = Boolean(
       resolvedRoundTransition?.villainCard &&
-      resolvedRoundTransition.villainCard.id !== previousVillainTableCard?.id,
+      !previousVillainTableCard,
     )
     debugLog('applySessionSnapshot.roundTransitionDecision', {
       source,
@@ -2920,35 +2902,31 @@ export default function LiveGame() {
           }
         }, remainingFlightMs + roundResultPreviewMs)
       }
-      if (heroLedJustCompletedRound && resolvedRoundTransition.villainCard) {
+      const lead = shouldStageOpponentReveal ? nextVillainTableCard : null
+      if (resolvedVillainCardNeedsReveal && resolvedRoundTransition.villainCard) {
+        // A raise can interrupt the round after our card has landed. The
+        // response and the next lead still need separate flights on acceptance.
         const response = resolvedRoundTransition.villainCard
-        const lead = shouldStageOpponentReveal ? nextVillainTableCard : null
         setPendingVillainRevealCardId(response.id)
         setOpponentRevealInFlight(false)
         if (lead) {
           setPendingVillainRevealCount(2)
           pendingVillainRevealNextRef.current = { cardId: lead.id, count: 1 }
         }
-        queueOpponentRevealAfterHeroPlay(
-          lead ? opponentSlotIndexForCard(response.id, Math.max(0, Math.min(2, nextOpponentCards + 1))) : resolvedOpponentRevealSourceIndex,
-          response.id,
-          cardSoundCueForDisplay(response),
-          heroReplyDelayMs,
-          () => previewAfterLanding(lead),
-        )
+        const sourceIndex = lead
+          ? opponentSlotIndexForCard(response.id, Math.min(2, nextOpponentCards + 1))
+          : resolvedOpponentRevealSourceIndex
+        const soundCue = cardSoundCueForDisplay(response)
+        const onLand = () => previewAfterLanding(lead)
+        if (heroLedJustCompletedRound) {
+          queueOpponentRevealAfterHeroPlay(sourceIndex, response.id, soundCue, heroReplyDelayMs, onLand)
+        } else {
+          startOpponentPlayOverlay(sourceIndex, response.id, {
+            delayMs: opponentPlayAfterAcceptDelayMs, soundCue, onLand,
+          })
+        }
         return
       }
-      if (resolvedVillainCardNeedsReveal && resolvedRoundTransition.villainCard) {
-        setPendingVillainRevealCardId(resolvedRoundTransition.villainCard.id)
-        setOpponentRevealInFlight(false)
-        startOpponentPlayOverlay(resolvedOpponentRevealSourceIndex, resolvedRoundTransition.villainCard.id, {
-          delayMs: opponentPlayAfterAcceptDelayMs,
-          soundCue: cardSoundCueForDisplay(resolvedRoundTransition.villainCard),
-          onLand: previewAfterLanding,
-        })
-        return
-      }
-      const lead = shouldStageOpponentReveal ? nextVillainTableCard : null
       if (lead) {
         setPendingVillainRevealCardId(lead.id)
         setOpponentRevealInFlight(false)
@@ -3546,8 +3524,6 @@ export default function LiveGame() {
     setStakeResponseRevealBlocked(false)
     setOpeningVillainActionBlocked(false)
     setIsDealingCards(false)
-    setIsHeroDragActive(false)
-    setIsHeroDragOverDropTarget(false)
     setStagedFaceDownCardIds(new Set<string>())
     setUsePostPayoffNextHandDelay(false)
     setPendingNewMatchRequest(null)
@@ -4718,125 +4694,6 @@ export default function LiveGame() {
       handAffordance: (canPlayFaceUp || canPlayFaceDown) ? 'playable' as const : 'inactive' as const,
     }
   })
-  const canReorderHeroCards =
-    Boolean(session?.publicView.hand_in_progress && playerView?.hand) &&
-    !isPending &&
-    !isAutoStartingHand &&
-    !isDealingCards &&
-    heroCards.filter(Boolean).length > 1
-
-  const getHeroHandReorderPreviewOffsets = useCallback((sourceIndex: number, targetIndex: number | null) => {
-    if (
-      targetIndex === null ||
-      targetIndex === sourceIndex ||
-      !heroHandSlotStateRef.current?.cardIdsBySlot[targetIndex]
-    ) {
-      return EMPTY_HERO_HAND_REORDER_OFFSETS
-    }
-
-    const slotCenters = playerSlotRefs.current.map((element) => {
-      const rect = element?.getBoundingClientRect()
-      return rect ? rect.left + (rect.width / 2) : null
-    })
-    if (slotCenters[sourceIndex] == null || slotCenters[targetIndex] == null) {
-      return EMPTY_HERO_HAND_REORDER_OFFSETS
-    }
-
-    const offsets = [...EMPTY_HERO_HAND_REORDER_OFFSETS]
-    if (sourceIndex < targetIndex) {
-      for (let index = sourceIndex + 1; index <= targetIndex; index += 1) {
-        const fromCenter = slotCenters[index]
-        const toCenter = slotCenters[index - 1]
-        if (fromCenter != null && toCenter != null) {
-          offsets[index] = toCenter - fromCenter
-        }
-      }
-    } else {
-      for (let index = targetIndex; index < sourceIndex; index += 1) {
-        const fromCenter = slotCenters[index]
-        const toCenter = slotCenters[index + 1]
-        if (fromCenter != null && toCenter != null) {
-          offsets[index] = toCenter - fromCenter
-        }
-      }
-    }
-
-    return offsets
-  }, [])
-
-  const setHeroHandReorderTarget = useCallback((index: number | null, sourceIndex?: number) => {
-    const nextOffsets = index === null || sourceIndex == null
-      ? EMPTY_HERO_HAND_REORDER_OFFSETS
-      : getHeroHandReorderPreviewOffsets(sourceIndex, index)
-    const currentOffsets = heroHandReorderPreviewOffsets
-    const offsetsChanged = currentOffsets.length !== nextOffsets.length ||
-      currentOffsets.some((offset, offsetIndex) => offset !== nextOffsets[offsetIndex])
-
-    if (heroHandReorderTargetIndexRef.current === index && !offsetsChanged) return
-
-    heroHandReorderTargetIndexRef.current = index
-    setHeroHandReorderTargetIndex(index)
-    setHeroHandReorderPreviewOffsets(nextOffsets)
-  }, [getHeroHandReorderPreviewOffsets, heroHandReorderPreviewOffsets])
-
-  const getHeroHandReorderSlotIndex = useCallback((point: { x: number; y: number }, draggedIndex: number) => {
-    const slots = playerSlotRefs.current
-      .map((element, index) => {
-        const rect = element?.getBoundingClientRect()
-        return rect ? { index, rect } : null
-      })
-      .filter((slot): slot is { index: number; rect: DOMRect } => slot !== null)
-
-    if (slots.length === 0) return null
-
-    const left = Math.min(...slots.map((slot) => slot.rect.left))
-    const right = Math.max(...slots.map((slot) => slot.rect.right))
-    const top = Math.min(...slots.map((slot) => slot.rect.top))
-    const bottom = Math.max(...slots.map((slot) => slot.rect.bottom))
-    const verticalSlack = 24
-    const horizontalSlack = 18
-
-    if (
-      point.x < left - horizontalSlack ||
-      point.x > right + horizontalSlack ||
-      point.y < top - verticalSlack ||
-      point.y > bottom + verticalSlack
-    ) {
-      return null
-    }
-
-    const containingSlot = slots.find((slot) => (
-      point.x >= slot.rect.left &&
-      point.x <= slot.rect.right &&
-      point.y >= slot.rect.top - verticalSlack &&
-      point.y <= slot.rect.bottom + verticalSlack
-    ))
-    const nearestSlot = containingSlot ?? slots.reduce((best, slot) => {
-      const slotCenterX = slot.rect.left + (slot.rect.width / 2)
-      const bestCenterX = best.rect.left + (best.rect.width / 2)
-      return Math.abs(point.x - slotCenterX) < Math.abs(point.x - bestCenterX)
-        ? slot
-        : best
-    }, slots[0])
-
-    return nearestSlot.index === draggedIndex ? null : nearestSlot.index
-  }, [])
-
-  const reorderHeroHand = useCallback((cardId: string, toSlotIndex: number) => {
-    const nextState = reorderStableHandCardSlots({
-      state: heroHandSlotStateRef.current,
-      handKey: heroHandSlotKey,
-      cardId,
-      toSlotIndex,
-    })
-
-    if (!nextState || nextState === heroHandSlotStateRef.current) return false
-
-    heroHandSlotStateRef.current = nextState
-    setHeroHandOrderRevision((revision) => revision + 1)
-    return true
-  }, [heroHandSlotKey])
-
   const heroShortcutSlots = heroCards.map((card, index) => ({
     cardId: card?.id ?? null,
     isStagedFaceDown: Boolean(heroCardAffordances[index]?.isStagedFaceDown),
@@ -4909,16 +4766,8 @@ export default function LiveGame() {
   const toggleStagedFaceDownCard = useCallback((cardId: string) => {
     if (!session || !canAct || isPending || isAutoStartingHand || isDealingCards) return
     if (!legalActionForCard(session.legalActions, cardId, 'play_face_down')) return
-    activeHeroDragRef.current = null
-    isHeroDragActiveRef.current = false
-    setIsHeroDragActive(false)
-    setHeroHandReorderSourceIndex(null)
-    heroDragOverDropTargetRef.current = false
-    lastHeroDragPointRef.current = null
-    setIsHeroDragOverDropTarget(false)
-    setHeroHandReorderTarget(null)
     setStagedFaceDownCardIds((current) => toggleStagedFaceDownCardId(current, cardId))
-  }, [canAct, isAutoStartingHand, isDealingCards, isPending, session, setHeroHandReorderTarget])
+  }, [canAct, isAutoStartingHand, isDealingCards, isPending, session])
 
   const playStagedHideSound = useCallback(() => {
     primeSound()
@@ -4964,260 +4813,6 @@ export default function LiveGame() {
     submitHeroCardAction,
     toggleStrengthGuide,
   })
-
-  const getHeroDropSlotRect = useCallback(() => {
-    return currentPlayerCardRef.current?.getBoundingClientRect() ?? null
-  }, [])
-
-  const getDraggedHeroCardRect = useCallback((cardIndex: number, offset: { x: number; y: number }) => {
-    const originRect = playerSlotRefs.current[cardIndex]?.getBoundingClientRect()
-    if (!originRect) return null
-
-    return {
-      left: originRect.left + offset.x,
-      right: originRect.right + offset.x,
-      top: originRect.top + offset.y,
-      bottom: originRect.bottom + offset.y,
-    }
-  }, [])
-
-  const doesDraggedCardOverlapHeroSlot = useCallback((cardIndex: number, offset: { x: number; y: number }) => {
-    const draggedRect = getDraggedHeroCardRect(cardIndex, offset)
-    const slotRect = getHeroDropSlotRect()
-    if (!draggedRect || !slotRect) return false
-
-    return (
-      Math.min(draggedRect.right, slotRect.right) > Math.max(draggedRect.left, slotRect.left) &&
-      Math.min(draggedRect.bottom, slotRect.bottom) > Math.max(draggedRect.top, slotRect.top)
-    )
-  }, [getDraggedHeroCardRect, getHeroDropSlotRect])
-
-  const isPointInsideHeroSlot = useCallback((point: { x: number; y: number }) => {
-    const slotRect = getHeroDropSlotRect()
-    if (!slotRect) return false
-
-    return (
-      point.x >= slotRect.left &&
-      point.x <= slotRect.right &&
-      point.y >= slotRect.top &&
-      point.y <= slotRect.bottom
-    )
-  }, [getHeroDropSlotRect])
-
-  const canUseHeroTableDrop = useCallback((activeDrag: ActiveHeroDrag | null) => (
-    Boolean(activeDrag?.canDropOnTable) &&
-    Boolean(canAct) &&
-    !isPending &&
-    !isAutoStartingHand &&
-    !isDealingCards &&
-    !currentHeroTableCard
-  ), [canAct, currentHeroTableCard, isAutoStartingHand, isDealingCards, isPending])
-
-  const handleHeroCardDrag = useCallback((
-    cardId: string,
-    cardIndex: number,
-    _event: MouseEvent | TouchEvent | PointerEvent,
-    info: PanInfo,
-  ) => {
-    const activeDrag = activeHeroDragRef.current
-    if (!activeDrag || activeDrag.cardId !== cardId) return
-
-    const reorderTargetIndex = canReorderHeroCards
-      ? getHeroHandReorderSlotIndex(info.point, cardIndex)
-      : null
-    const isOverDropTarget = reorderTargetIndex === null && canUseHeroTableDrop(activeDrag) &&
-      (doesDraggedCardOverlapHeroSlot(cardIndex, info.offset) || isPointInsideHeroSlot(info.point))
-    heroDragOverDropTargetRef.current = isOverDropTarget
-    lastHeroDragPointRef.current = { x: info.point.x, y: info.point.y }
-    setIsHeroDragOverDropTarget(isOverDropTarget)
-    setHeroHandReorderTarget(
-      isOverDropTarget ? null : reorderTargetIndex,
-      cardIndex,
-    )
-  }, [
-    canReorderHeroCards,
-    canUseHeroTableDrop,
-    doesDraggedCardOverlapHeroSlot,
-    getHeroHandReorderSlotIndex,
-    isPointInsideHeroSlot,
-    setHeroHandReorderTarget,
-  ])
-
-  const resetHeroDragState = useCallback(() => {
-    activeHeroDragRef.current = null
-    isHeroDragActiveRef.current = false
-    setIsHeroDragActive(false)
-    setHeroHandReorderSourceIndex(null)
-    heroDragOverDropTargetRef.current = false
-    lastHeroDragPointRef.current = null
-    setIsHeroDragOverDropTarget(false)
-    setHeroHandReorderTarget(null)
-  }, [setHeroHandReorderTarget])
-
-  const handleHeroCardDragEnd = useCallback((
-    cardId: string,
-    cardIndex: number,
-    _event: MouseEvent | TouchEvent | PointerEvent,
-    info: PanInfo,
-  ) => {
-    const activeDrag = activeHeroDragRef.current
-    const wasOverDropTarget = heroDragOverDropTargetRef.current
-    const lastDragPoint = lastHeroDragPointRef.current
-    const reorderTargetIndex = heroHandReorderTargetIndexRef.current ??
-      (canReorderHeroCards ? getHeroHandReorderSlotIndex(info.point, cardIndex) : null)
-    setIsHeroDragOverDropTarget(false)
-
-    if (!activeDrag || activeDrag.cardId !== cardId) {
-      resetHeroDragState()
-      return
-    }
-
-    if (reorderTargetIndex !== null) {
-      reorderHeroHand(cardId, reorderTargetIndex)
-      resetHeroDragState()
-      clearHeroPlayMotionTimeout()
-      setHeroPlayMotionActive(false)
-      return
-    }
-
-    const sourceRect = playerSlotRefs.current[cardIndex]?.getBoundingClientRect() ?? null
-    const droppedOnSlot = canUseHeroTableDrop(activeDrag) && (
-      wasOverDropTarget ||
-      (lastDragPoint ? isPointInsideHeroSlot(lastDragPoint) : false) ||
-      doesDraggedCardOverlapHeroSlot(cardIndex, info.offset) ||
-      isPointInsideHeroSlot(info.point)
-    )
-    const releasedIntoFaceDownSleeve = Boolean(activeDrag.canPlayFaceDown) && (
-      info.offset.y <= -30 ||
-      Boolean(sourceRect && info.point.y <= sourceRect.top - 30) ||
-      Boolean(lastDragPoint && sourceRect && lastDragPoint.y <= sourceRect.top - 30)
-    )
-
-    if (!droppedOnSlot) {
-      resetHeroDragState()
-      if (releasedIntoFaceDownSleeve) {
-        submitHeroCardAction(cardId, 'play_face_down')
-        return
-      }
-
-      clearHeroPlayMotionTimeout()
-      setHeroPlayMotionActive(false)
-      return
-    }
-
-    resetHeroDragState()
-    submitHeroCardAction(cardId, 'play_face_up')
-  }, [
-    canReorderHeroCards,
-    canUseHeroTableDrop,
-    clearHeroPlayMotionTimeout,
-    doesDraggedCardOverlapHeroSlot,
-    getHeroHandReorderSlotIndex,
-    isPointInsideHeroSlot,
-    reorderHeroHand,
-    resetHeroDragState,
-    submitHeroCardAction,
-  ])
-
-  useEffect(() => {
-    if (canReorderHeroCards || (canAct && !isPending && !isAutoStartingHand && !isDealingCards && !currentHeroTableCard)) return
-    resetHeroDragState()
-  }, [canAct, canReorderHeroCards, currentHeroTableCard, isAutoStartingHand, isDealingCards, isPending, resetHeroDragState])
-
-  useEffect(() => {
-    setStagedFaceDownCardIds((current) => filterStagedFaceDownCardIds(current, rawHeroHand))
-  }, [rawHeroHand])
-
-  useEffect(() => {
-    const updateDragTargetState = (point: { x: number; y: number }) => {
-      const activeDrag = activeHeroDragRef.current
-      if (!activeDrag) return
-
-      const reorderTargetIndex = canReorderHeroCards
-        ? getHeroHandReorderSlotIndex(point, activeDrag.index)
-        : null
-      const isOverDropTarget = reorderTargetIndex === null && canUseHeroTableDrop(activeDrag) && isPointInsideHeroSlot(point)
-      heroDragOverDropTargetRef.current = isOverDropTarget
-      lastHeroDragPointRef.current = point
-      setIsHeroDragOverDropTarget(isOverDropTarget)
-      setHeroHandReorderTarget(
-        isOverDropTarget ? null : reorderTargetIndex,
-        activeDrag.index,
-      )
-    }
-
-    const handleMouseMove = (event: MouseEvent) => {
-      updateDragTargetState({ x: event.clientX, y: event.clientY })
-    }
-
-    const handleMouseUp = (event: MouseEvent) => {
-      const activeDrag = activeHeroDragRef.current
-      const wasOverDropTarget = heroDragOverDropTargetRef.current
-      const lastDragPoint = lastHeroDragPointRef.current
-      const releasePoint = { x: event.clientX, y: event.clientY }
-      const reorderTargetIndex = activeDrag && canReorderHeroCards
-        ? heroHandReorderTargetIndexRef.current ?? getHeroHandReorderSlotIndex(releasePoint, activeDrag.index)
-        : null
-      const sourceRect = activeDrag
-        ? playerSlotRefs.current[activeDrag.index]?.getBoundingClientRect() ?? null
-        : null
-      const droppedOnSlot = Boolean(activeDrag && canUseHeroTableDrop(activeDrag) && (
-        wasOverDropTarget ||
-        (lastDragPoint ? isPointInsideHeroSlot(lastDragPoint) : false) ||
-        isPointInsideHeroSlot(releasePoint)
-      ))
-      const releasedIntoFaceDownSleeve = Boolean(
-        activeDrag?.canPlayFaceDown &&
-        sourceRect &&
-        releasePoint.y <= sourceRect.top - 30,
-      )
-      if (!activeDrag) return
-      if (reorderTargetIndex !== null) {
-        reorderHeroHand(activeDrag.cardId, reorderTargetIndex)
-        resetHeroDragState()
-        clearHeroPlayMotionTimeout()
-        setHeroPlayMotionActive(false)
-        return
-      }
-      if (droppedOnSlot) {
-        resetHeroDragState()
-        submitHeroCardAction(activeDrag.cardId, 'play_face_up')
-        return
-      }
-
-      if (releasedIntoFaceDownSleeve) {
-        resetHeroDragState()
-        submitHeroCardAction(activeDrag.cardId, 'play_face_down')
-        return
-      }
-
-      window.setTimeout(() => {
-        const currentDrag = activeHeroDragRef.current
-        if (currentDrag?.cardId === activeDrag.cardId && currentDrag.index === activeDrag.index) {
-          resetHeroDragState()
-        }
-      }, 120)
-    }
-
-    window.addEventListener('mousemove', handleMouseMove, true)
-    window.addEventListener('mouseup', handleMouseUp, true)
-
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove, true)
-      window.removeEventListener('mouseup', handleMouseUp, true)
-    }
-  }, [
-    canReorderHeroCards,
-    canUseHeroTableDrop,
-    clearHeroPlayMotionTimeout,
-    getHeroHandReorderSlotIndex,
-    isPointInsideHeroSlot,
-    reorderHeroHand,
-    resetHeroDragState,
-    session,
-    setHeroHandReorderTarget,
-    submitHeroCardAction,
-  ])
 
   useEffect(() => {
     if (!heroPlayOverlay) return
@@ -5435,8 +5030,6 @@ export default function LiveGame() {
                   scorepadRolled={scorepadRolled}
                   onRollScorepad={() => { setScorepadRolled(true) }}
                   onUnrollScorepad={() => { setScorepadRolled(false) }}
-                  isHeroDragActive={isHeroDragActive}
-                  isHeroDragOverDropTarget={isHeroDragOverDropTarget}
                   heroPlayMotionActive={heroPlayMotionActive}
                   pendingActionStatus={pendingActionStatus}
                   fastModeEnabled={fastModeEnabled}
@@ -5463,10 +5056,6 @@ export default function LiveGame() {
                       heroCardAffordances={heroCardAffordances}
                       heroCardHiddenForPlayMotionId={heroPlayOverlay?.cardId ?? null}
                       deckSystem={deckSystem}
-                      heroHandReorderTargetIndex={heroHandReorderTargetIndex}
-                      heroHandReorderSourceIndex={heroHandReorderSourceIndex}
-                      heroHandReorderPreviewOffsets={heroHandReorderPreviewOffsets}
-                      canReorderHeroCards={canReorderHeroCards}
                       compactViewportActive={compactViewportActive}
                       hideCardPlaysImmediately={gamePreferences.hideCardPlaysImmediately}
                       layoutMoveDurationS={layoutMoveDurationS}
@@ -5475,28 +5064,6 @@ export default function LiveGame() {
                       submitHeroCardAction={submitHeroCardAction}
                       handleHideCardChoice={handleHideCardChoice}
                       playStagedHideSound={playStagedHideSound}
-                      handleHeroCardDrag={handleHeroCardDrag}
-                      handleHeroCardDragEnd={handleHeroCardDragEnd}
-                      isPointInsideHeroSlot={isPointInsideHeroSlot}
-                      onHeroDragPointerDown={(cardId, index, options) => {
-                        activeHeroDragRef.current = { cardId, index, ...options }
-                        isHeroDragActiveRef.current = false
-                        heroDragOverDropTargetRef.current = false
-                        lastHeroDragPointRef.current = null
-                        setIsHeroDragOverDropTarget(false)
-                        setHeroHandReorderSourceIndex(null)
-                        setHeroHandReorderTarget(null)
-                      }}
-                      onHeroDragStart={(cardId, index, options) => {
-                        activeHeroDragRef.current = { cardId, index, ...options }
-                        isHeroDragActiveRef.current = options.canDropOnTable
-                        setIsHeroDragActive(options.canDropOnTable)
-                        setHeroHandReorderSourceIndex(index)
-                        heroDragOverDropTargetRef.current = false
-                        lastHeroDragPointRef.current = null
-                        setIsHeroDragOverDropTarget(false)
-                        setHeroHandReorderTarget(null)
-                      }}
                     />
                   }
                   decisionRailSlot={

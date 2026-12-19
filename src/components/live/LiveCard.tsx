@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { motion, type PanInfo, useDragControls } from 'framer-motion'
+import { motion } from 'framer-motion'
 
 import { DEFAULT_DECK_SYSTEM, type DeckSystem } from '../../lib/deck-system.ts'
 import { suitGlyph, type CardDisplay } from '../../lib/live-card-utils.ts'
@@ -52,12 +52,6 @@ export function Card({
   onUnhide,
   onUnhideStart,
   animateHide = true,
-  draggable,
-  onDragStart,
-  onDrag,
-  onDragEnd,
-  onDragReleaseFallback,
-  onPrimaryPointerDown,
   motionDurationS = LAYOUT_MOVE_DURATION_S,
   manilhaRank,
   onLayoutAnimationStart,
@@ -81,12 +75,6 @@ export function Card({
   onUnhide?: () => void
   onUnhideStart?: () => void
   animateHide?: boolean
-  draggable?: boolean
-  onDragStart?: () => void
-  onDrag?: (event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => void
-  onDragEnd?: (event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => void
-  onDragReleaseFallback?: (point: { x: number; y: number }) => void
-  onPrimaryPointerDown?: () => void
   motionDurationS?: number
   manilhaRank?: string | null
   onLayoutAnimationStart?: () => void
@@ -102,9 +90,7 @@ export function Card({
   const pressSourceRef = useRef<'pointer' | 'mouse' | null>(null)
   const clearWindowReleaseListenersRef = useRef<(() => void) | null>(null)
   const dogEarTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const didDragRef = useRef(false)
   const secondaryHideHandledUntilRef = useRef(0)
-  const dragControls = useDragControls()
   const baseClass = isRef ? 'card-ref' : 'card'
   const isRed = card ? (card.suit === 'HEARTS' || card.suit === 'DIAMONDS' || card.suit === '♥' || card.suit === '♦') : false
   const farolSuit = card ? toFarolSuit(card.suit) : 'oros'
@@ -125,7 +111,6 @@ export function Card({
     isHeroCard && card?.hidden ? 'hero-hidden' : '',
     handAffordance === 'playable' ? 'is-playable' : '',
     handAffordance === 'inactive' ? 'is-inactive' : '',
-    draggable ? 'is-draggable' : '',
     onHide ? 'is-foldable' : '',
     cardSize === 'sm' ? 'card-size-sm' : '',
     cardSize === 'md' ? 'card-size-md' : '',
@@ -251,14 +236,20 @@ export function Card({
       return
     }
 
+    if (!onClick) return
     clearWindowReleaseListeners()
     pressSourceRef.current = source
     pointerStartRef.current = { x: clientX, y: clientY }
-    didDragRef.current = false
-    if (draggable) {
-      onPrimaryPointerDown?.()
+    // Crossing the movement threshold cancels the press even if it ends
+    // back on the card. A drag must never turn into a play on release.
+    const trackMovement = (event: MouseEvent) => {
+      const start = pointerStartRef.current
+      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) {
+        pointerStartRef.current = null
+      }
     }
-
+    const moveEvent = source === 'pointer' ? 'pointermove' : 'mousemove'
+    window.addEventListener(moveEvent, trackMovement)
     const handleWindowPointerUp = (event: PointerEvent) => {
       if (!event.isPrimary) return
       handlePrimaryRelease('pointer', event.clientX, event.clientY)
@@ -271,6 +262,7 @@ export function Card({
     window.addEventListener('pointerup', handleWindowPointerUp)
     window.addEventListener('mouseup', handleWindowMouseUp)
     clearWindowReleaseListenersRef.current = () => {
+      window.removeEventListener(moveEvent, trackMovement)
       window.removeEventListener('pointerup', handleWindowPointerUp)
       window.removeEventListener('mouseup', handleWindowMouseUp)
     }
@@ -286,18 +278,7 @@ export function Card({
     pressSourceRef.current = null
     clearWindowReleaseListeners()
 
-    if (!start || didDragRef.current) return
-
-    const moved = Math.hypot(clientX - start.x, clientY - start.y)
-    const tapTolerancePx = draggable ? 6 : 12
-    if (moved <= tapTolerancePx) {
-      onClick?.()
-      return
-    }
-
-    if (draggable) {
-      onDragReleaseFallback?.({ x: clientX, y: clientY })
-    }
+    if (start && Math.hypot(clientX - start.x, clientY - start.y) <= 8) onClick?.()
   }
 
   const handlePointerDown = (e: React.PointerEvent) => {
@@ -310,9 +291,6 @@ export function Card({
     if (e.button !== 0) return
     if (isDogEarTarget(e.target)) return
     beginPrimaryPress('pointer', e.clientX, e.clientY)
-    if (draggable) {
-      dragControls.start(e, { snapToCursor: true })
-    }
   }
 
   const handlePointerUp = (e: React.PointerEvent) => {
@@ -351,7 +329,6 @@ export function Card({
           ease: CARD_LAYOUT_TRANSITION.ease,
         }}
         whileHover={hoverLiftEnabled ? { y: -7, scale: 1.02 } : undefined}
-        whileDrag={draggable ? { scale: 1.04, rotate: -2, zIndex: 40 } : undefined}
         className={classes}
         onLayoutAnimationStart={onLayoutAnimationStart}
         onLayoutAnimationComplete={onLayoutAnimationComplete}
@@ -367,24 +344,9 @@ export function Card({
           pressSourceRef.current = null
           clearWindowReleaseListeners()
         }}
-        drag={draggable}
-        dragControls={dragControls}
-        dragListener={false}
-        dragMomentum={false}
-        dragElastic={0.12}
-        dragSnapToOrigin={true}
-        onDragStart={
-          draggable
-            ? () => {
-                didDragRef.current = true
-                onDragStart?.()
-              }
-            : undefined
-        }
-        onDrag={draggable ? (event, info) => onDrag?.(event, info) : undefined}
-        onDragEnd={draggable ? (event, info) => onDragEnd?.(event, info) : undefined}
+        draggable={false}
         data-card-id={card?.id}
-        style={{ touchAction: draggable || onClick ? 'none' : undefined }}
+        style={{ touchAction: onClick ? 'none' : undefined }}
       >
         {card && (
           <div className="card-inner">

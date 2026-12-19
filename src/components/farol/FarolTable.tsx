@@ -353,8 +353,6 @@ export function FarolTable({
   scorepadRolled,
   onRollScorepad,
   onUnrollScorepad,
-  isHeroDragActive,
-  isHeroDragOverDropTarget,
   heroPlayMotionActive,
   fastModeEnabled,
   lampSwingLeadMs = DEFAULT_LAMP_SWING_LEAD_MS,
@@ -419,8 +417,6 @@ export function FarolTable({
   scorepadRolled: boolean
   onRollScorepad: () => void
   onUnrollScorepad: () => void
-  isHeroDragActive: boolean
-  isHeroDragOverDropTarget: boolean
   heroPlayMotionActive: boolean
   fastModeEnabled: boolean
   lampSwingLeadMs?: number
@@ -1011,8 +1007,6 @@ export function FarolTable({
                         playedRotationClass(index, 'hero'),
                         shouldGatherHeroSlot ? 'is-gathering' : '',
                         isActive && !shouldShowHeroTableCard ? 'is-empty-slot' : '',
-                        isActive && !shouldShowHeroTableCard && isHeroDragActive ? 'is-target-slot' : '',
-                        isActive && !shouldShowHeroTableCard && isHeroDragOverDropTarget ? 'is-drop-target' : '',
                       ].filter(Boolean).join(' ')}
                       ref={isActive ? currentPlayerCardRef : undefined}
                       data-testid={isActive ? 'hero-table-slot' : undefined}
@@ -1064,11 +1058,9 @@ export function FarolTable({
 
       {/* Stake peg */}
       {stakeNode}
-      {pendingActionStatus && (
-        <span className="ft-pending-action" role="status" data-testid="live-pending-action">
-          {pendingActionStatus}
-        </span>
-      )}
+      <span className="ft-announcement" role="status" data-testid="table-announcement">
+        {pendingActionStatus}
+      </span>
 
       {/* Hero hand */}
       <div className="ft-hero-hand">

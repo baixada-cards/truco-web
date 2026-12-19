@@ -93,67 +93,9 @@
   border-radius: 9px;
 }
 
-.hand.player-hand .hand-slot::before {
-  content: '';
-  position: absolute;
-  inset: -6px;
-  z-index: 0;
-  border-radius: 12px;
-  opacity: 0;
-  pointer-events: none;
-  transform: scale(0.96);
-  transition:
-    opacity 0.16s ease,
-    transform 0.16s ease,
-    box-shadow 0.16s ease;
-}
-
-.hand.player-hand .hand-slot.is-reorder-target::before {
-  opacity: 1;
-  transform: scale(1);
-  background:
-    radial-gradient(ellipse 74% 58% at 50% 50%,
-      rgba(255, 228, 170, 0.22) 0%,
-      rgba(255, 202, 112, 0.12) 48%,
-      transparent 76%);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 229, 179, 0.34),
-    0 0 18px rgba(255, 201, 108, 0.18);
-}
-
-.hand.player-hand .hand-slot.is-reorder-target::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: -8px;
-  z-index: 1;
-  width: 34px;
-  height: 3px;
-  border-radius: 999px;
-  background: rgba(255, 229, 179, 0.72);
-  box-shadow: 0 0 12px rgba(255, 201, 108, 0.34);
-  pointer-events: none;
-  transform: translateX(-50%);
-}
-
 .hand-slot > .card-shell {
   position: relative;
   z-index: 2;
-  transform: translateX(var(--hand-reorder-x, 0px));
-  transition:
-    transform 0.18s cubic-bezier(0.2, 0.82, 0.18, 1),
-    filter 0.18s ease;
-  will-change: transform;
-}
-
-.hand-slot.is-reorder-shifted > .card-shell {
-  z-index: 3;
-  filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.24));
-}
-
-.hand-slot.is-reorder-source > .card-shell {
-  z-index: 5;
-  transition: none;
 }
 
 .hand.player-hand>*:nth-child(1) {
@@ -189,14 +131,6 @@
 
 .hand.player-hand .card.is-playable {
   cursor: pointer;
-}
-
-.hand.player-hand .card.is-draggable {
-  cursor: grab;
-}
-
-.hand.player-hand .card.is-draggable:active {
-  cursor: grabbing;
 }
 
 .hand.player-hand .card.is-inactive {

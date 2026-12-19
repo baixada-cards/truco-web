@@ -76,46 +76,6 @@ export function deriveStableHandCardSlots({
   }
 }
 
-export function reorderStableHandCardSlots({
-  state,
-  handKey,
-  cardId,
-  toSlotIndex,
-}: {
-  state: StableHandSlotState | null
-  handKey: string | null
-  cardId: string
-  toSlotIndex: number
-}) {
-  if (!state || state.handKey !== handKey) return state
-
-  const fromSlotIndex = state.cardIdsBySlot.indexOf(cardId)
-  const clampedToSlotIndex = Math.max(0, Math.min(HAND_SLOT_COUNT - 1, toSlotIndex))
-  if (fromSlotIndex === -1 || fromSlotIndex === clampedToSlotIndex) return state
-
-  const nextCardIdsBySlot = [...state.cardIdsBySlot]
-  nextCardIdsBySlot[fromSlotIndex] = null
-
-  if (nextCardIdsBySlot[clampedToSlotIndex] === null) {
-    nextCardIdsBySlot[clampedToSlotIndex] = cardId
-  } else if (fromSlotIndex < clampedToSlotIndex) {
-    for (let index = fromSlotIndex; index < clampedToSlotIndex; index += 1) {
-      nextCardIdsBySlot[index] = nextCardIdsBySlot[index + 1]
-    }
-    nextCardIdsBySlot[clampedToSlotIndex] = cardId
-  } else {
-    for (let index = fromSlotIndex; index > clampedToSlotIndex; index -= 1) {
-      nextCardIdsBySlot[index] = nextCardIdsBySlot[index - 1]
-    }
-    nextCardIdsBySlot[clampedToSlotIndex] = cardId
-  }
-
-  return {
-    handKey,
-    cardIdsBySlot: nextCardIdsBySlot,
-  }
-}
-
 export function deriveVisibleOpponentHandSlots({
   player,
   playedCardIds,

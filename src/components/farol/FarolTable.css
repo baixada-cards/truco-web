@@ -1276,14 +1276,6 @@
 .live-arena .ft-root .ft-hero-hand .hand > div:nth-child(3):hover {
   transform: translate(6px, -10px) rotate(0deg);
 }
-.live-arena .ft-root .ft-hero-hand .hand.is-reorder-active > div,
-.live-arena .ft-root .ft-hero-hand .hand.is-reorder-active > div:hover {
-  transform: translate(0, 0) rotate(0deg);
-  transition: none;
-}
-.live-arena .ft-root .ft-hero-hand .hand.is-reorder-active .card.is-playable:hover {
-  transform: none;
-}
 .live-arena .ft-root.ft-root-intro-tilted .ft-hero-hand .hand > div:nth-child(1) {
   transform: translate(-6px, 0) rotate(0deg);
 }
@@ -1588,7 +1580,7 @@ button.ft-stake {
   appearance: none;
 }
 
-.ft-pending-action {
+.ft-announcement {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -2159,8 +2151,6 @@ button.ft-stake {
 
 .live-arena .ft-root.ft-root-between-hands-gathering .ft-hero-hand .hand > div,
 .live-arena .ft-root.ft-root-between-hands-gathering .ft-hero-hand .hand > div:hover,
-.live-arena .ft-root.ft-root-between-hands-gathering .ft-hero-hand .hand.is-reorder-active > div,
-.live-arena .ft-root.ft-root-between-hands-gathering .ft-hero-hand .hand.is-reorder-active > div:hover,
 .live-arena .ft-root.ft-root-between-hands-gathering .ft-villain-hand .hand > div {
   --ft-gather-arc-x: 0px;
   --ft-gather-arc-y: -56px;
@@ -2177,9 +2167,7 @@ button.ft-stake {
 }
 
 .live-arena .ft-root.ft-root-between-hands-gathering .ft-hero-hand .hand > div,
-.live-arena .ft-root.ft-root-between-hands-gathering .ft-hero-hand .hand > div:hover,
-.live-arena .ft-root.ft-root-between-hands-gathering .ft-hero-hand .hand.is-reorder-active > div,
-.live-arena .ft-root.ft-root-between-hands-gathering .ft-hero-hand .hand.is-reorder-active > div:hover {
+.live-arena .ft-root.ft-root-between-hands-gathering .ft-hero-hand .hand > div:hover {
   --ft-gather-target-x: var(--ft-hero-hand-gather-x);
   --ft-gather-target-y: var(--ft-hero-hand-gather-y);
   --ft-gather-start-rotation: -4deg;
@@ -2428,41 +2416,6 @@ button.ft-stake {
     animation: none;
     transition: none;
   }
-}
-
-/* Drag-target states */
-.current-player-card.is-target-slot::before,
-.current-player-card.is-drop-target::before {
-  content: '';
-  position: absolute;
-  inset: 8px;
-  border-radius: 50%;
-  background:
-    radial-gradient(ellipse 70% 52% at 50% 50%,
-      rgba(255, 220, 160, 0.22) 0%,
-      rgba(255, 220, 160, 0.12) 42%,
-      transparent 72%);
-  box-shadow: 0 0 22px rgba(255, 196, 98, 0.18);
-  pointer-events: none;
-  animation: heroDropSlotPulse 1s ease-in-out infinite;
-}
-.current-player-card.is-drop-target::before {
-  background:
-    radial-gradient(ellipse 74% 56% at 50% 50%,
-      rgba(255, 220, 160, 0.3) 0%,
-      rgba(255, 220, 160, 0.16) 44%,
-      transparent 74%);
-  box-shadow: 0 0 26px rgba(255, 196, 98, 0.26);
-  animation-duration: 0.72s;
-}
-
-@keyframes heroDropSlotPulse {
-  0%, 100% { opacity: 0.85; }
-  50%       { opacity: 1; }
-}
-@keyframes heroDropSlotDash {
-  0%, 100% { opacity: 0.5; }
-  50%       { opacity: 0.85; }
 }
 
 /* ─── Played-slot card glows ─── */
