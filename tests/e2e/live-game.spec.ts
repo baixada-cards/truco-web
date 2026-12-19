@@ -4025,6 +4025,10 @@ for (const fastMode of [false, true]) {
       await expectOnlyFaceUpPlayRequest(requestObserver.actionRequests)
       requestObserver.dispose()
 
+      // The DOM can be playable one frame before the timing probe samples it.
+      await page.waitForFunction(() => (window as typeof window & {
+        __cardTiming?: { nextInputAt: number | null }
+      }).__cardTiming?.nextInputAt != null)
       const result = await page.evaluate(() => {
         const timings = (window as typeof window & { __cardTiming?: Record<string, number | null> }).__cardTiming
         const resource = performance.getEntriesByType('resource').find((entry) => entry.name.endsWith('/actions')) as PerformanceResourceTiming | undefined
