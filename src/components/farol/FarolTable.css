@@ -1590,22 +1590,14 @@ button.ft-stake {
 
 .ft-pending-action {
   position: absolute;
-  top: calc(var(--ft-mobile-stake-top, 460px) + 15px);
-  left: calc(50% - 46px);
-  transform: translateX(-100%);
-  max-width: calc(50% - 54px);
-  z-index: 8;
-  padding: 5px 9px;
-  border: 1px solid rgba(213, 179, 106, 0.42);
-  border-radius: 4px;
-  background: rgba(26, 17, 9, 0.92);
-  color: #f3e7cb;
-  font-family: var(--font-sans, sans-serif);
-  font-size: 12px;
-  line-height: 1.25;
-  text-align: left;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
   pointer-events: none;
 }
+
 .ft-stake .peg {
   cursor: default;
 }
@@ -2043,7 +2035,7 @@ button.ft-stake {
   --ft-gather-settle-x: -16px;
   --ft-gather-settle-y: 22px;
   --ft-gather-delay: 0ms;
-  --ft-gather-duration: 720ms;
+  --ft-gather-duration: 360ms;
   --ft-gather-final-spin: 26deg;
   --ft-gather-wobble-spin: -14deg;
   --ft-gather-start-rotation: var(--ft-played-rotation);
@@ -2078,7 +2070,7 @@ button.ft-stake {
 .ft-played-round:nth-child(1) .ft-opponent-trace-card,
 .ft-played-round:nth-child(1) .current-opponent-card {
   --ft-gather-delay: 0ms;
-  --ft-gather-duration: 690ms;
+  --ft-gather-duration: 345ms;
   --ft-gather-kick-x: -11px;
   --ft-gather-kick-y: 16px;
   --ft-gather-arc-x: 58px;
@@ -2090,8 +2082,8 @@ button.ft-stake {
 }
 .ft-played-round:nth-child(1) .ft-hero-trace-card,
 .ft-played-round:nth-child(1) .current-player-card {
-  --ft-gather-delay: 36ms;
-  --ft-gather-duration: 760ms;
+  --ft-gather-delay: 18ms;
+  --ft-gather-duration: 380ms;
   --ft-gather-kick-x: 15px;
   --ft-gather-kick-y: -14px;
   --ft-gather-arc-x: -54px;
@@ -2103,8 +2095,8 @@ button.ft-stake {
 }
 .ft-played-round:nth-child(2) .ft-opponent-trace-card,
 .ft-played-round:nth-child(2) .current-opponent-card {
-  --ft-gather-delay: 84ms;
-  --ft-gather-duration: 710ms;
+  --ft-gather-delay: 42ms;
+  --ft-gather-duration: 355ms;
   --ft-gather-kick-x: -7px;
   --ft-gather-kick-y: 19px;
   --ft-gather-arc-x: 31px;
@@ -2116,8 +2108,8 @@ button.ft-stake {
 }
 .ft-played-round:nth-child(2) .ft-hero-trace-card,
 .ft-played-round:nth-child(2) .current-player-card {
-  --ft-gather-delay: 122ms;
-  --ft-gather-duration: 780ms;
+  --ft-gather-delay: 61ms;
+  --ft-gather-duration: 390ms;
   --ft-gather-kick-x: 12px;
   --ft-gather-kick-y: -20px;
   --ft-gather-arc-x: -47px;
@@ -2129,8 +2121,8 @@ button.ft-stake {
 }
 .ft-played-round:nth-child(3) .ft-opponent-trace-card,
 .ft-played-round:nth-child(3) .current-opponent-card {
-  --ft-gather-delay: 158ms;
-  --ft-gather-duration: 660ms;
+  --ft-gather-delay: 79ms;
+  --ft-gather-duration: 330ms;
   --ft-gather-kick-x: 14px;
   --ft-gather-kick-y: 17px;
   --ft-gather-arc-x: -63px;
@@ -2142,8 +2134,8 @@ button.ft-stake {
 }
 .ft-played-round:nth-child(3) .ft-hero-trace-card,
 .ft-played-round:nth-child(3) .current-player-card {
-  --ft-gather-delay: 194ms;
-  --ft-gather-duration: 740ms;
+  --ft-gather-delay: 97ms;
+  --ft-gather-duration: 370ms;
   --ft-gather-kick-x: -16px;
   --ft-gather-kick-y: -18px;
   --ft-gather-arc-x: 52px;
@@ -2176,8 +2168,8 @@ button.ft-stake {
   --ft-gather-kick-y: -12px;
   --ft-gather-settle-x: 16px;
   --ft-gather-settle-y: 18px;
-  --ft-gather-delay: 40ms;
-  --ft-gather-duration: 720ms;
+  --ft-gather-delay: 20ms;
+  --ft-gather-duration: 360ms;
   --ft-gather-final-spin: 18deg;
   --ft-gather-wobble-spin: -13deg;
   animation: ftCardGatherToDeck var(--ft-gather-duration) cubic-bezier(.18, .72, .2, 1) var(--ft-gather-delay) both;
@@ -2196,8 +2188,8 @@ button.ft-stake {
 
 .live-arena .ft-root.ft-root-between-hands-gathering .ft-hero-hand .hand > div:nth-child(1),
 .live-arena .ft-root.ft-root-between-hands-gathering .ft-hero-hand .hand > div:nth-child(1):hover {
-  --ft-gather-delay: 18ms;
-  --ft-gather-duration: 800ms;
+  --ft-gather-delay: 9ms;
+  --ft-gather-duration: 400ms;
   --ft-gather-kick-x: 17px;
   --ft-gather-kick-y: 13px;
   --ft-gather-arc-x: -74px;
@@ -2212,8 +2204,8 @@ button.ft-stake {
 
 .live-arena .ft-root.ft-root-between-hands-gathering .ft-hero-hand .hand > div:nth-child(2),
 .live-arena .ft-root.ft-root-between-hands-gathering .ft-hero-hand .hand > div:nth-child(2):hover {
-  --ft-gather-delay: 92ms;
-  --ft-gather-duration: 720ms;
+  --ft-gather-delay: 46ms;
+  --ft-gather-duration: 360ms;
   --ft-gather-kick-x: -13px;
   --ft-gather-kick-y: 15px;
   --ft-gather-arc-x: 26px;
@@ -2228,8 +2220,8 @@ button.ft-stake {
 
 .live-arena .ft-root.ft-root-between-hands-gathering .ft-hero-hand .hand > div:nth-child(3),
 .live-arena .ft-root.ft-root-between-hands-gathering .ft-hero-hand .hand > div:nth-child(3):hover {
-  --ft-gather-delay: 150ms;
-  --ft-gather-duration: 760ms;
+  --ft-gather-delay: 75ms;
+  --ft-gather-duration: 380ms;
   --ft-gather-kick-x: -19px;
   --ft-gather-kick-y: 11px;
   --ft-gather-arc-x: 80px;
@@ -2251,8 +2243,8 @@ button.ft-stake {
 }
 
 .live-arena .ft-root.ft-root-between-hands-gathering .ft-villain-hand .hand > div:nth-child(1) {
-  --ft-gather-delay: 10ms;
-  --ft-gather-duration: 760ms;
+  --ft-gather-delay: 5ms;
+  --ft-gather-duration: 380ms;
   --ft-gather-kick-x: 14px;
   --ft-gather-kick-y: -16px;
   --ft-gather-arc-x: -69px;
@@ -2266,8 +2258,8 @@ button.ft-stake {
 }
 
 .live-arena .ft-root.ft-root-between-hands-gathering .ft-villain-hand .hand > div:nth-child(2) {
-  --ft-gather-delay: 74ms;
-  --ft-gather-duration: 700ms;
+  --ft-gather-delay: 37ms;
+  --ft-gather-duration: 350ms;
   --ft-gather-kick-x: -12px;
   --ft-gather-kick-y: -15px;
   --ft-gather-arc-x: 29px;
@@ -2281,8 +2273,8 @@ button.ft-stake {
 }
 
 .live-arena .ft-root.ft-root-between-hands-gathering .ft-villain-hand .hand > div:nth-child(3) {
-  --ft-gather-delay: 138ms;
-  --ft-gather-duration: 750ms;
+  --ft-gather-delay: 69ms;
+  --ft-gather-duration: 375ms;
   --ft-gather-kick-x: -15px;
   --ft-gather-kick-y: -13px;
   --ft-gather-arc-x: 77px;
@@ -2309,8 +2301,8 @@ button.ft-stake {
   --ft-gather-kick-y: -10px;
   --ft-gather-settle-x: 12px;
   --ft-gather-settle-y: 14px;
-  --ft-gather-delay: 180ms;
-  --ft-gather-duration: 700ms;
+  --ft-gather-delay: 90ms;
+  --ft-gather-duration: 350ms;
   --ft-gather-final-spin: -12deg;
   --ft-gather-wobble-spin: 10deg;
   --ft-gather-start-rotation: 0deg;
@@ -2320,8 +2312,8 @@ button.ft-stake {
 }
 
 .ft-root-between-hands-gathering .ft-deck-slot .deck-vira-card {
-  --ft-gather-delay: 126ms;
-  --ft-gather-duration: 760ms;
+  --ft-gather-delay: 63ms;
+  --ft-gather-duration: 380ms;
   --ft-gather-kick-x: 18px;
   --ft-gather-kick-y: 9px;
   --ft-gather-arc-x: -82px;
@@ -2334,8 +2326,8 @@ button.ft-stake {
 }
 
 .ft-root-between-hands-gathering .ft-deck-slot .deck-vira-stack > *:nth-child(1) {
-  --ft-gather-delay: 158ms;
-  --ft-gather-duration: 700ms;
+  --ft-gather-delay: 79ms;
+  --ft-gather-duration: 350ms;
   --ft-gather-kick-x: -13px;
   --ft-gather-kick-y: 12px;
   --ft-gather-arc-x: 45px;
@@ -2348,8 +2340,8 @@ button.ft-stake {
 }
 
 .ft-root-between-hands-gathering .ft-deck-slot .deck-vira-stack > *:nth-child(2) {
-  --ft-gather-delay: 178ms;
-  --ft-gather-duration: 680ms;
+  --ft-gather-delay: 89ms;
+  --ft-gather-duration: 340ms;
   --ft-gather-kick-x: 11px;
   --ft-gather-kick-y: 14px;
   --ft-gather-arc-x: -35px;
@@ -2362,8 +2354,8 @@ button.ft-stake {
 }
 
 .ft-root-between-hands-gathering .ft-deck-slot .deck-vira-stack > *:nth-child(3) {
-  --ft-gather-delay: 214ms;
-  --ft-gather-duration: 720ms;
+  --ft-gather-delay: 107ms;
+  --ft-gather-duration: 360ms;
   --ft-gather-kick-x: -16px;
   --ft-gather-kick-y: 8px;
   --ft-gather-arc-x: 61px;

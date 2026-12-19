@@ -54,6 +54,13 @@ function isSessionReadRequest(request: Request, matchId: string) {
     (request.method() === 'POST' && pathname === `${path}/resume`)
 }
 
+async function expectPendingAnnouncement(page: Page) {
+  const announcement = page.getByTestId('live-pending-action')
+  await expect(announcement).toHaveAttribute('role', 'status')
+  await expect(announcement).toHaveCSS('clip-path', 'inset(50%)')
+  await expect(announcement).toHaveCSS('pointer-events', 'none')
+}
+
 async function waitForHeroTurn(page: Page) {
   const deadline = Date.now() + 12_000
 
@@ -3731,6 +3738,22 @@ test('hand end payoff highlights the winning trace row and transfers stake into 
   await expect(page.getByTestId('live-arena-compact-coach-toggle')).toHaveCount(0)
 })
 
+test('scoring, gathering and dealing return control within three seconds', async ({ page }) => {
+  await mockHandEndPayoffMatch(page)
+  const finished = buildHandEndPayoffResolvedSession()
+  const next = buildWaitingTurnSession({ dealer: 1, score: finished.publicView.score })
+  next.matchId = finished.matchId
+  next.legalActions = next.playerView.hand!.hand.map(card => ({ type: 'play_face_up' as const, card_id: card.id }))
+  await page.route(`**/api/game/session/${finished.matchId}/start-hand`, route => route.fulfill({ json: next }))
+  await startMockedMatch(page)
+  const playable = page.locator('.player-hand .card.is-playable')
+  await expect(playable).toHaveCount(2)
+  await playable.first().click()
+  await page.waitForFunction(() => document.querySelectorAll('.player-hand .card.is-playable').length === 3,
+    undefined, { timeout: 3000 })
+  await expect(page.getByTestId('score-row-hero')).toHaveAttribute('data-score-points', '7')
+})
+
 test('blocked optional storage still lets a hand finish and update the score', async ({ page }, testInfo) => {
   const pageErrors: Error[] = []
   page.on('pageerror', (error) => pageErrors.push(error))
@@ -3991,8 +4014,7 @@ for (const fastMode of [false, true]) {
       await firstCard.click()
 
       if (actionDelayMs === 900) {
-        await expect(page.getByTestId('live-pending-action')).toBeVisible()
-        await expect(page.getByTestId('live-pending-action')).toBeInViewport({ ratio: 1 })
+        await expectPendingAnnouncement(page)
         // The second card remains on the table in the hand, but a second tap
         // must not start another action while the first is pending.
         await page.locator('.player-hand .card').first().click({ force: true })
@@ -4025,6 +4047,8 @@ for (const fastMode of [false, true]) {
       expect(timing.heroTableAt! - Math.max(result.responseAt!, heroLandingDeadline)).toBeLessThan(180)
       expect(timing.opponentAt! - Math.max(result.responseAt!, revealDeadline)).toBeLessThan(200)
       expect(timing.nextInputAt!).toBeGreaterThanOrEqual(timing.nextOpponentAt!)
+      // Two 300 ms flights with a short result preview, including frame overhead.
+      expect(timing.nextInputAt! - timing.opponentAt!).toBeLessThan(fastMode ? 500 : 1200)
       if (actionDelayMs === 900) expect(timing.pendingAt).not.toBeNull()
     })
   }
@@ -4039,7 +4063,7 @@ test('slow card response reveals a villain raise without restarting hero motion'
   await startMockedMatch(page)
   await waitForHeroTurn(page)
   await page.locator('.player-hand .card').first().click()
-  await expect(page.getByTestId('live-pending-action')).toBeVisible()
+  await expectPendingAnnouncement(page)
   await expect(page.locator('.live-arena__board')).not.toHaveClass(/is-response-focus/)
   await page.waitForFunction(() => document.querySelector('.live-arena__board.is-response-focus'))
   const revealDelay = await page.evaluate(() => {
@@ -4069,8 +4093,8 @@ for (const fastMode of [false, true]) {
       await route.fulfill({ json: next })
     })
     await page.goto(`/?match=${finished.matchId}`)
+    await expectPendingAnnouncement(page)
     await expect(page.getByTestId('live-pending-action')).toContainText('Waiting for the next hand')
-    await expect(page.getByTestId('live-pending-action')).toBeInViewport({ ratio: 1 })
     await expect(page.locator('.player-hand .card.is-playable')).toHaveCount(0)
     await page.screenshot({ path: testInfo.outputPath('deal-pending.png') })
     const nextInputDelay = await page.evaluate(() => new Promise<number>((resolve) => {
@@ -4082,7 +4106,7 @@ for (const fastMode of [false, true]) {
       window.requestAnimationFrame(tick)
     }))
     await testInfo.attach('next-input-delay-ms', { body: String(nextInputDelay), contentType: 'text/plain' })
-    expect(nextInputDelay).toBeLessThan(fastMode ? 200 : 3500)
+    expect(nextInputDelay).toBeLessThan(fastMode ? 200 : 1600)
     expect(requests).toBe(1)
     if (fastMode) await expect(page.getByTestId('deal-overlay-card')).toHaveCount(0)
   })
@@ -5234,7 +5258,7 @@ test('hero can drag a card onto the table slot to play it', async ({ page }) => 
     await dragCardToSlot(page, firstHeroCard, heroTableSlot)
 
     await expectOnlyFaceUpPlayRequest(requestObserver.actionRequests)
-    await expect(page.getByTestId('live-pending-action')).toBeVisible()
+    await expectPendingAnnouncement(page)
     await expect(heroHandCards).toHaveCount(2)
     await expect
       .poll(async () => {
@@ -5553,8 +5577,7 @@ test.describe('compact touch interactions', () => {
       await firstHeroCard.tap()
 
       await expectOnlyFaceUpPlayRequest(requestObserver.actionRequests)
-      await expect(page.getByTestId('live-pending-action')).toBeVisible()
-      await expect(page.getByTestId('live-pending-action')).toBeInViewport({ ratio: 1 })
+      await expectPendingAnnouncement(page)
       await heroHandCards.first().tap()
       await page.screenshot({ path: testInfo.outputPath('compact-pending-move.png') })
       await expect(heroHandCards).toHaveCount(2)
@@ -6710,7 +6733,7 @@ test('slow raise acknowledges immediately and blocks a repeated raise', async ({
   await expect(peg).toHaveAttribute('aria-label', 'Raise to 3')
   await peg.click()
   await expect(peg).toHaveAttribute('data-stake-fx-actor', 'hero')
-  await expect(page.getByTestId('live-pending-action')).toBeVisible()
+  await expectPendingAnnouncement(page)
   await peg.click({ force: true })
   await page.screenshot({ path: testInfo.outputPath('raise-pending.png') })
   await expect(page.getByTestId('live-stake-fx-callout')).toContainText('They accept')
