@@ -54,3 +54,23 @@ for (const botKind of ['bento', 'zeca', 'lucia', 'helena', 'random', 'simple', '
   assert.notEqual(record.session.publicView.winner, null, botKind + ' did not finish')
 }
 console.log('Offline WASM full matches passed for all four personas and three legacy bots')
+
+// Dante has shown J♣ after splitting the first two rounds. We still hold 2♦
+// and know we win. On this deal the old worker countered six with nine.
+{
+  const matchId = 'local-zeca'
+  let record = await call({ op: 'create', matchId, seed: 349, options: { botKind: 'zeca', startingDealer: 1 } })
+  const act = async action => {
+    record = await call({ op: 'action', matchId, seed: 0, previous: record, action })
+  }
+  await act({ type: 'play_face_up', card_id: 'p0c0' })
+  await act({ type: 'accept_raise' })
+  await act({ type: 'play_face_up', card_id: 'p0c1' })
+  const hand = record.session.state.current_hand.state
+  assert.equal(hand.hands[1].length, 0)
+  assert.equal(hand.current_round.plays[0].card.rank, 'J')
+  assert.equal(hand.hands[0][0].rank, '2')
+  await act({ type: 'raise', to: 6 })
+  assert.equal(record.session.state.current_hand.state.pending_raise, null)
+  assert.equal(record.session.state.current_hand.state.hand_value, 6)
+}
