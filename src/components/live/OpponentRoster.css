@@ -96,3 +96,26 @@
   .roster-form { display: none; }
   .roster-players img { max-height: 90px; }
 }
+
+.roster-modes button {
+  flex: 1;
+  color: #492c13;
+  font: 600 clamp(18px, 4vw, 25px)/1.1 var(--ts-font-serif);
+}
+.roster-modes button:nth-child(2) { flex: 1.35; }
+.roster-modes small {
+  display: block;
+  margin-top: 5px;
+  color: #744921;
+  font: 500 clamp(10px, 2.4vw, 13px)/1.25 Inter, sans-serif;
+}
+.roster-modes [aria-pressed="true"] { background: #a5752e18; }
+.roster-links {
+  display: flex;
+  justify-content: center;
+  gap: 26px;
+  margin: 16px auto 10px;
+  color: #674322;
+  font: 600 13px/1.4 Inter, sans-serif;
+}
+.roster-links a:hover { text-decoration: underline; }

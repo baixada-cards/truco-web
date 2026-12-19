@@ -253,3 +253,20 @@ implementation. `dependencies.lock.json` and `package.json` pin the exact
 reviewed [`design-system`](https://github.com/baixada-cards/design-system)
 commit that supplies the canonical production tokens. Do not copy shared
 tokens or marks back into this repository.
+
+### Learn against The Solution
+
+Learn starts the hosted solver at 10 × 10 and remembers the practice match
+in this tab. Configure `NEXT_PUBLIC_STUDY_MANIFEST_URL` at build time to
+point to the same public Study release as the lab. Charts are fetched by
+score, dealer and turn-up class. Holding and action matching run locally.
+The installed offline shell and local opponents require no chart data.
+
+The current release has a shallow window (0–2 actions) and a deep window
+(3 actions). Count accepted raises and eleven decisions in the history.
+For the acting player's original holding and observed history, loss in
+match-win percentage points is 50 times the difference between the highest
+published action q and the chosen q. This estimates play against the Study
+profile, which can differ from the hosted policy. Strategy weights indicate
+mixing only. Unavailable rows, zero opponent reach, excessive strategy
+self-loss and missing chosen actions cannot support a numeric grade.

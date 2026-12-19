@@ -9,6 +9,7 @@ import {
   studySpotAvailability,
   studySpotSolved,
 } from './study-link.ts'
+import { actionCode, grade, matchesBand, position } from './learn.ts'
 import type { SessionPayload } from './session-api.ts'
 
 function card(rank: string, suit = 'CLUBS') {
@@ -183,4 +184,46 @@ test('studySpotAvailability distinguishes vira gaps from unsolved scores', () =>
   )
   assert.ok(unsolved.ok)
   assert.equal(studySpotAvailability(manifest, unsolved), 'score-unsolved')
+})
+
+test('Learn uses the original hand, hides opponent discards and maps scores by role', () => {
+  const snapshot = session({
+    remaining: [card('3'), card('5')],
+    completed: [[
+      { player: 0, visibility: 'down', card: card('4') },
+      { player: 1, visibility: 'down', card: card('7') },
+    ]],
+  })
+  const before = position(snapshot)!
+  assert.deepEqual(before.history, [33, 13, 26])
+  assert.deepEqual(before.hand, [12, 8, 0])
+  snapshot.state.current_hand!.state.completed_rounds[0].plays[1].card = card('A')
+  assert.deepEqual(position(snapshot), before)
+  assert.equal(matchesBand(before.band, { score: [10,11], dealer: 0, tc: 0 }), true)
+  assert.equal(matchesBand(before.band, { score: [10,11], dealer: 1, tc: 0 }), false)
+  assert.equal(actionCode(snapshot, { type: 'play_face_down', card_id: '5-CLUBS' }), 25)
+  assert.equal(actionCode(snapshot, { type: 'concede_hand' }), undefined)
+})
+
+test('Learn requires the actual raise location and treats pending eleven as a decision', () => {
+  const snapshot = session({ score: { 0: 10, 1: 10 }, handValue: 3, remaining: [card('4'), card('5'), card('6')],
+    current: [{ player: 1, visibility: 'up', card: card('7') }] })
+  assert.equal(position(snapshot), undefined)
+  assert.deepEqual(position(snapshot, 0)?.history, [27, 31, 2])
+  assert.deepEqual(position(snapshot, 1)?.history, [2, 27, 31])
+  const eleven = session({ remaining: [card('4'), card('5'), card('6')] })
+  eleven.state.current_hand!.state.pending_decision = { type: 'mao_de_onze', player: 0 }
+  assert.deepEqual(position(eleven)?.history, [])
+})
+
+test('Learn measures actor match win probability, independently of frequency', () => {
+  const row = { hand: [2,1,0] as [number,number,number], w: 1, actions: [
+    { c: 0, p: 0.01, q: -0.25 }, { c: 1, p: 0.99, q: -0.25 }, { c: 2, p: 0, q: -0.75 },
+  ] }
+  assert.deepEqual(grade(row, 0, 1), { loss: 0, mixed: true })
+  assert.deepEqual(grade(row, 2, 1), { loss: 25, mixed: false })
+  assert.equal(grade(row, 27, 1), undefined)
+  assert.equal(grade({ ...row, w: 0 }, 0, 1), undefined)
+  row.actions[0].q = NaN
+  assert.equal(grade(row, 0, 1), undefined)
 })

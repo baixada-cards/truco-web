@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type ReactNode, type SetStateAction } from 'react'
+import { useEffect, useState, type Dispatch, type MutableRefObject, type ReactNode, type SetStateAction } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import type { BotKind, BotProfile, LlmProviderCatalog } from '../../lib/session-api'
 import type { DealerChoice } from '../../lib/live-bot-selection'
@@ -15,10 +15,8 @@ import {
   type GameplayHintsState,
 } from '../../lib/live-gameplay-hints'
 import {
-  buildDefaultLiveSettingsSectionOpenState,
   persistLiveSettingsSectionOpenState,
   readLiveSettingsSectionOpenState,
-  sanitizeLiveSettingsSectionOpenState,
   type LiveSettingsSectionId,
   type LiveSettingsSectionOpenState,
 } from '../../lib/live-settings-ui'
@@ -217,42 +215,11 @@ export function LiveSettingsDrawer({
   const tSettings = useTranslations('Live.settings')
   const tBot = useTranslations('Bot')
   const tDeck = useTranslations('Live.deck')
-  const [drawerPhase, setDrawerPhase] = useState<'opening' | 'open' | 'closing'>('opening')
-  const closeTimerRef = useRef<number | null>(null)
-  const openTimerRef = useRef<number | null>(null)
-  const [openSections, setOpenSectionsState] = useState<LiveSettingsSectionOpenState>(
-    () => buildDefaultLiveSettingsSectionOpenState(),
-  )
-
-  const setOpenSections = useCallback<Dispatch<SetStateAction<LiveSettingsSectionOpenState>>>((value) => {
-    setOpenSectionsState((previousState) => {
-      const nextState = sanitizeLiveSettingsSectionOpenState(
-        typeof value === 'function' ? value(previousState) : value,
-      )
-      persistLiveSettingsSectionOpenState(nextState)
-      return nextState
-    })
-  }, [])
+  const [openSections, setOpenSections] = useState<LiveSettingsSectionOpenState>(readLiveSettingsSectionOpenState)
 
   useEffect(() => {
-    openTimerRef.current = window.setTimeout(() => {
-      setDrawerPhase('open')
-      openTimerRef.current = null
-    }, 220)
-
-    return () => {
-      if (openTimerRef.current !== null) {
-        window.clearTimeout(openTimerRef.current)
-      }
-      if (closeTimerRef.current !== null) {
-        window.clearTimeout(closeTimerRef.current)
-      }
-    }
-  }, [])
-
-  useEffect(() => {
-    setOpenSectionsState(readLiveSettingsSectionOpenState())
-  }, [])
+    persistLiveSettingsSectionOpenState(openSections)
+  }, [openSections])
 
   useEffect(() => {
     if (!expandedSettingsSection) return
@@ -268,17 +235,8 @@ export function LiveSettingsDrawer({
   }, [compactViewportActive, shortcutCaptureAction, setShortcutCaptureAction])
 
   const beginClose = (afterClose?: () => void) => {
-    if (drawerPhase === 'closing') return
-    if (openTimerRef.current !== null) {
-      window.clearTimeout(openTimerRef.current)
-      openTimerRef.current = null
-    }
-    setDrawerPhase('closing')
-    closeTimerRef.current = window.setTimeout(() => {
-      closeTimerRef.current = null
-      closeUtilitySurface()
-      afterClose?.()
-    }, 180)
+    closeUtilitySurface()
+    afterClose?.()
   }
 
   const toggleLocalSection = (section: LiveSettingsSectionId) => {
@@ -368,13 +326,6 @@ export function LiveSettingsDrawer({
       deckSystem,
     }))
   }
-  const drawerClassName = [
-    'live-settings-drawer',
-    'sp-folio',
-    drawerPhase === 'opening' ? 'is-opening' : '',
-    drawerPhase === 'closing' ? 'is-closing' : '',
-  ].filter(Boolean).join(' ')
-
   return (
     <>
       <div
@@ -383,7 +334,7 @@ export function LiveSettingsDrawer({
         onClick={() => { beginClose() }}
       />
       <aside
-        className={drawerClassName}
+        className="live-settings-drawer sp-folio"
         role="dialog"
         aria-modal="true"
         aria-label={tSettings('ariaLabel')}
@@ -408,7 +359,6 @@ export function LiveSettingsDrawer({
 
         <div className="live-settings-drawer__body">
           <div className="sp-group">
-            <div className="sp-group-label">{tSettings('matchGroup')}</div>
 
             <div className="sp-match-strip">
               <button
@@ -533,7 +483,6 @@ export function LiveSettingsDrawer({
           </div>
 
           <div className="sp-group">
-            <div className="sp-group-label">{tSettings('preferencesGroup')}</div>
 
             <SettingsSection
               marker="ii."

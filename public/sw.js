@@ -197,6 +197,9 @@ self.addEventListener('fetch', (event) => {
       if (path && canUseShell(url)) event.respondWith(navigate(request, path))
       return
     }
+    // A cached response drops the URL fragment used to bootstrap the
+    // online Study worker. The local engine still uses /offline/worker.js.
+    if (url.pathname.startsWith('/_next/static/chunks/turbopack-worker-')) return
     if (assetPaths.has(url.pathname) && !request.headers.has('range')) {
       event.respondWith(cachedAsset(request, assetKey(url.pathname)))
     }

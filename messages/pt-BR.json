@@ -572,6 +572,18 @@
       "elevenHand": "Você tem 11 pontos. Jogue esta mão para disputar 3 pontos, ou corra e ceda 1 ao seu oponente."
     },
     "roster": {
+      "forced": "Jogada obrigatória. Sem perda.",
+      "pending": "Analisando a jogada…",
+      "missing": "Sem valor publicado para esta jogada.",
+      "loss": "Perda estimada de {value} pp",
+      "mixed": "A estratégia combina esta jogada com outras.",
+      "learn": "Aprender",
+      "local": "Partida local",
+      "endgame": "De 10 × 10",
+      "feedback": "Com análise",
+      "learnTitle": "Aprenda contra a Solução",
+      "learnBody": "Jogue a partir de 10 × 10. O laboratório estima a perda em pontos percentuais de chance de vitória. Algumas jogadas posteriores não têm valores.",
+      "practice": "Praticar",
       "play": "Jogar",
       "study": "Estudar",
       "book": "Placar",

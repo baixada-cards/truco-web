@@ -115,6 +115,7 @@ import { LiveSessionFailureNote } from './components/live/LiveSessionFailureNote
 import { useRouter } from './i18n/navigation'
 
 import './components/live/LiveArena.css'
+import { useLearn } from './lib/use-learn.ts'
 import {
   buildLiveSessionPath,
   extractLiveMatchId,
@@ -194,7 +195,7 @@ type PendingNewMatchRequest = {
   dealerChoice: DealerChoice
 }
 
-type StartMatchAttempt = Omit<CreateBotSessionOptions, 'signal'> & { requestId: string }
+type StartMatchAttempt = Omit<CreateBotSessionOptions, 'signal'> & { requestId: string; learn?: boolean }
 // Route availability is runtime/server-side. Product links are a separate
 // build-time choice so stealth can be reachable without advertising itself.
 const STUDY_LAB_LINKS_ENABLED = process.env.NEXT_PUBLIC_STUDY_LAB_LINKS !== undefined
@@ -1233,6 +1234,8 @@ export default function LiveGame() {
     handEndLandMs,
     handEndScoreSettleMs,
   })
+  const tLearn = useTranslations('Live.roster')
+  const { active: learning, start: startLearning, review, feedback, dismiss } = useLearn(session, STUDY_MANIFEST_URL)
   const [studyManifest, setStudyManifest] = useState<{
     spots: Array<{ score: [number, number]; tc: number; dealer: number }>
   } | null>(null)
@@ -3704,6 +3707,7 @@ export default function LiveGame() {
       setStagedFaceDownCardIds(new Set<string>())
       setUsePostPayoffNextHandDelay(false)
       setMatchHandHistory([])
+      startLearning(attempt.learn ? nextSession.matchId : null)
       applySessionSnapshot(nextSession, 'create')
       syncSessionUrl(nextSession.matchId)
       startAttemptRef.current = null
@@ -3722,6 +3726,7 @@ export default function LiveGame() {
       dispatchEngineEvent({ type: 'action-settled', actionKind: 'start-match' })
     }
   }, [
+    startLearning,
     applySessionSnapshot,
     clearBetweenHandsDeck,
     clearResolvedRoundPreview,
@@ -3739,9 +3744,10 @@ export default function LiveGame() {
     setLastHandReview,
   ])
 
-  const startNewGame = useCallback(async (dealerChoice: DealerChoice = 'random', replaceMatchId?: string) => {
+  const startNewGame = useCallback(async (dealerChoice: DealerChoice = 'random', replaceMatchId?: string, learn = learning && selectedBotKind === 'solver') => {
     if (actionLockRef.current || matchStartBlocked) return
     await submitStartMatch({
+      learn,
       requestId: createStartRequestId(),
       replaceMatchId,
       humanPlayer: 0,
@@ -3751,7 +3757,7 @@ export default function LiveGame() {
       botModel: isLlmBotKind(selectedBotKind) ? selectedBotModel || undefined : undefined,
       apiKey: isLlmBotKind(selectedBotKind) ? selectedApiKey.trim() || undefined : undefined,
     })
-  }, [actionLockRef, matchStartBlocked, selectedApiKey, selectedBotKind, selectedBotModel, selectedBotProfile, submitStartMatch])
+  }, [actionLockRef, matchStartBlocked, selectedApiKey, selectedBotKind, selectedBotModel, selectedBotProfile, learning, submitStartMatch])
 
   const requestStartNewGame = useCallback((
     dealerChoice: DealerChoice = newMatchDealerChoice,
@@ -3792,13 +3798,13 @@ export default function LiveGame() {
     requestStartNewGame(newMatchDealerChoice)
   }, [matchNotFoundReason, newMatchDealerChoice, recentLiveMatch, requestStartNewGame, resetToLauncher])
 
-  const startLauncherMatch = useCallback(async () => {
+  const startLauncherMatch = useCallback(async (learn = false) => {
     if (launcherTransitioningOut || matchStartDisabled) return
     closeOverlayMenus()
     setLauncherTransitioningOut(true)
     await nextFrame()
     await nextFrame()
-    await startNewGame(newMatchDealerChoice)
+    await startNewGame(newMatchDealerChoice, undefined, learn)
   }, [closeOverlayMenus, launcherTransitioningOut, matchStartDisabled, newMatchDealerChoice, setLauncherTransitioningOut, startNewGame])
 
   const cancelPendingNewMatch = useCallback(() => {
@@ -4382,6 +4388,7 @@ export default function LiveGame() {
         'Applying that action took too long.',
         actionAbort,
       )
+      review(action)
       const responseAt = debugLog('act.response', {
         matchId: session.matchId,
         actionType: action.type,
@@ -4452,6 +4459,7 @@ export default function LiveGame() {
       dispatchEngineEvent({ type: 'action-settled', actionKind: 'player-action' })
     }
   }, [
+    review,
     applySessionSnapshot,
     clearHeroPlayOverlay,
     clearHeroPlayMotionTimeout,
@@ -4832,6 +4840,18 @@ export default function LiveGame() {
         data-testid="live-game-shell"
         data-compact-play={compactPlayMode ? 'true' : 'false'}
       >
+        {feedback && !settingsDrawerOpen && (
+          <div className="learn-feedback" role="status" data-testid="learn-feedback">
+            <div>
+              <strong>{tLearn('learn')}</strong>
+              {typeof feedback === 'string' ? tLearn(feedback) : <>
+                {tLearn('loss', { value: feedback.loss.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}
+                {feedback.mixed && <div>{tLearn('mixed')}</div>}
+              </>}
+            </div>
+            <button type="button" aria-label={tCommon('close')} onClick={dismiss}>×</button>
+          </div>
+        )}
         {showDevControls && (
           <LiveDevPanel
             devControls={{

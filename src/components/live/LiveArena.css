@@ -1698,3 +1698,32 @@
       transform: none;
     }
 }
+
+.learn-feedback {
+  position: fixed;
+  top: calc(56px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  width: max-content;
+  max-width: calc(100vw - 28px);
+  padding-left: 14px;
+  border-radius: 3px;
+  color: #492c13;
+  background: #f4e6ca;
+  box-shadow: 0 4px 16px #20130960;
+  font: 500 13px/1.35 Inter, sans-serif;
+}
+
+.learn-feedback strong { margin-right: 10px; }
+.learn-feedback button {
+  min-width: 44px;
+  min-height: 44px;
+  background: transparent;
+  color: inherit;
+  border: none;
+  font-size: 22px;
+  cursor: pointer;
+}
