@@ -39,7 +39,7 @@ export default function OpponentRoster({ selected, choose, dealer, setDealer, st
   const solved = selected === 'solver'
   const label = bot(`kind.${selected}.label`)
   const pick = (kind: ScorebookOpponent) => {
-    if (kind !== 'solver') setLast(kind)
+    if (kind === 'solver' && !solved) setLast(selected)
     choose(kind)
   }
   return (
@@ -48,7 +48,7 @@ export default function OpponentRoster({ selected, choose, dealer, setDealer, st
       <div className="mmc-eyebrow">Baixada</div>
       <h1 className="mmc-title">Truco</h1>
       <nav className="roster-modes">
-        <button type="button" aria-pressed={!solved} onClick={() => pick(last)}>{t('play')}</button>
+        <button type="button" aria-pressed={!solved} onClick={() => solved && pick(last)}>{t('play')}</button>
         <button type="button" aria-pressed={solved} data-testid="live-game-launcher-bot-option-solver" onClick={() => pick('solver')}>{bot('kind.solver.label')}</button>
         {study && (online
           ? <a href={`/${locale}/lab/study`} data-testid="live-game-launcher-lab-link">{t('study')}</a>
