@@ -205,8 +205,8 @@ const STUDY_MANIFEST_URL = process.env.NEXT_PUBLIC_STUDY_MANIFEST_URL || '/study
 const RAISE_LADDER = [1, 3, 6, 9, 12] as const
 const STAKE_LEVELS = RAISE_LADDER
 const LAYOUT_MOVE_DURATION_S = 0.15
-const DEAL_ANIM_DURATION_MS = 260
-const DEAL_STEP_PAUSE_MS = 30
+const DEAL_ANIM_DURATION_MS = 135
+const DEAL_STEP_PAUSE_MS = 15
 const HERO_DEAL_FLIP_DELAY_MS = 80
 const OPPONENT_PLAY_OVERLAY_MS = 300
 const OPENING_VILLAIN_ACTION_DELAY_MS = 650
@@ -222,10 +222,7 @@ const ACCEPT_RESPONSE_FOLLOW_DELAY_MS = 600
 const OPTIMISTIC_STAKE_RESPONSE_MAX_AGE_MS = 2400
 const DEV_ELEVEN_FOCUS_MS = 1600
 const POST_ROUND_STAKE_REVEAL_GAP_MS = 140
-const BETWEEN_HAND_GATHER_MS = 1040
-// The shuffle sample is about 0.66s; leave a short tail before dealing.
-const HAND_TRANSITION_DEAL_DELAY_MS = 760
-const FAST_MODE_HAND_TRANSITION_DEAL_DELAY_MS = 0
+const BETWEEN_HAND_GATHER_MS = 500
 const MATCH_RESULT_SOUND_DELAY_MS = 180
 const MATCH_COMPLETE_OVERLAY_DELAY_MS = 2000
 const DEV_MATCH_COMPLETE_SCREEN_HOLD_MS = 7200
@@ -246,19 +243,19 @@ const SOLVER_STATUS_TIMEOUT_MS = 60_000
 const SESSION_TIMEOUT_RECOVERY_RETRY_DELAY_MS = 900
 const SESSION_TIMEOUT_RECOVERY_ATTEMPTS = 3
 const FAST_MODE_NEXT_HAND_DELAY_MS = 120
-const ROUND_RESULT_PREVIEW_MS = 900
+const ROUND_RESULT_PREVIEW_MS = 200
 const FAST_MODE_ROUND_RESULT_PREVIEW_MS = 140
-const HAND_END_GLOW_MS = 220
+const HAND_END_GLOW_MS = 120
 const FAST_MODE_HAND_END_GLOW_MS = 90
-const HAND_END_TRANSFER_MS = 640
+const HAND_END_TRANSFER_MS = 360
 const FAST_MODE_HAND_END_TRANSFER_MS = 180
-const HAND_END_LAND_MS = 180
+const HAND_END_LAND_MS = 120
 const FAST_MODE_HAND_END_LAND_MS = 70
 const HAND_END_SCORE_SETTLE_MS = 80
 const FAST_MODE_HAND_END_SCORE_SETTLE_MS = 30
 const SCORE_PULSE_MS = 520
 const FAST_MODE_SCORE_PULSE_MS = 180
-const NEXT_HAND_AFTER_PAYOFF_DELAY_MS = 140
+const NEXT_HAND_AFTER_PAYOFF_DELAY_MS = 0
 const FAST_MODE_NEXT_HAND_AFTER_PAYOFF_DELAY_MS = 40
 const FAROL_INTRO_PLAYABLE_HOLD_MS = 2000
 const FAROL_INTRO_SETTLE_MS = 1600
@@ -1201,10 +1198,6 @@ export default function LiveGame() {
   const handEndLandMs = withFastMode(HAND_END_LAND_MS, FAST_MODE_HAND_END_LAND_MS)
   const handEndScoreSettleMs = withFastMode(HAND_END_SCORE_SETTLE_MS, FAST_MODE_HAND_END_SCORE_SETTLE_MS)
   const scorePulseMs = withFastMode(SCORE_PULSE_MS, FAST_MODE_SCORE_PULSE_MS)
-  const handTransitionDealDelayMs = withFastMode(
-    HAND_TRANSITION_DEAL_DELAY_MS,
-    FAST_MODE_HAND_TRANSITION_DEAL_DELAY_MS,
-  )
   const betweenHandGatherMs = withFastMode(BETWEEN_HAND_GATHER_MS)
   const nextHandAfterPayoffDelayMs = withFastMode(
     NEXT_HAND_AFTER_PAYOFF_DELAY_MS,
@@ -1333,7 +1326,7 @@ export default function LiveGame() {
   const [dealAnim, setDealAnim] = useState<DealAnimation | null>(null)
   const [heroPlayOverlay, setHeroPlayOverlay] = useState<OverlayAnimation | null>(null)
   const [heroPlayOverlayReadyCardId, setHeroPlayOverlayReadyCardId] = useState<string | null>(null)
-  const [opponentPlayOverlay, setOpponentPlayOverlay] = useState<OverlayAnimation | null>(null)
+  const [opponentPlayOverlay, setOpponentPlayOverlay] = useState<(OverlayAnimation & { onLand: () => void }) | null>(null)
   const [pendingVillainRevealCardId, setPendingVillainRevealCardId] = useState<string | null>(null)
   const [pendingVillainRevealCount, setPendingVillainRevealCount] = useState(1)
   const [opponentRevealInFlight, setOpponentRevealInFlight] = useState(false)
@@ -1435,7 +1428,7 @@ export default function LiveGame() {
   const roundResultPreviewTimeoutRef = useRef<number | null>(null)
   const heroPlayMotionTimeoutRef = useRef<number | null>(null)
   const heroPlayRevealReadyAtRef = useRef<number | null>(null)
-  const queuedOpponentRevealAfterHeroPlayRef = useRef<{ sourceIndex: number; cardId: string; soundCue: OpponentPlaySoundCue } | null>(null)
+  const queuedOpponentRevealAfterHeroPlayRef = useRef<{ sourceIndex: number; cardId: string; soundCue: OpponentPlaySoundCue; onLand?: () => void } | null>(null)
   const queuedOpponentRevealTimeoutRef = useRef<number | null>(null)
   const turnupRef = useRef<HTMLDivElement | null>(null)
   const currentOpponentCardRef = useRef<HTMLDivElement | null>(null)
@@ -1585,8 +1578,9 @@ export default function LiveGame() {
     dealerSession: SessionPayload | null,
   ) => {
     playPayoffScoreSound(payoff)
+    if (!fastModeEnabled && dealerSession?.publicView.winner == null) playSound('hand_transition')
     startBetweenHandsGather(dealerSideForSession(dealerSession), betweenHandGatherMs)
-  }, [betweenHandGatherMs, playPayoffScoreSound, startBetweenHandsGather])
+  }, [betweenHandGatherMs, fastModeEnabled, playPayoffScoreSound, playSound, startBetweenHandsGather])
   const scoreAndGatherSettleMsForPayoff = useCallback((payoff: HandEndPayoff) => (
     Math.max(scoreSoundSettleMsForPayoff(payoff), betweenHandGatherMs)
   ), [betweenHandGatherMs])
@@ -2137,7 +2131,7 @@ export default function LiveGame() {
 
   const startDealSequence = useCallback((
     nextSession: SessionPayload,
-    options?: { onComplete?: () => void; opponentCountOverride?: number; transitionSound?: boolean },
+    options?: { onComplete?: () => void; opponentCountOverride?: number },
   ) => {
     clearHeroFlipTimeouts()
     dealRunIdRef.current += 1
@@ -2172,14 +2166,6 @@ export default function LiveGame() {
     setOpponentDealSlotsVisible([false, false, false])
 
     const runSequence = async () => {
-      if (options?.transitionSound) {
-        playSound('hand_transition')
-        await sleep(handTransitionDealDelayMs)
-        if (dealRunIdRef.current !== runId) {
-          return
-        }
-      }
-
       clearBetweenHandsDeck()
       await nextFrame()
       await nextFrame()
@@ -2235,7 +2221,6 @@ export default function LiveGame() {
     dealAnimDurationMs,
     dealStepPauseMs,
     fastModeEnabled,
-    handTransitionDealDelayMs,
     playSound,
     revealDealtSlot,
     syncDealVisibilityFromSession,
@@ -2259,20 +2244,23 @@ export default function LiveGame() {
   const startOpponentPlayOverlay = useCallback((
     sourceIndex: number,
     cardId: string,
-    options?: { delayMs?: number; soundCue?: OpponentPlaySoundCue },
+    options?: { delayMs?: number; soundCue?: OpponentPlaySoundCue; onLand?: () => void },
   ) => {
     const delayMs = options?.delayMs ?? 0
     const soundCue = options?.soundCue ?? 'card_play'
 
-    if (opponentPlayOverlayMs <= 0) {
-      opponentPlayRunIdRef.current += 1
-      playSound(soundCue)
+    const runId = ++opponentPlayRunIdRef.current
+    const onLand = () => {
+      if (opponentPlayRunIdRef.current !== runId) return
       finishOpponentReveal(cardId)
+      options?.onLand?.()
+    }
+    if (opponentPlayOverlayMs <= 0) {
+      playSound(soundCue)
+      onLand()
       return
     }
 
-    opponentPlayRunIdRef.current += 1
-    const runId = opponentPlayRunIdRef.current
     setPendingVillainRevealCardId(cardId)
 
     const runOverlay = async () => {
@@ -2292,8 +2280,7 @@ export default function LiveGame() {
       const targetEl = currentOpponentCardRef.current
       if (!sourceEl || !targetEl) {
         debugLog('startOpponentPlayOverlay.runOverlay.bail.noEl', { sourceIndex, cardId, hasSourceEl: Boolean(sourceEl), hasTargetEl: Boolean(targetEl) })
-        if (opponentPlayRunIdRef.current !== runId) return
-        finishOpponentReveal(cardId)
+        onLand()
         return
       }
 
@@ -2302,8 +2289,7 @@ export default function LiveGame() {
 
       if (!sourceRect || !targetRect) {
         debugLog('startOpponentPlayOverlay.runOverlay.bail.noRect', { sourceIndex, cardId, hasSourceRect: Boolean(sourceRect), hasTargetRect: Boolean(targetRect) })
-        if (opponentPlayRunIdRef.current !== runId) return
-        finishOpponentReveal(cardId)
+        onLand()
         return
       }
 
@@ -2312,6 +2298,7 @@ export default function LiveGame() {
       setOpponentRevealInFlight(true)
       setOpponentPlayOverlay({
         cardId,
+        onLand,
         from: {
           x: sourceRect.left + sourceRect.width / 2,
           y: sourceRect.top + sourceRect.height / 2,
@@ -2326,11 +2313,6 @@ export default function LiveGame() {
         rotateFrom: getMotionElementRotationDeg(sourceEl),
         rotateTo: getMotionElementRotationDeg(targetEl),
       })
-
-      window.setTimeout(() => {
-        if (opponentPlayRunIdRef.current !== runId) return
-        finishOpponentReveal(cardId)
-      }, opponentPlayOverlayMs)
     }
 
     void runOverlay()
@@ -2357,12 +2339,15 @@ export default function LiveGame() {
       setHeroPlayMotionActive(false)
       startOpponentPlayOverlay(currentPendingReveal.sourceIndex, currentPendingReveal.cardId, {
         soundCue: currentPendingReveal.soundCue,
+        onLand: currentPendingReveal.onLand,
       })
     }, delayMs)
   }, [clearQueuedOpponentRevealTimeout, startOpponentPlayOverlay])
 
-  const queueOpponentRevealAfterHeroPlay = useCallback((sourceIndex: number, cardId: string, soundCue: OpponentPlaySoundCue, delayMs: number) => {
-    queuedOpponentRevealAfterHeroPlayRef.current = { sourceIndex, cardId, soundCue }
+  const queueOpponentRevealAfterHeroPlay = useCallback((
+    sourceIndex: number, cardId: string, soundCue: OpponentPlaySoundCue, delayMs: number, onLand?: () => void,
+  ) => {
+    queuedOpponentRevealAfterHeroPlayRef.current = { sourceIndex, cardId, soundCue, onLand }
     startQueuedOpponentRevealAfterHeroPlay(delayMs)
   }, [startQueuedOpponentRevealAfterHeroPlay])
 
@@ -2419,15 +2404,10 @@ export default function LiveGame() {
       clearBetweenHandsDeck()
     }
     const shouldDealNewHand = didStartNewHand(previousSession, nextSession, source)
-    const shouldPlayHandTransition = shouldDealNewHand &&
-      source === 'next-hand' &&
-      previousSession != null &&
-      !previousSession.publicView.hand_in_progress
     debugLog('applySessionSnapshot.start', {
       matchId: nextSession.matchId,
       source,
       shouldDealNewHand,
-      shouldPlayHandTransition,
       switchedMatches,
       completedRoundCount: nextSession.state.current_hand?.state.completed_rounds.length ?? 0,
       handInProgress: nextSession.publicView.hand_in_progress,
@@ -2805,7 +2785,6 @@ export default function LiveGame() {
         setOpponentRevealInFlight(false)
         startDealSequence(nextSession, {
           opponentCountOverride: stagedOpponentCardsBeforeReveal ?? undefined,
-          transitionSound: shouldPlayHandTransition,
           onComplete: () => {
             delayOpeningVillainActionAfterDeal(() => {
               revealOpeningStakeFxAfterDeal()
@@ -2821,7 +2800,6 @@ export default function LiveGame() {
       }
 
       startDealSequence(nextSession, {
-        transitionSound: shouldPlayHandTransition,
         onComplete: () => {
           delayOpeningVillainActionAfterDeal(() => {
             revealOpeningStakeFxAfterDeal()
@@ -2886,36 +2864,28 @@ export default function LiveGame() {
       }
 
       if (resolvedRoundTransition) {
-        if (heroLedJustCompletedRound && resolvedRoundTransition.villainCard) {
-          setPendingVillainRevealCardId(resolvedRoundTransition.villainCard.id)
+        if ((heroLedJustCompletedRound || resolvedVillainCardNeedsReveal) && resolvedRoundTransition.villainCard) {
+          const card = resolvedRoundTransition.villainCard
+          const earliestPayoff = nowMs() + stakeResponsePayoffDelayMs
+          setIsHandEndSequenceRunning(true)
+          setPendingVillainRevealCardId(card.id)
           setOpponentRevealInFlight(false)
-          queueOpponentRevealAfterHeroPlay(
-            resolvedOpponentRevealSourceIndex,
-            resolvedRoundTransition.villainCard.id,
-            cardSoundCueForDisplay(resolvedRoundTransition.villainCard),
-            heroReplyDelayMs,
-          )
-          const scoreAndMatchFxDelayMs = Math.max(
-            stakeResponsePayoffDelayMs,
-            heroReplyDelayMs
-            + opponentPlayOverlayMs,
-          )
-          const runId = startHandEndPayoffSequence(scoreAndMatchFxDelayMs)
-          clearResolvedRoundPreviewAfter(runId, scoreAndMatchFxDelayMs + roundResultPreviewMs)
-        } else if (resolvedVillainCardNeedsReveal && resolvedRoundTransition.villainCard) {
-          setPendingVillainRevealCardId(resolvedRoundTransition.villainCard.id)
-          setOpponentRevealInFlight(false)
-          startOpponentPlayOverlay(resolvedOpponentRevealSourceIndex, resolvedRoundTransition.villainCard.id, {
-            delayMs: opponentPlayAfterAcceptDelayMs,
-            soundCue: cardSoundCueForDisplay(resolvedRoundTransition.villainCard),
-          })
-          const scoreAndMatchFxDelayMs = Math.max(
-            stakeResponsePayoffDelayMs,
-            opponentPlayAfterAcceptDelayMs + opponentPlayOverlayMs,
-            layoutMoveDurationS * 1000,
-          )
-          const runId = startHandEndPayoffSequence(scoreAndMatchFxDelayMs)
-          clearResolvedRoundPreviewAfter(runId, scoreAndMatchFxDelayMs + roundResultPreviewMs)
+          const onLand = () => {
+            const remaining = Math.max(0, earliestPayoff - nowMs())
+            const runId = startHandEndPayoffSequence(remaining)
+            clearResolvedRoundPreviewAfter(runId, remaining + roundResultPreviewMs)
+          }
+          if (heroLedJustCompletedRound) {
+            queueOpponentRevealAfterHeroPlay(
+              resolvedOpponentRevealSourceIndex, card.id, cardSoundCueForDisplay(card), heroReplyDelayMs, onLand,
+            )
+          } else {
+            startOpponentPlayOverlay(resolvedOpponentRevealSourceIndex, card.id, {
+              delayMs: opponentPlayAfterAcceptDelayMs,
+              soundCue: cardSoundCueForDisplay(card),
+              onLand,
+            })
+          }
         } else {
           const scoreAndMatchFxDelayMs = Math.max(
             stakeResponsePayoffDelayMs,
@@ -2936,62 +2906,36 @@ export default function LiveGame() {
 
     if (resolvedRoundTransition) {
       clearOpponentPlayAnimation()
-      if (heroLedJustCompletedRound && resolvedRoundTransition.villainCard) {
-        if (nextVillainTableCard && shouldStageOpponentReveal) {
-          // Villain won the just-completed round and already led the next round (bot plays
-          // synchronously). Animate villain's round-1 card after hero settles (must hide it
-          // by its own ID so shouldHideVillainTableCardForOverlay matches displayedVillainTableCard
-          // while resolvedRoundPreview is active), show the round preview, then reveal the
-          // round-2 card via a second overlay pass.
-          setPendingVillainRevealCardId(resolvedRoundTransition.villainCard.id)
-          setPendingVillainRevealCount(2)
-          setOpponentRevealInFlight(false)
-          // When round-1 overlay completes, transition to round-2 card ID (count=1) so the
-          // villain keeps showing 2 slots during the preview instead of dropping to 1.
-          pendingVillainRevealNextRef.current = {
-            cardId: nextVillainTableCard.id,
-            count: 1,
-          }
-          queueOpponentRevealAfterHeroPlay(
-            opponentSlotIndexForCard(
-              resolvedRoundTransition.villainCard.id,
-              Math.max(0, Math.min(2, nextOpponentCards + 1)),
-            ),
-            resolvedRoundTransition.villainCard.id,
-            cardSoundCueForDisplay(resolvedRoundTransition.villainCard),
-            heroReplyDelayMs,
-          )
-          roundResultPreviewTimeoutRef.current = window.setTimeout(() => {
-            roundResultPreviewTimeoutRef.current = null
-            setPendingVillainRevealCardId(nextVillainTableCard.id)
-            setPendingVillainRevealCount(1)
-            setOpponentRevealInFlight(false)
-            setResolvedRoundPreview(null)
-            startOpponentPlayOverlay(opponentRevealSourceIndex, nextVillainTableCard.id, {
-              delayMs: opponentPlayAfterAcceptDelayMs,
-              soundCue: cardSoundCueForDisplay(nextVillainTableCard),
-            })
-          }, heroReplyDelayMs + opponentPlayOverlayMs + roundResultPreviewMs)
-          return
-        }
-        // The opponent responded in the same round the user led — hide the response until after that card
-        // animates, then reveal via overlay.
-        setPendingVillainRevealCardId(resolvedRoundTransition.villainCard.id)
-        setOpponentRevealInFlight(false)
-        queueOpponentRevealAfterHeroPlay(
-          resolvedOpponentRevealSourceIndex,
-          resolvedRoundTransition.villainCard.id,
-          cardSoundCueForDisplay(resolvedRoundTransition.villainCard),
-          heroReplyDelayMs,
-        )
-        const roundPreviewClearDelayMs = Math.max(
-          heroReplyDelayMs + opponentPlayOverlayMs + roundResultPreviewMs,
-          stakeFxDelayMs,
-        )
+      // Start the preview on landing. A predicted flight deadline can expire
+      // before the first overlay finishes, cancelling it and locking input.
+      const previewAfterLanding = (lead?: CardDisplay | null, remainingFlightMs = 0) => {
         roundResultPreviewTimeoutRef.current = window.setTimeout(() => {
           roundResultPreviewTimeoutRef.current = null
           setResolvedRoundPreview(null)
-        }, roundPreviewClearDelayMs)
+          if (lead) {
+            startOpponentPlayOverlay(opponentRevealSourceIndex, lead.id, {
+              delayMs: opponentPlayAfterAcceptDelayMs,
+              soundCue: cardSoundCueForDisplay(lead),
+            })
+          }
+        }, remainingFlightMs + roundResultPreviewMs)
+      }
+      if (heroLedJustCompletedRound && resolvedRoundTransition.villainCard) {
+        const response = resolvedRoundTransition.villainCard
+        const lead = shouldStageOpponentReveal ? nextVillainTableCard : null
+        setPendingVillainRevealCardId(response.id)
+        setOpponentRevealInFlight(false)
+        if (lead) {
+          setPendingVillainRevealCount(2)
+          pendingVillainRevealNextRef.current = { cardId: lead.id, count: 1 }
+        }
+        queueOpponentRevealAfterHeroPlay(
+          lead ? opponentSlotIndexForCard(response.id, Math.max(0, Math.min(2, nextOpponentCards + 1))) : resolvedOpponentRevealSourceIndex,
+          response.id,
+          cardSoundCueForDisplay(response),
+          heroReplyDelayMs,
+          () => previewAfterLanding(lead),
+        )
         return
       }
       if (resolvedVillainCardNeedsReveal && resolvedRoundTransition.villainCard) {
@@ -3000,31 +2944,16 @@ export default function LiveGame() {
         startOpponentPlayOverlay(resolvedOpponentRevealSourceIndex, resolvedRoundTransition.villainCard.id, {
           delayMs: opponentPlayAfterAcceptDelayMs,
           soundCue: cardSoundCueForDisplay(resolvedRoundTransition.villainCard),
+          onLand: previewAfterLanding,
         })
-        const roundPreviewClearDelayMs = Math.max(
-          opponentPlayAfterAcceptDelayMs + opponentPlayOverlayMs + roundResultPreviewMs,
-          stakeFxDelayMs,
-        )
-        roundResultPreviewTimeoutRef.current = window.setTimeout(() => {
-          roundResultPreviewTimeoutRef.current = null
-          setResolvedRoundPreview(null)
-        }, roundPreviewClearDelayMs)
         return
       }
-      if (shouldStageOpponentReveal && nextVillainTableCard) {
-        setPendingVillainRevealCardId(nextVillainTableCard.id)
+      const lead = shouldStageOpponentReveal ? nextVillainTableCard : null
+      if (lead) {
+        setPendingVillainRevealCardId(lead.id)
         setOpponentRevealInFlight(false)
       }
-      roundResultPreviewTimeoutRef.current = window.setTimeout(() => {
-        roundResultPreviewTimeoutRef.current = null
-        setResolvedRoundPreview(null)
-        if (shouldStageOpponentReveal && nextVillainTableCard) {
-          startOpponentPlayOverlay(opponentRevealSourceIndex, nextVillainTableCard.id, {
-            delayMs: opponentPlayAfterAcceptDelayMs,
-            soundCue: cardSoundCueForDisplay(nextVillainTableCard),
-          })
-        }
-      }, roundResultPreviewMs)
+      previewAfterLanding(lead, Math.max(0, heroReplyDelayMs - heroResponseFollowDelayMs))
       return
     }
 
@@ -5741,6 +5670,7 @@ export default function LiveGame() {
             key={`opponent-play-${opponentPlayOverlay.cardId}-${opponentPlayOverlay.from.x}-${opponentPlayOverlay.from.y}`}
             className={motionCardBackClassName}
             data-testid="opponent-play-overlay"
+            onAnimationComplete={opponentPlayOverlay.onLand}
             initial={{
               top: opponentPlayOverlay.from.y,
               left: opponentPlayOverlay.from.x,

@@ -45,9 +45,9 @@ export type HandEndPayoffSequenceOptions = {
 
 const defaultLiveAnimationsTiming: LiveAnimationsTiming = {
   scorePulseMs: 520,
-  handEndGlowMs: 220,
-  handEndTransferMs: 640,
-  handEndLandMs: 180,
+  handEndGlowMs: 120,
+  handEndTransferMs: 360,
+  handEndLandMs: 120,
   handEndScoreSettleMs: 80,
 }
 
