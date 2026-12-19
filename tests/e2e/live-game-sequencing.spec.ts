@@ -1005,9 +1005,10 @@ test('villain final card animates after hero accepts a third-round raise', async
 
   await page.getByRole('button', { name: /^Accept\b/ }).click()
 
-  await expect.poll(async () => (
-    page.locator('.current-opponent-card .card:not(.placeholder)').count()
-  )).toBe(1)
+  // Poll the observation, since the current card becomes a trace between polls.
+  await page.waitForFunction(() => (window as typeof window & {
+    __liveAcceptRevealProbe?: { timings: { opponentTableVisibleAt: number | null } }
+  }).__liveAcceptRevealProbe?.timings.opponentTableVisibleAt != null)
 
   const timings = await page.evaluate(() => {
     const globalWindow = window as typeof window & {
