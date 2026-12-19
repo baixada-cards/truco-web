@@ -1,23 +1,10 @@
-import type { SessionPayload, StatePlay } from './session-api.ts'
+import type { SessionAction, SessionPayload } from './session-api.ts'
 import { SessionRequestError } from './session-error.ts'
+import { makeScorebookMatch, visibleFrame, type Frame, type ScorebookMatch } from './scorebook.ts'
+export type { Frame } from './scorebook.ts'
 
 export type LocalRecord = { session: SessionPayload; streams: unknown }
 export type Save = { record: LocalRecord; revision: number; updatedAt: number }
-export type Frame = {
-  score: SessionPayload['publicView']['score']
-  rounds: StatePlay[][]
-  stake?: number
-  turnup?: { rank: string; suit: string }
-}
-
-function frame({ state, publicView }: SessionPayload): Frame {
-  const hand = state.current_hand?.state
-  const rounds = hand ? [...hand.completed_rounds, hand.current_round] : []
-  return {
-    score: publicView.score, stake: hand?.hand_value, turnup: hand?.turnup,
-    rounds: rounds.map(round => round.plays).filter(plays => plays.length),
-  }
-}
 
 function storageFailure(error: unknown): never {
   if (error instanceof SessionRequestError || (error instanceof Error && error.name === 'AbortError')) throw error
@@ -27,10 +14,12 @@ function storageFailure(error: unknown): never {
 let database: Promise<IDBDatabase> | undefined
 function open() {
   return database ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('truco-local', 1)
+    const request = indexedDB.open('truco-local', 2)
     request.onupgradeneeded = () => {
-      request.result.createObjectStore('matches')
-      request.result.createObjectStore('frames')
+      const db = request.result
+      if (!db.objectStoreNames.contains('matches')) db.createObjectStore('matches')
+      if (!db.objectStoreNames.contains('frames')) db.createObjectStore('frames')
+      if (!db.objectStoreNames.contains('scorebook')) db.createObjectStore('scorebook')
     }
     request.onerror = () => reject(request.error)
     request.onsuccess = () => {
@@ -57,28 +46,111 @@ export const listSaves = () => read<Save[]>('matches', store => store.getAll())
 export const readFrames = (id: string) => read<Frame[]>('frames', store => store.getAll(range(id)))
 export const changed = () => new SessionRequestError('Match changed in another tab', 'MATCH_CHANGED', 409)
 
+// Version-one browsers only saved engine checkpoints. Keep their results and
+// replays readable, while counting player decisions only when observed.
+export async function listScorebook(): Promise<ScorebookMatch[]> {
+  const db = await open()
+  return new Promise<ScorebookMatch[]>((resolve, reject) => {
+    const tx = db.transaction(['matches', 'scorebook'])
+    const saved = tx.objectStore('matches').getAll()
+    const history = tx.objectStore('scorebook').getAll()
+    tx.oncomplete = () => {
+      const entries = new Map<string, ScorebookMatch>((history.result as ScorebookMatch[]).map(match => [match.id, match]))
+      for (const save of saved.result as Save[]) {
+        const session = save.record.session
+        if (!entries.has(session.matchId)) entries.set(session.matchId,
+          makeScorebookMatch(session, 'local', save.updatedAt, save.revision))
+      }
+      resolve([...entries.values()].sort((a, b) => b.updatedAt - a.updatedAt))
+    }
+    tx.onabort = () => reject(tx.error)
+  }).catch(storageFailure)
+}
+
 // Never hold a transaction open across a worker call. Compare the version and
-// commit both the checkpoint and replay frame in one read/write transaction.
-export async function commitSave(id: string, revision: number, record?: LocalRecord, signal?: AbortSignal) {
+// commit the checkpoint, replay frame and scorebook summary atomically.
+export async function commitSave(id: string, revision: number, record?: LocalRecord, signal?: AbortSignal, action?: SessionAction) {
   const db = await open()
   signal?.throwIfAborted()
   return new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(['matches', 'frames'], 'readwrite')
+    const tx = db.transaction(['matches', 'frames', 'scorebook'], 'readwrite')
     const matches = tx.objectStore('matches')
     const frames = tx.objectStore('frames')
+    const history = tx.objectStore('scorebook')
     const request = matches.get(id)
     request.onsuccess = () => {
       if (signal?.aborted || (request.result?.revision ?? 0) !== revision) {
         tx.abort()
       } else if (record) {
-        matches.put({ record, revision: revision + 1, updatedAt: Date.now() }, id)
-        frames.put(frame(record.session), [id, revision + 1])
+        const existing = history.get(id)
+        existing.onsuccess = () => {
+          if (signal?.aborted) { tx.abort(); return }
+          const updatedAt = Date.now()
+          matches.put({ record, revision: revision + 1, updatedAt }, id)
+          frames.put(visibleFrame(record.session, action), [id, revision + 1])
+          history.put(makeScorebookMatch(record.session, 'local', updatedAt, revision + 1, existing.result, action), id)
+        }
       } else {
         matches.delete(id)
         frames.delete(range(id))
+        history.delete(id)
       }
     }
     tx.oncomplete = () => resolve()
     tx.onabort = () => reject(signal?.reason ?? tx.error ?? changed())
+  }).catch(storageFailure)
+}
+
+function snapshotKey(frame: Frame) {
+  return JSON.stringify({ ...frame, action: undefined })
+}
+
+/** Hosted games store only the visible table and compact statistics. */
+export async function recordHostedSnapshot(session: SessionPayload, action?: SessionAction, options?: { started?: boolean }) {
+  if (session.matchId.startsWith('local-')) return
+  const db = await open()
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(['scorebook', 'frames'], 'readwrite')
+    const history = tx.objectStore('scorebook')
+    const frames = tx.objectStore('frames')
+    const id = session.matchId
+    const request = history.get(id)
+    const next = visibleFrame(session, action)
+    request.onsuccess = () => {
+      const previous: ScorebookMatch | undefined = request.result
+      if (previous?.outcome || previous?.score.some((score, player) => score > session.publicView.score[player === 0 ? session.humanPlayer : session.botPlayer])) return
+      const write = () => {
+        const frameCount = (previous?.frameCount ?? 0) + 1
+        frames.put(next, [id, frameCount])
+        history.put(makeScorebookMatch(session, 'hosted', Date.now(), frameCount, previous, action), id)
+      }
+      if (!previous) {
+        if (session.botKind === 'solver' && (!options?.started || next.score[0] !== 10 || next.score[1] !== 10)) return
+        write()
+        return
+      }
+      const last = frames.get([id, previous.frameCount])
+      last.onsuccess = () => {
+        if (!last.result || snapshotKey(last.result) !== snapshotKey(next)) write()
+      }
+    }
+    tx.oncomplete = () => resolve()
+    tx.onabort = () => reject(tx.error)
+  }).catch(storageFailure)
+}
+
+export async function removeScorebookMatch(id: string) {
+  if (id.startsWith('local-')) {
+    const save = await readSave(id)
+    if (save) await commitSave(id, save.revision)
+    return
+  }
+  const db = await open()
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(['scorebook', 'frames'], 'readwrite')
+    tx.objectStore('scorebook').delete(id)
+    tx.objectStore('frames').delete(range(id))
+    tx.oncomplete = () => resolve()
+    tx.onabort = () => reject(tx.error)
   }).catch(storageFailure)
 }

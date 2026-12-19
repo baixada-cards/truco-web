@@ -85,7 +85,7 @@ export async function updateLocal(matchId: string, op: 'action' | 'deal' | 'adva
     op, matchId, previous: save.record, seed: 0, action,
     options: { deferBotEleven: options?.deferBotEleven },
   }, options?.signal)
-  await commitSave(matchId, save.revision, record, options?.signal)
+  await commitSave(matchId, save.revision, record, options?.signal, action)
   revisions.set(matchId, save.revision + 1)
   return record.session
 }
