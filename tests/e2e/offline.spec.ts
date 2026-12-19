@@ -16,7 +16,7 @@ async function install(page: Page, bot: string) {
   await expect(page.locator('html')).toHaveAttribute('data-offline-shell', 'ready', { timeout: 30000 })
 }
 
-for (const bot of ['random', 'simple', 'heuristic']) {
+for (const bot of ['bento', 'zeca', 'lucia', 'helena']) {
   test(`${bot} plays without the session service and survives offline reload`, async ({ page, context }, info) => {
     const calls: string[] = []
     page.on('request', request => {
@@ -25,6 +25,13 @@ for (const bot of ['random', 'simple', 'heuristic']) {
     await install(page, bot)
     await context.setOffline(true)
     await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('live-game-launcher-bot-option-' + bot)).toHaveAttribute('aria-pressed', 'true')
+    const play = page.getByRole('button', { name: 'Play', exact: true })
+    await play.click()
+    await page.getByTestId('live-game-launcher-bot-option-solver').click()
+    await play.click()
+    await expect(page.getByTestId('live-game-launcher-bot-option-' + bot)).toHaveAttribute('aria-pressed', 'true')
+    await page.screenshot({ path: info.outputPath('roster.png') })
     await page.getByRole('button', { name: 'Start Match' }).click()
     await expect(page).toHaveURL(/match=local-/)
     await page.locator('.player-hand .card.is-playable').first().click()
@@ -35,10 +42,10 @@ for (const bot of ['random', 'simple', 'heuristic']) {
     await page.reload({ waitUntil: 'domcontentloaded' })
     await expect(page.locator('.player-hand .card')).toHaveCount(2)
     await page.goto('/en/history')
-    await expect(page.locator('article h2')).toContainText(bot, { ignoreCase: true })
+    await expect(page.locator('article h2')).toContainText(({ bento: 'Augusto', zeca: 'Dante', lucia: 'Clara', helena: 'Helena' })[bot]!, { ignoreCase: true })
     await page.getByRole('button', { name: 'Replay' }).click()
     await page.getByRole('button', { name: 'Next' }).click()
-    await expect(page.locator('section')).toContainText('Step 2')
+    await expect(page.locator('article section')).toContainText('Step 2')
     await page.screenshot({ path: info.outputPath('history.png') })
     await page.getByRole('link', { name: 'Resume' }).click()
     await expect(page).toHaveURL(url)
@@ -53,7 +60,7 @@ test('reopens a saved game in an offline browser after restart', async ({ baseUR
   let context = await launch(false)
   try {
     let page = await context.newPage()
-    await install(page, 'random')
+    await install(page, 'bento')
     await page.getByRole('button', { name: 'Start Match' }).click()
     await expect(page).toHaveURL(/match=local-/)
     const url = page.url()
@@ -98,17 +105,17 @@ test('offline launcher keeps online opponents separate and allows switching to a
   await page.goto('/en?match=hosted-example')
   await page.getByRole('button', { name: /play on this device/i }).click()
   const start = page.getByTestId('live-game-launcher-start-button')
-  for (const kind of ['solver', 'openai', 'openrouter', 'anthropic', 'simple']) {
-    await page.getByTestId('live-game-launcher-bot-trigger').click()
-    await page.getByTestId('live-game-launcher-bot-option-' + kind).click()
-    if (kind !== 'simple') await expect(start).toBeDisabled()
-  }
+  await page.getByTestId('live-game-launcher-bot-option-solver').click()
+  await expect(start).toBeDisabled()
+  await expect(page.getByTestId('opponent-roster')).not.toContainText(/OpenAI|OpenRouter|Anthropic/)
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.getByTestId('live-game-launcher-bot-option-lucia').click()
   await start.click()
   await expect(page).toHaveURL(/match=local-/)
 })
 
 test('two offline tabs cannot overwrite each other’s moves', async ({ page, context }) => {
-  await install(page, 'simple')
+  await install(page, 'bento')
   await context.setOffline(true)
   await page.getByTestId('live-game-launcher-start-button').click()
   await expect(page).toHaveURL(/match=local-/)
@@ -143,14 +150,14 @@ test('unavailable storage reports a local failure without sending the deal onlin
   })
   const requests: string[] = []
   page.on('request', request => { if (request.method() === 'POST') requests.push(request.url()) })
-  await install(page, 'simple')
+  await install(page, 'bento')
   await page.getByTestId('live-game-launcher-start-button').click()
   await expect(page.getByText('Cannot access saved games')).toBeVisible()
   expect(requests.filter(url => url.includes('/api/game/session'))).toEqual([])
 })
 
 test('first visit in English also installs Portuguese and Spanish tables and history', async ({ page, context }) => {
-  await install(page, 'simple')
+  await install(page, 'bento')
   await context.setOffline(true)
   for (const locale of ['pt-BR', 'es']) {
     await page.getByTestId('language-picker-launcher').getByRole('button').click()

@@ -70,31 +70,12 @@ function withWindow<T>(storage: StorageStub, run: () => T): T {
   }
 }
 
-test('openrouter is a recognized LLM bot kind and appears in the picker options', () => {
-  assert.equal(isBotKind('openrouter'), true)
+test('public roster offers four personas and the solved strategy, keeping old IDs readable', () => {
+  assert.deepEqual(BOT_KIND_OPTIONS, ['bento', 'zeca', 'lucia', 'helena', 'solver'])
+  assert.deepEqual(BOT_KIND_OPTIONS.filter(isLocalOpponent), ['bento', 'zeca', 'lucia', 'helena'])
+  for (const id of BOT_KIND_OPTIONS) assert.ok(isBotKind(id))
+  assert.equal(BOT_KIND_OPTIONS.some(isLlmBotKind), false)
   assert.equal(isLlmBotKind('openrouter'), true)
-  assert.equal(isLlmBotKind('heuristic'), false)
-  assert.ok(BOT_KIND_OPTIONS.includes('openrouter'))
-  // OpenRouter leads the LLM options as the shared-key + BYOK path.
-  const llmOptions = BOT_KIND_OPTIONS.filter((k) => isLlmBotKind(k))
-  assert.equal(llmOptions[0], 'openrouter')
-})
-
-test('solver is a recognized non-LLM bot kind listed before the LLM options', () => {
-  assert.equal(isBotKind('solver'), true)
-  assert.equal(isLlmBotKind('solver'), false)
-  assert.ok(BOT_KIND_OPTIONS.includes('solver'))
-  // The solver sits between the local heuristic bots and the LLM providers.
-  const solverIndex = BOT_KIND_OPTIONS.indexOf('solver')
-  const firstLlmIndex = BOT_KIND_OPTIONS.findIndex((k) => isLlmBotKind(k))
-  assert.ok(solverIndex >= 0 && solverIndex < firstLlmIndex)
-  assert.ok(solverIndex > BOT_KIND_OPTIONS.indexOf('heuristic'))
-})
-
-test('Random, Simple and Heuristic are selectable on-device opponents', () => {
-  assert.deepEqual(BOT_KIND_OPTIONS.filter(isLocalOpponent), ['random', 'simple', 'heuristic'])
-  assert.equal(isLocalOpponent('solver'), false)
-  assert.equal(isLocalOpponent('openai'), false)
   assert.equal(sanitizeLiveMatchSetupPreferences({ selectedBotKind: 'simple' }).selectedBotKind, 'simple')
 })
 

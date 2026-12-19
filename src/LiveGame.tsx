@@ -34,6 +34,8 @@ import { buildStudySpotString, studySpotAvailability, studySpotSolved } from './
 import {
   findLlmProviderCatalog,
   isLocalOpponent,
+  isPersona,
+  opponentOptions,
   getLlmSelectionIssue,
   isLlmBotKind,
   resolvePreferredLlmModel,
@@ -1523,7 +1525,7 @@ export default function LiveGame() {
       const profile = recent.botProfile ?? 'balanced'
       return `${kindLabel} · ${tBot(`profile.${profile}.label`)}`
     }
-    if (recent.botProfile) {
+    if (recent.botProfile && !isPersona(recent.botKind) && recent.botKind !== 'solver') {
       return `${kindLabel} · ${tBot(`profile.${recent.botProfile}.label`)}`
     }
     return kindLabel
@@ -1705,7 +1707,7 @@ export default function LiveGame() {
   }, [])
 
   const switchBackToHeuristic = useCallback(() => {
-    setSelectedBotKind('heuristic')
+    setSelectedBotKind(opponentOptions()[0])
     setSelectedBotProfile('balanced')
     setSelectedBotModel('')
   }, [])
@@ -1848,7 +1850,7 @@ export default function LiveGame() {
     }
   }, [])
 
-  const scheduleOpeningVillainActionAfterDeal = useCallback((callback: () => void) => {
+  const scheduleOpeningVillainActionAfterDeal = useCallback((callback: () => void, kind: BotKind | null) => {
     if (openingVillainActionDelayTimeoutRef.current != null) {
       window.clearTimeout(openingVillainActionDelayTimeoutRef.current)
       openingVillainActionDelayTimeoutRef.current = null
@@ -1860,11 +1862,15 @@ export default function LiveGame() {
       return
     }
 
+    // Give each player a cadence independent of hand strength or chosen action.
+    // Fast Mode has already returned above.
+    const pace = { bento: 320, zeca: 160, lucia: 480, helena: 385 }
+    const delay = isPersona(kind) ? pace[kind] + Math.random() * 140 : openingVillainActionDelayMs
     setOpeningVillainActionBlocked(true)
     openingVillainActionDelayTimeoutRef.current = window.setTimeout(() => {
       openingVillainActionDelayTimeoutRef.current = null
       callback()
-    }, openingVillainActionDelayMs)
+    }, delay)
   }, [openingVillainActionDelayMs])
 
   const scheduleBotElevenDecisionAfterDeal = useCallback((matchId: string) => {
@@ -2775,7 +2781,7 @@ export default function LiveGame() {
         return
       }
 
-      scheduleOpeningVillainActionAfterDeal(callback)
+      scheduleOpeningVillainActionAfterDeal(callback, nextSession.botKind)
     }
 
     const resumeDeferredBotElevenDecisionAfterDeal = () => {
@@ -3235,7 +3241,7 @@ export default function LiveGame() {
     ? pendingBotOverride
     : null
   const matchEndActionsDisabled = isPending || isAutoStartingHand || isDealingCards
-  const showLauncherOverlay = !session && !isPending && !sessionFailure && !remoteMatchOffline && !launcherTransitioningOut
+  const showLauncherOverlay = didHydrateStoredUiSettings && !session && !isPending && !sessionFailure && !remoteMatchOffline && !launcherTransitioningOut
   const displayedStake = activeHandEndPayoff?.points ?? displayedPendingRaise?.to ?? currentStake
   const autoStartDelayMs = usePostPayoffNextHandDelay ? nextHandAfterPayoffDelayMs : nextHandDelayMs
   const scoreSideLabelText = (side: ScoreSide) => (
@@ -3873,7 +3879,7 @@ export default function LiveGame() {
       return
     }
     if (recentLiveMatch) {
-      setSelectedBotKind(recentLiveMatch.botKind)
+      setSelectedBotKind(opponentOptions().includes(recentLiveMatch.botKind) ? recentLiveMatch.botKind : opponentOptions()[0])
       setSelectedBotProfile(recentLiveMatch.botProfile ?? 'balanced')
       setSelectedBotModel(recentLiveMatch.botModel ?? '')
     }
@@ -4101,7 +4107,7 @@ export default function LiveGame() {
   }, [applySessionSnapshot, clearResolvedRoundPreview, devNextViraRank, dispatchEngineEvent, presentSessionFailure, recoverTimedOutMatch, session, showDevControls, actionLockRef])
 
   useEffect(() => {
-    if (isBrowserOnline) void refreshProviderCatalogs()
+    if (isBrowserOnline && opponentOptions().some(isLlmBotKind)) void refreshProviderCatalogs()
   }, [isBrowserOnline, refreshProviderCatalogs])
 
   useEffect(() => {
@@ -4138,9 +4144,11 @@ export default function LiveGame() {
     setGamePreferences(readLiveGamePreferences())
     setSoundSettings(readLiveSoundSettings())
     const matchSetupPreferences = readLiveMatchSetupPreferences()
-    setSelectedBotKind(matchSetupPreferences.selectedBotKind)
+    const roster = opponentOptions()
+    const saved = matchSetupPreferences.selectedBotKind
+    setSelectedBotKind(roster.includes(saved) ? saved : roster[0])
     setSelectedBotProfile(matchSetupPreferences.selectedBotProfile)
-    setSelectedBotModel(matchSetupPreferences.selectedBotModel)
+    setSelectedBotModel(roster.includes(saved) && isLlmBotKind(saved) ? matchSetupPreferences.selectedBotModel : '')
     setNewMatchDealerChoice(matchSetupPreferences.newMatchDealerChoice)
     setStrengthGuideDiscovery(readStrengthGuideDiscovery())
     setGameplayHints(readGameplayHints())
@@ -5486,6 +5494,7 @@ export default function LiveGame() {
                   onSettingsClick={toggleSettingsDrawer}
                   settingsOpen={settingsDrawerOpen}
                   settingsAlert={Boolean(matchStartBlocked || selectedProviderLoadIssue)}
+                  opponentName={isPersona(session.botKind) ? tBot(`kind.${session.botKind}.label`) : undefined}
                   connectionStatus={!isBrowserOnline && isLocalMatch(session.matchId) ? tConnection('offlineBadge') : null}
                   studyButton={studyButton}
                   devControlsButton={showDevControls && compactViewportActive ? {

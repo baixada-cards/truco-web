@@ -12,6 +12,7 @@ import { useAnimatedTallyCount } from '../../lib/use-animated-tally-count'
 import { PaperDealerChip, type DealerSide } from './DealerMark'
 
 interface ScorePadProps {
+  opponentName?: string
   hero: number
   villain: number
   to?: number
@@ -103,6 +104,7 @@ function TallyScore({ score }: { score: number }) {
 }
 
 export function ScorePad({
+  opponentName,
   hero,
   villain,
   to = 12,
@@ -152,7 +154,7 @@ export function ScorePad({
       )}
       <div className="scorepad-header">
         <span className="scorepad-header-left">{tCommon('you')}</span>
-        <span className="scorepad-header-right">{tCommon('them')}</span>
+        <span className="scorepad-header-right">{opponentName ?? tCommon('them')}</span>
       </div>
       <div className="scorepad-row">
         <div

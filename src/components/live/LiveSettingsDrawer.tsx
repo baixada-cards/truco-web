@@ -300,6 +300,11 @@ export function LiveSettingsDrawer({
 
   const botKindText = (kind: BotKind | null | undefined) => {
     switch (kind) {
+      case 'bento':
+      case 'zeca':
+      case 'lucia':
+      case 'helena':
+      case 'solver':
       case 'random':
       case 'simple':
       case 'heuristic':
@@ -324,6 +329,11 @@ export function LiveSettingsDrawer({
   }
   const botKindDescriptionText = (kind: BotKind) => {
     switch (kind) {
+      case 'bento':
+      case 'zeca':
+      case 'lucia':
+      case 'helena':
+      case 'solver':
       case 'random':
       case 'simple':
       case 'heuristic':
@@ -499,7 +509,7 @@ export function LiveSettingsDrawer({
                 </div>
               )}
 
-              {showBotProviderStatus && (selectedBotKind === 'solver' || isLlmBotKind(selectedBotKind)) && (
+              {showBotProviderStatus && isLlmBotKind(selectedBotKind) && (
                 <div className="live-settings-drawer__action-row">
                   <button
                     type="button"

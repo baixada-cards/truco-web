@@ -61,6 +61,26 @@
       "unknown": {
         "label": "Desconocido",
         "description": "Elige cómo debe jugar la próxima partida."
+      },
+      "bento": {
+        "label": "Augusto",
+        "summary": "El sincero",
+        "description": "Cuando sube la apuesta suele tener buenas cartas."
+      },
+      "zeca": {
+        "label": "Dante",
+        "summary": "El provocador",
+        "description": "Canta truco solo para ver si dudas."
+      },
+      "lucia": {
+        "label": "Clara",
+        "summary": "La estratega",
+        "description": "Deja que subas la apuesta antes de mostrar su fuerza."
+      },
+      "helena": {
+        "label": "Helena",
+        "summary": "La observadora",
+        "description": "Aprende cuándo te retiras y cuándo respondes."
       }
     },
     "profile": {
@@ -120,7 +140,7 @@
       "localPreparing": "Juega en este dispositivo. Preparando el acceso sin conexión…",
       "localUnavailable": "Juega en este dispositivo. No se puede recargar sin conexión.",
       "onlineReady": "Este oponente juega en línea.",
-      "onlineOnly": "Este oponente necesita conexión a internet. Elige Aleatorio, Simple o Heurístico para jugar sin conexión.",
+      "onlineOnly": "Este rival necesita conexión.",
       "requiresInternet": "Requiere conexión a internet.",
       "offlineBadge": "Sin conexión"
     },
@@ -550,6 +570,18 @@
       "raise": "Subió a {raisedTo}. Acepta para jugar por {raisedTo} puntos, sube a {reraiseTo}, o pliégate — se lleva {foldGives}.",
       "raiseMax": "Subió a {raisedTo}. Acepta para jugar por {raisedTo} puntos, o pliégate — se lleva {foldGives}.",
       "elevenHand": "Tienes 11 puntos. Juega esta mano para disputar 3 puntos, o pliégate y cede 1 al oponente."
+    },
+    "roster": {
+      "play": "Jugar",
+      "study": "Estudiar",
+      "book": "Marcador",
+      "record": "Tu historial",
+      "none": "Sin partidas",
+      "full": "Partida a 12",
+      "playName": "Jugar contra {name}",
+      "solution": "La solución",
+      "online": "En línea desde 10 × 10",
+      "offline": "Este rival necesita conexión."
     }
   },
   "Study": {

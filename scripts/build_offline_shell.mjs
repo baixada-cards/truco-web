@@ -32,7 +32,7 @@ const staticAssets = (await listFiles(staticDir))
 const publicAssets = (await listFiles(publicDir))
   .filter((file) => {
     const relative = path.relative(publicDir, file)
-    return /^(audio|brand|icons)[/\\]/.test(relative) && /\.(m4a|mp3|wav|webp|svg|png|jpg|jpeg|woff2?)$/i.test(file)
+    return /^(audio|brand|icons|portraits)[/\\]/.test(relative) && /\.(m4a|mp3|wav|webp|svg|png|jpg|jpeg|woff2?)$/i.test(file)
       || /^(favicon\.ico|favicon\.png|apple-touch-icon\.png)$/.test(relative)
   })
   .map((file) => assetUrl(file, publicDir, '/'))

@@ -6,7 +6,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import { useTranslations } from 'next-intl'
 import type { BotKind, BotProfile, LlmProviderCatalog } from '../../lib/session-api'
 import {
-  BOT_KIND_OPTIONS,
+  opponentOptions,
   BOT_PROFILE_OPTIONS,
   NEW_MATCH_DEALER_OPTIONS,
   findLlmProviderCatalog,
@@ -108,6 +108,10 @@ export function MatchSetupFields({
   const botKindSummaryText = (kind: BotKind) => {
     if (!isBrowserOnline && !isLocalOpponent(kind)) return tConnection('requiresInternet')
     switch (kind) {
+      case 'bento':
+      case 'zeca':
+      case 'lucia':
+      case 'helena':
       case 'random':
       case 'simple':
         return tBot(`kind.${kind}.summary`)
@@ -136,7 +140,7 @@ export function MatchSetupFields({
 
   // The solved-strategy opponent is only offered when the service reports
   // policy artifacts; LLM kinds still hinge on their provider being enabled.
-  const availableBotKinds = BOT_KIND_OPTIONS.filter((kind) => {
+  const availableBotKinds = opponentOptions().filter((kind) => {
     if (kind === 'solver') return solverAvailable || !isBrowserOnline
     return true
   })
