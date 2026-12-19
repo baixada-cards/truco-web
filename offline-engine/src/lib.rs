@@ -3,8 +3,8 @@ use rand_chacha::ChaCha12Rng;
 use serde::{Deserialize, Serialize};
 use std::cell::Cell;
 use truco_bot_core::{
-    choose_decision_for_match, BotDecision, BotProfile, HeuristicBot, SimpleTrainerBot,
-    UniformRandomBot,
+    choose_decision_for_match, choose_persona_decision, turn_for_match, BotDecision, BotProfile,
+    HeuristicBot, Persona, PersonaMemory, SimpleTrainerBot, UniformRandomBot,
 };
 use truco_engine::{
     Action, Card, Hands, Match, MatchSnapshot, MatchState, Player, PlayerMatchView, Rank, Score,
@@ -14,10 +14,26 @@ use truco_engine::{
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum BotKind {
+    Bento,
+    Zeca,
+    Lucia,
+    Helena,
     Random,
     Simple,
     #[default]
     Heuristic,
+}
+
+impl BotKind {
+    fn persona(self) -> Option<Persona> {
+        match self {
+            Self::Bento => Some(Persona::Bento),
+            Self::Zeca => Some(Persona::Zeca),
+            Self::Lucia => Some(Persona::Lucia),
+            Self::Helena => Some(Persona::Helena),
+            Self::Random | Self::Simple | Self::Heuristic => None,
+        }
+    }
 }
 
 #[derive(Default, Deserialize)]
@@ -79,6 +95,8 @@ struct Streams {
     seed: u64,
     deal_position: u64,
     bot_position: u64,
+    #[serde(default)]
+    memory: PersonaMemory,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -97,6 +115,10 @@ fn seeded_rng(seed: u64, stream: u64, position: u64) -> ChaCha12Rng {
 
 fn bot_stream(kind: BotKind) -> u64 {
     match kind {
+        BotKind::Bento => 0xB07_0004,
+        BotKind::Zeca => 0xB07_0005,
+        BotKind::Lucia => 0xB07_0006,
+        BotKind::Helena => 0xB07_0007,
         BotKind::Random => 0xB07_0001,
         BotKind::Simple => 0xB07_0002,
         BotKind::Heuristic => 0xB07_0003,
@@ -162,20 +184,31 @@ fn advance(
     profile: BotProfile,
     rng: &mut ChaCha12Rng,
     last_decision: &mut Option<BotDecision>,
+    memory: &mut PersonaMemory,
 ) -> Result<(), String> {
     while game.current_player() == Some(bot_player) {
-        let decision = match kind {
-            BotKind::Random => {
-                choose_decision_for_match(&mut UniformRandomBot::new(&mut *rng), game, bot_player)
+        let decision = if let Some(persona) = kind.persona() {
+            let turn = turn_for_match(game, bot_player).map_err(|error| error.to_string())?;
+            choose_persona_decision(persona, memory, &turn, rng)
+        } else {
+            match kind {
+                BotKind::Random => choose_decision_for_match(
+                    &mut UniformRandomBot::new(&mut *rng),
+                    game,
+                    bot_player,
+                ),
+                BotKind::Simple => choose_decision_for_match(
+                    &mut SimpleTrainerBot::new(&mut *rng),
+                    game,
+                    bot_player,
+                ),
+                BotKind::Heuristic => choose_decision_for_match(
+                    &mut HeuristicBot::new(&mut *rng, profile),
+                    game,
+                    bot_player,
+                ),
+                _ => unreachable!("personas are handled above"),
             }
-            BotKind::Simple => {
-                choose_decision_for_match(&mut SimpleTrainerBot::new(&mut *rng), game, bot_player)
-            }
-            BotKind::Heuristic => choose_decision_for_match(
-                &mut HeuristicBot::new(&mut *rng, profile),
-                game,
-                bot_player,
-            ),
         }
         .map_err(|error| error.to_string())?;
         game.apply_action(bot_player, &decision.action)
@@ -242,6 +275,7 @@ fn operate(request: Request) -> Result<Record, String> {
                     seed,
                     deal_position: 0,
                     bot_position: 0,
+                    memory: PersonaMemory::default(),
                 },
             )
         }
@@ -273,6 +307,9 @@ fn operate(request: Request) -> Result<Record, String> {
             let action = request.action.ok_or("missing action")?;
             game.apply_action(human, &action)
                 .map_err(|error| error.to_string())?;
+            if kind.persona().is_some() {
+                streams.memory.observe_human_action(&action);
+            }
         }
         Operation::Advance => {}
     }
@@ -290,6 +327,7 @@ fn operate(request: Request) -> Result<Record, String> {
             profile,
             &mut bot_rng,
             &mut last_decision,
+            &mut streams.memory,
         )?;
     }
     streams.deal_position = deal_rng.get_word_pos() as u64;
@@ -352,7 +390,16 @@ mod tests {
 
     #[test]
     fn streams_match_server_rng_and_resume_exactly() {
-        for stream in [0xD3A1_C001, 0xB07_0001, 0xB07_0002, 0xB07_0003] {
+        for stream in [
+            0xD3A1_C001,
+            0xB07_0001,
+            0xB07_0002,
+            0xB07_0003,
+            0xB07_0004,
+            0xB07_0005,
+            0xB07_0006,
+            0xB07_0007,
+        ] {
             let mut bytes = [0_u8; 32];
             bytes[..8].copy_from_slice(&(42_u64 ^ stream).to_le_bytes());
             let mut server = StdRng::from_seed(bytes);
@@ -369,7 +416,15 @@ mod tests {
 
     #[test]
     fn local_bots_finish_matches_through_serialized_records() {
-        for kind in ["random", "simple", "heuristic"] {
+        for kind in [
+            "bento",
+            "zeca",
+            "lucia",
+            "helena",
+            "random",
+            "simple",
+            "heuristic",
+        ] {
             let mut record = request(serde_json::json!({
                 "op":"create", "matchId":"test", "seed":7,
                 "options":{"botKind":kind,"startingDealer":1,"seed":42}
@@ -396,6 +451,53 @@ mod tests {
             );
             assert!(record.session.legal_actions.is_empty());
         }
+    }
+
+    #[test]
+    fn persona_memory_survives_retries_and_record_reload() {
+        let record = request(serde_json::json!({
+            "op":"create", "matchId":"test", "seed":42,
+            "options":{"botKind":"helena", "startingDealer":1}
+        }));
+        let raise = record
+            .session
+            .legal_actions
+            .iter()
+            .find(|action| matches!(action, Action::Raise { .. }))
+            .unwrap();
+        let mut expected = record.streams.memory.clone();
+        expected.observe_human_action(raise);
+        let input = serde_json::json!({
+            "op":"action", "matchId":"test", "seed":99,
+            "previous":record, "action":raise
+        });
+        let advanced = request(input.clone());
+        assert_eq!(
+            serde_json::to_value(expected).unwrap(),
+            serde_json::to_value(&advanced.streams.memory).unwrap()
+        );
+        assert_eq!(
+            serde_json::to_value(advanced).unwrap(),
+            serde_json::to_value(request(input)).unwrap()
+        );
+    }
+
+    #[test]
+    fn previous_records_without_memory_still_resume() {
+        let record = request(serde_json::json!({
+            "op":"create", "matchId":"test", "seed":42,
+            "options":{"botKind":"simple", "startingDealer":1}
+        }));
+        let mut input = serde_json::json!({
+            "op":"action", "matchId":"test", "seed":99,
+            "previous":record, "action":record.session.legal_actions[0]
+        });
+        let expected = serde_json::to_value(request(input.clone())).unwrap();
+        input["previous"]["streams"]
+            .as_object_mut()
+            .unwrap()
+            .remove("memory");
+        assert_eq!(expected, serde_json::to_value(request(input)).unwrap());
     }
 
     #[test]
@@ -429,6 +531,7 @@ mod tests {
                 seed: 42,
                 deal_position: 0,
                 bot_position: 0,
+                memory: PersonaMemory::default(),
             },
         };
         let deferred = request(

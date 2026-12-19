@@ -21,18 +21,36 @@ async function call(request) {
   return response.record
 }
 
-for (const botKind of ['random', 'simple', 'heuristic']) {
+for (const botKind of ['bento', 'zeca', 'lucia', 'helena', 'random', 'simple', 'heuristic']) {
   const matchId = 'local-' + botKind
   let record = await call({ op: 'create', matchId, seed: 42, options: { botKind, startingDealer: 1 } })
+  assert.equal(record.session.botKind, botKind)
   assert.equal(record.session.state.current_hand.state.hands[0].length, 3)
+  const legacy = ['random', 'simple', 'heuristic'].includes(botKind)
+  if (legacy) {
+    // Legacy saves have just the seed and RNG positions in their streams.
+    delete record.streams.memory
+  } else {
+    assert.ok(record.streams.memory)
+  }
+  const memory = legacy ? null : structuredClone(record.streams.memory)
+  const memoryFields = { raise: 'raises', fold: 'folds', accept_raise: 'accepts',
+    play_face_up: 'face_up_plays', play_face_down: 'face_down_plays' }
   for (let i = 0; i < 250 && record.session.publicView.winner == null; i++) {
     const { publicView, legalActions } = record.session
     const op = !publicView.hand_in_progress ? 'deal' : publicView.current_player === 1 ? 'advance' : 'action'
+    const action = op === 'action'
+      ? (i % 4 === 0 && legalActions.find(action => action.type === 'raise')) || legalActions[0]
+      : undefined
     record = await call({
-      op, matchId, previous: record, seed: 0, options: { deferBotEleven: true },
-      action: op === 'action' ? legalActions[0] : undefined,
+      op, matchId, previous: record, seed: 0, options: { deferBotEleven: true }, action,
     })
+    if (memory) {
+      const field = memoryFields[action?.type]
+      if (field) memory[field]++
+      assert.deepEqual(record.streams.memory, memory)
+    }
   }
   assert.notEqual(record.session.publicView.winner, null, botKind + ' did not finish')
 }
-console.log('Offline WASM full matches passed for all three local bots')
+console.log('Offline WASM full matches passed for all four personas and three legacy bots')
