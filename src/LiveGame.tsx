@@ -5308,6 +5308,7 @@ export default function LiveGame() {
 
         {displayedMatchCompleteWinner != null && (
           <LiveMatchCompleteOverlay
+            botKind={session?.botKind ?? null}
             showStudyLabLink={STUDY_LAB_LINKS_ENABLED}
             studySpotHref={studyButton?.href ?? null}
             visibleMatchWinner={displayedMatchCompleteWinner}

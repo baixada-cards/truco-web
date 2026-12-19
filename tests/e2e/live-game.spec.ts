@@ -1130,7 +1130,7 @@ function buildHeroLeadIntoVillainRaiseSession() {
   return session
 }
 
-async function mockStaticSession(page: Page, session: ReturnType<typeof buildWaitingTurnSession>) {
+async function mockStaticSession(page: Page, session: ReturnType<typeof buildWaitingTurnSession> | ReturnType<typeof buildFinishedMatchSession>) {
   await page.route('**/api/game/session', async (route) => {
     if (route.request().method() !== 'POST') {
       await route.continue()
@@ -7200,4 +7200,15 @@ test('The Solution records a finished 10–10 challenge once and keeps it separa
   await expect(page.locator('article h2')).toHaveText('The Solution')
   await expect(page.locator('header strong').first()).toHaveText('0')
   await expect(page.getByRole('button', { name: /The Solution/ })).toContainText('100%')
+})
+
+test('finished match shows the opponent from the completed deal', async ({ page }, info) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  const session = buildFinishedMatchSession({ winner: 0, heroScore: 12, villainScore: 8 })
+  await mockStaticSession(page, { ...session, botKind: 'helena' })
+  await startMockedMatch(page)
+  const overlay = page.getByTestId('match-complete-overlay')
+  await expect(overlay.locator('.mmc-tally')).toContainText('Helena')
+  await expect(overlay.locator('img')).toHaveAttribute('src', '/portraits/helena.png')
+  await page.screenshot({ animations: 'disabled', path: info.outputPath('helena.png') })
 })
