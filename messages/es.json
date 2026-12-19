@@ -572,6 +572,8 @@
       "elevenHand": "Tienes 11 puntos. Juega esta mano para disputar 3 puntos, o pliégate y cede 1 al oponente."
     },
     "roster": {
+      "choose": "Elige un rival",
+      "menu": "Menú",
       "forced": "Jugada obligada. Sin pérdida.",
       "pending": "Analizando la jugada…",
       "missing": "Sin valor publicado para esta jugada.",

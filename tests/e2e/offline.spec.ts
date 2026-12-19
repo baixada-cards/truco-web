@@ -25,10 +25,13 @@ for (const bot of ['bento', 'zeca', 'lucia', 'helena']) {
     await install(page, bot)
     await context.setOffline(true)
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await expect(page.getByTestId('live-game-launcher-bot-option-' + bot)).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.roster-players')).toHaveCount(0)
     const play = page.getByRole('button', { name: 'Play', exact: true })
     await play.click()
+    await expect(page.getByTestId('live-game-launcher-bot-option-' + bot)).toHaveAttribute('aria-pressed', 'true')
+    await page.getByTestId('launcher-back').click()
     await page.getByTestId('live-game-launcher-bot-option-solver').click()
+    await page.getByTestId('launcher-back').click()
     await play.click()
     await expect(page.getByTestId('live-game-launcher-bot-option-' + bot)).toHaveAttribute('aria-pressed', 'true')
     await page.screenshot({ path: info.outputPath('roster.png') })
@@ -56,6 +59,7 @@ for (const bot of ['bento', 'zeca', 'lucia', 'helena']) {
 
 test('all roster names fit inside their portrait buttons with the loaded typeface', async ({ page }) => {
   await install(page, 'bento')
+  await page.getByTestId('launcher-play').click()
   await page.locator('.roster-players').waitFor()
   for (const width of [320, 375, 390, 510, 640, 1280]) {
     await page.setViewportSize({ width, height: 800 })
@@ -73,6 +77,7 @@ test('reopens a saved game in an offline browser after restart', async ({ baseUR
   try {
     let page = await context.newPage()
     await install(page, 'bento')
+    await page.getByTestId('launcher-play').click()
     await page.getByRole('button', { name: 'Start Match' }).click()
     await expect(page).toHaveURL(/match=local-/)
     const url = page.url()
@@ -89,7 +94,7 @@ test('reopens a saved game in an offline browser after restart', async ({ baseUR
     await page.getByRole('button', { name: 'Delete' }).click()
     await expect(page.locator('article')).toHaveCount(0)
     await page.goto('/en')
-    await expect(page.getByRole('button', { name: 'Start Match' })).toBeEnabled()
+    await expect(page.getByTestId('launcher-play')).toBeEnabled()
     await page.screenshot({ path: info.outputPath('offline-mobile.png') })
   } finally {
     await context.close()
@@ -120,6 +125,7 @@ test('offline launcher keeps online opponents separate and allows switching to a
   await page.getByTestId('live-game-launcher-bot-option-solver').click()
   await expect(start).toBeDisabled()
   await expect(page.getByTestId('opponent-roster')).not.toContainText(/OpenAI|OpenRouter|Anthropic/)
+  await page.getByTestId('launcher-back').click()
   await page.getByRole('button', { name: 'Play', exact: true }).click()
   await page.getByTestId('live-game-launcher-bot-option-lucia').click()
   await start.click()
@@ -129,6 +135,7 @@ test('offline launcher keeps online opponents separate and allows switching to a
 test('two offline tabs cannot overwrite each other’s moves', async ({ page, context }) => {
   await install(page, 'bento')
   await context.setOffline(true)
+  await page.getByTestId('launcher-play').click()
   await page.getByTestId('live-game-launcher-start-button').click()
   await expect(page).toHaveURL(/match=local-/)
   const other = await context.newPage()
@@ -150,6 +157,7 @@ test('a browser with local play still sends the solved opponent to the server', 
   await page.route('**/api/game/session', route => route.fulfill({ status: 503, json: { code: 'ENGINE_UNAVAILABLE' } }))
   await install(page, 'solver')
   const request = page.waitForRequest('**/api/game/session')
+  await page.getByTestId('live-game-launcher-bot-option-solver').click()
   await page.getByTestId('live-game-launcher-start-button').click()
   expect((await request).postDataJSON().botKind).toBe('solver')
   await expect(page.getByTestId('live-session-failure')).toBeVisible()
@@ -163,6 +171,7 @@ test('unavailable storage reports a local failure without sending the deal onlin
   const requests: string[] = []
   page.on('request', request => { if (request.method() === 'POST') requests.push(request.url()) })
   await install(page, 'bento')
+  await page.getByTestId('launcher-play').click()
   await page.getByTestId('live-game-launcher-start-button').click()
   await expect(page.getByText('Cannot access saved games')).toBeVisible()
   expect(requests.filter(url => url.includes('/api/game/session'))).toEqual([])
@@ -175,7 +184,7 @@ test('first visit in English also installs Portuguese and Spanish tables and his
     await page.getByTestId('language-picker-launcher').getByRole('button').click()
     await page.getByTestId('language-picker-option-' + locale).click()
     await expect(page).toHaveURL(new RegExp('/' + locale + '$'))
-    await expect(page.getByTestId('live-game-launcher-start-button')).toBeEnabled()
+    await expect(page.getByTestId('launcher-play')).toBeEnabled()
   }
   await page.getByTestId('live-game-launcher-history-link').click()
   await expect(page.getByRole('heading', { name: 'Historial de partidas' })).toBeVisible()
@@ -183,6 +192,7 @@ test('first visit in English also installs Portuguese and Spanish tables and his
 
 test('quit dialog keeps the current opponent separate from the next choice', async ({ page }, info) => {
   await install(page, 'zeca')
+  await page.getByTestId('launcher-play').click()
   await page.getByRole('button', { name: 'Start Match' }).click()
   await page.getByTestId('live-game-settings-button').click()
   await page.getByTestId('live-game-new-match-button').click()
