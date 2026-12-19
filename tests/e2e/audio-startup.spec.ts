@@ -17,6 +17,7 @@ for (const mode of ['audible', 'muted', 'unavailable'] as const) {
     }, mode)
     await page.goto('/en')
     const attempts = () => page.evaluate(() => (window as Window & { contexts?: number }).contexts)
+    await page.getByTestId('launcher-play').click()
     const start = page.getByTestId('live-game-launcher-start-button')
     await expect(start).toBeEnabled()
     if (mode !== 'muted') await expect.poll(attempts).toBe(1)

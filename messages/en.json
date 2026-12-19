@@ -572,6 +572,8 @@
       "elevenHand": "You have 11 points. Play this hand to contest 3 points, or fold and give your opponent 1."
     },
     "roster": {
+      "choose": "Choose an opponent",
+      "menu": "Menu",
       "forced": "Forced move. No equity lost.",
       "pending": "Checking the last move…",
       "missing": "No Study value for this move.",

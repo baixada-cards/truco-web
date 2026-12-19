@@ -8,41 +8,19 @@
   text-align: center;
 }
 
-.roster .mmc-title { font-size: clamp(50px, 8vh, 76px); }
-.roster .mmc-eyebrow { margin-bottom: 3px; }
 .roster button, .roster select { cursor: pointer; }
-.roster a { color: inherit; text-decoration: none; }
-.roster-modes, .roster-line, .roster-start, .roster-players, .roster-result, .roster-form {
+.roster-line, .roster-start, .roster-players, .roster-result, .roster-form {
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
 
-.roster-modes {
-  margin: 18px 0;
-  border-block: 1px solid #855a2c;
-  justify-content: space-around;
-}
-
-.roster-modes > *, .roster-players button {
-  background: none;
-  border: 0;
-  border-radius: 0;
-  color: inherit;
-  padding: 0;
-  font: inherit;
-}
-
-.roster-modes > * {
-  padding: 11px 3px;
-  font: 600 14px/1.4 Inter, sans-serif;
-  color: #654222;
-}
-
-.roster-modes [aria-pressed="true"] { box-shadow: inset 0 -3px #754320; }
-.roster-modes [aria-disabled] { opacity: .58; }
 .roster-players { gap: clamp(3px, 1.6vw, 12px); }
 .roster-players button {
+  background: none;
+  border-radius: 0;
+  color: inherit;
+
   flex: 1;
   min-width: 0;
   padding: 7px 4px 5px;
@@ -67,8 +45,8 @@
   outline-offset: -4px;
 }
 
-.roster-players button:hover, .roster-modes button:hover { background-color: #a5752e18; }
-.roster button:focus-visible, .roster a:focus-visible { outline: 2px solid #854115; outline-offset: 1px; }
+.roster-players button:hover { background-color: #a5752e18; }
+.roster button:focus-visible { outline: 2px solid #854115; outline-offset: 1px; }
 .roster-solution { display: grid; justify-items: center; align-content: center; min-height: 145px; color: #72411b; }
 .roster-solution span { font: 500 72px/1 var(--ts-font-serif); font-variant-numeric: lining-nums; }
 .roster-solution em { font-size: 26px; }
@@ -85,37 +63,132 @@
 .roster-form .win { background-color: #72411b; }
 .roster-start { margin: 14px 0 10px; gap: 16px; }
 .roster-start .mmc-cta { flex: 1; width: auto; margin: 0; min-width: 0; }
-.roster-start a { color: #674322; font: 600 14px/1.4 Inter, sans-serif; }
-.roster-start a:hover, .roster-modes a:hover { text-decoration: underline; }
 .roster-status { font: 400 12px/1.4 Inter, sans-serif; color: #745130; }
 
 @media (width <= 500px) {
-  .roster-modes > *, .roster-line, .roster-start a { font-size: 12px; }
+  .roster-line { font-size: 12px; }
   .roster-players button { padding-inline: 2px; }
   .roster-start .mmc-cta { padding-inline: 8px; font-size: 14px; }
   .roster-form { display: none; }
   .roster-players img { max-height: 90px; }
 }
 
-.roster-modes button {
-  flex: 1;
-  color: #492c13;
-  font: 600 clamp(18px, 4vw, 25px)/1.1 var(--ts-font-serif);
-}
-.roster-modes button:nth-child(2) { flex: 1.35; }
-.roster-modes small {
-  display: block;
-  margin-top: 5px;
-  color: #744921;
-  font: 500 clamp(10px, 2.4vw, 13px)/1.25 Inter, sans-serif;
-}
-.roster-modes [aria-pressed="true"] { background: #a5752e18; }
 .roster-links {
   display: flex;
   justify-content: center;
   gap: 26px;
-  margin: 16px auto 10px;
-  color: #674322;
+  margin: 26px 0 0;
+  color: #ebd5ad;
   font: 600 13px/1.4 Inter, sans-serif;
 }
 .roster-links a:hover { text-decoration: underline; }
+
+
+.truco-home {
+  width: min(344px, calc(100vw - 56px));
+  text-align: center;
+  color: #f6e6c7;
+  text-shadow: 0 3px 10px #160800;
+  max-height: 100dvh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 30px 0;
+}
+
+.home-fan {
+  height: 150px;
+  display: grid;
+  place-items: start center;
+  filter: drop-shadow(0 10px 8px #12060099);
+  text-shadow: none;
+}
+
+.home-fan .fcard {
+  grid-area: 1 / 1;
+  transform-origin: center 134%;
+  box-shadow: 1px 2px 7px #17080088;
+}
+
+.home-fan .fcard:first-child { transform: rotate(-24deg); }
+.home-fan .fcard:nth-child(2) { z-index: 1; }
+.home-fan .fcard:last-child { transform: rotate(24deg); }
+
+.truco-home h1 {
+  margin: 14px 0 34px;
+  font: italic 500 clamp(94px, 15dvh, 146px)/.95 var(--ts-font-serif);
+  letter-spacing: -.045em;
+}
+
+.truco-home h1 span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+  font: 600 13px/1.4 Inter, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .47em;
+  color: #e3bc78;
+}
+
+.truco-home h1 span::before, .truco-home h1 span::after {
+  content: "";
+  width: 54px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #e3bc78);
+}
+.truco-home h1 span::after { transform: scaleX(-1); }
+
+.home-menu {
+  display: grid;
+  padding: 10px 24px;
+  outline: 1px solid #8a572b85;
+  outline-offset: -6px;
+  border-radius: 3px;
+  text-shadow: none;
+}
+
+.home-menu button {
+  position: relative;
+  padding: 0;
+  min-height: clamp(50px, 7.4dvh, 70px);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font: 600 clamp(26px, 3.65dvh, 34px)/1.1 var(--ts-font-serif);
+  color: #40220f;
+  cursor: pointer;
+}
+
+.home-menu button + button { border-top: 1px solid #80522f55; }
+.home-menu button:first-child { color: #842e1e; }
+.home-menu button:first-child::before, .home-menu button:first-child::after {
+  content: "♦";
+  display: inline-block;
+  font-size: 16px;
+  margin: 0 18px;
+  vertical-align: middle;
+}
+.home-menu button:hover, .home-menu button:focus-visible { background: #93542c18; color: #842e1e; }
+.home-menu button:active { background: #93542c30; }
+.roster-links a { color: inherit; text-decoration: none; padding: 8px; }
+
+.roster-back {
+  display: block;
+  padding: 8px 0;
+  font: 600 14px Inter, sans-serif;
+  background: transparent;
+  border: 0;
+  color: #704220;
+}
+.roster-heading { margin: 0 0 18px; font: italic 500 clamp(28px, 8.6vw, 44px)/1.12 var(--ts-font-serif); }
+@media (height < 690px) {
+  .home-fan { height: 106px; transform: scale(.7); transform-origin: top; }
+  .truco-home h1 { margin: 6px 0 16px; font-size: 84px; }
+  .truco-home .roster-links { margin-top: 10px; }
+}
+@media (height < 510px) {
+  .home-fan { display: none; }
+  .truco-home { padding: 8px 0; }
+  .truco-home h1 { font-size: 58px; }
+  .home-menu button { min-height: 44px; }
+}

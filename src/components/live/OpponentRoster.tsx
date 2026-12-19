@@ -1,5 +1,7 @@
 'use client'
 
+import { useSearchParams } from 'next/navigation'
+import { FrenchCard } from '../farol/FrenchCard'
 import { useEffect, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { PERSONAS, NEW_MATCH_DEALER_OPTIONS, type DealerChoice } from '../../lib/live-bot-selection'
@@ -27,37 +29,71 @@ export default function OpponentRoster({ selected, choose, dealer, setDealer, st
   const common = useTranslations('Common')
   const locale = useLocale()
   const [summary, setSummary] = useState<ScorebookSummary>()
-  const [practice, setPractice] = useState(false)
+  const params = useSearchParams()
+  const [mode, setMode] = useState<'play' | 'solution' | 'learn' | null>(() =>
+    params.get('bot') === 'solver' ? 'solution' : null)
   const [last, setLast] = useState<ScorebookOpponent>('bento')
   useEffect(() => {
+    if (!mode || summary) return
     let active = true
     listScorebook().then(matches => {
       if (active) setSummary(summarizeScorebook(matches))
     }).catch(() => undefined)
     return () => { active = false }
-  }, [])
+  }, [mode, summary])
+  useEffect(() => {
+    if (!mode) return
+    const back = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) setMode(null)
+    }
+    window.addEventListener('keydown', back)
+    return () => window.removeEventListener('keydown', back)
+  }, [mode])
   const record = summary?.opponents[selected]
-  const solved = selected === 'solver'
-  const learning = solved && practice
+  const solved = mode !== 'play'
+  const learning = mode === 'learn'
   const label = bot(`kind.${selected}.label`)
-  const pick = (kind: ScorebookOpponent) => {
-    if (kind === 'solver' && !solved) setLast(selected)
-    choose(kind)
+  const openMode = (next: NonNullable<typeof mode>) => {
+    if (next === 'play') {
+      if (selected === 'solver') choose(last)
+    } else if (selected !== 'solver') {
+      setLast(selected)
+      choose('solver')
+    }
+    setMode(next)
   }
+
+  if (!mode) return (
+    <div className="truco-home" data-testid="truco-home">
+      <LanguagePicker variant="launcher" />
+      <div className="home-fan" aria-hidden="true">
+        <FrenchCard rank={7} suit="copas" />
+        <FrenchCard rank={1} suit="espadas" />
+        <FrenchCard rank={4} suit="paus" />
+      </div>
+      <h1><span>Baixada</span>Truco</h1>
+      <nav className="home-menu ts-atlas-paper" aria-label={launcher('ariaLabel')}>
+        <button type="button" aria-label={t('play')} data-testid="launcher-play" onClick={() => openMode('play')}>{t('play')}</button>
+        <button type="button" data-testid="live-game-launcher-bot-option-solver" onClick={() => openMode('solution')}>{bot('kind.solver.label')}</button>
+        <button type="button" data-testid="launcher-learn" onClick={() => openMode('learn')}>{t('learn')}</button>
+      </nav>
+      <div className="roster-links">
+        <a href={`/${locale}/history`} data-testid="live-game-launcher-history-link">{t('book')} →</a>
+        {study && (online
+          ? <a href={`/${locale}/lab/study`} data-testid="live-game-launcher-lab-link">{t('study')}</a>
+          : <span aria-disabled="true">{t('study')}</span>)}
+      </div>
+    </div>
+  )
+
   return (
     <div className="mmc-slab ts-atlas-paper roster" data-testid="opponent-roster">
-      <LanguagePicker variant="launcher" />
-      <div className="mmc-eyebrow">Baixada</div>
-      <h1 className="mmc-title">Truco</h1>
-      <nav className="roster-modes">
-        <button type="button" aria-label={t('play')} aria-pressed={!solved} onClick={() => solved && pick(last)}>{t('play')}<small>{t('local')}</small></button>
-        <button type="button" aria-pressed={solved && !learning} data-testid="live-game-launcher-bot-option-solver" onClick={() => { setPractice(false); pick('solver') }}>{bot('kind.solver.label')}<small>{t('endgame')}</small></button>
-        <button type="button" aria-pressed={learning} data-testid="launcher-learn" onClick={() => { setPractice(true); pick('solver') }}>{t('learn')}<small>{t('feedback')}</small></button>
-      </nav>
-      {solved ? <div className="roster-solution"><span>10 × 10</span><em>{learning ? t('learnTitle') : label}</em></div> :
+      <button type="button" className="roster-back" data-testid="launcher-back" onClick={() => setMode(null)}>← {t('menu')}</button>
+      <h1 className="roster-heading">{learning ? t('learn') : solved ? bot('kind.solver.label') : t('choose')}</h1>
+      {solved ? <div className="roster-solution"><span>10 × 10</span>{learning && <em>{t('learnTitle')}</em>}</div> :
         <div className="roster-players" role="group" aria-label={launcher('opponent')}>
           {PERSONAS.map(kind => <button key={kind} type="button" aria-pressed={kind === selected}
-            data-testid={`live-game-launcher-bot-option-${kind}`} onClick={() => pick(kind)}>
+            data-testid={`live-game-launcher-bot-option-${kind}`} onClick={() => choose(kind)}>
             <img src={`/portraits/${kind}.png`} alt="" width="128" height="128" />
             <span>{bot(`kind.${kind}.label`)}</span>
           </button>)}
@@ -80,15 +116,9 @@ export default function OpponentRoster({ selected, choose, dealer, setDealer, st
         </select>
       </label>
       <div className="roster-start">
-        <button type="button" className="mmc-cta" aria-label={learning ? t('practice') : launcher('startAria')} data-testid="live-game-launcher-start-button" disabled={disabled} onClick={() => void start(learning)}>
+        <button type="button" className="mmc-cta" aria-label={learning ? t('practice') : launcher('startAria')} data-testid="live-game-launcher-start-button" disabled={disabled || solved !== (selected === 'solver')} onClick={() => void start(learning)}>
           {learning ? t('practice') : solved ? launcher('start') : t('playName', { name: label })}
         </button>
-      </div>
-      <div className="roster-links">
-        <a href={`/${locale}/history`} data-testid="live-game-launcher-history-link">{t('book')} →</a>
-        {study && (online
-          ? <a href={`/${locale}/lab/study`} data-testid="live-game-launcher-lab-link">{t('study')}</a>
-          : <span aria-disabled="true">{t('study')}</span>)}
       </div>
       <div className="roster-status" data-testid="live-match-connection-note" role="status">{status}</div>
     </div>
