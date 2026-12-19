@@ -26,6 +26,11 @@ export function formatLiveSeatLabel(seat: Seat | null | undefined, humanPlayer: 
 
 function botKindLabel(botKind: BotKind | null | undefined) {
   switch (botKind) {
+    case 'bento': return 'Augusto'
+    case 'zeca': return 'Dante'
+    case 'lucia': return 'Clara'
+    case 'helena': return 'Helena'
+    case 'solver': return 'The Solution'
     case 'random': return 'Random'
     case 'simple': return 'Simple'
     case 'heuristic': return 'Heuristic'
@@ -57,7 +62,7 @@ export function formatLiveBotSummary(
     parts.push(botProfileLabel(session.botProfile))
   } else if (session.botModel) {
     parts.push(session.botModel)
-  } else if (session.botProfile) {
+  } else if (session.botProfile && !['bento', 'zeca', 'lucia', 'helena', 'solver'].includes(session.botKind)) {
     parts.push(botProfileLabel(session.botProfile))
   }
 

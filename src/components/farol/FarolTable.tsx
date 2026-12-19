@@ -145,6 +145,7 @@ function ScoreRailTally({ score }: { score: number }) {
 
 function ScoreRail({
   active,
+  opponentName,
   connectionStatus,
   heroScore,
   villainScore,
@@ -162,6 +163,7 @@ function ScoreRail({
   scoreCelebration,
 }: {
   active: boolean
+  opponentName?: string
   connectionStatus?: string | null
   heroScore: number
   villainScore: number
@@ -252,7 +254,7 @@ function ScoreRail({
           >
             {villainScore}
           </span>
-          <span className="ft-score-rail-name">{tCommon('them')}</span>
+          <span className="ft-score-rail-name">{opponentName ?? tCommon('them')}</span>
         </div>
 
         <span className="ft-score-rail-goal">{tTable('to', { score: to })}</span>
@@ -342,6 +344,7 @@ export function FarolTable({
   onSettingsClick,
   settingsOpen,
   settingsAlert,
+  opponentName,
   connectionStatus,
   devControlsButton,
   studyButton,
@@ -407,6 +410,7 @@ export function FarolTable({
   onSettingsClick: () => void
   settingsOpen: boolean
   settingsAlert: boolean
+  opponentName?: string
   connectionStatus?: string | null
   devControlsButton?: FarolDockButton | null
   studyButton?: FarolStudyButtonState | null
@@ -847,6 +851,7 @@ export function FarolTable({
       >
       <ScoreRail
         active={scorepadRailVisible}
+        opponentName={opponentName}
         connectionStatus={connectionStatus}
         heroScore={heroScore}
         villainScore={villainScore}
@@ -878,6 +883,7 @@ export function FarolTable({
           aria-hidden={scorepadRailVisible}
         >
           <ScorePad
+            opponentName={opponentName}
             hero={heroScore}
             villain={villainScore}
             dealerSide={dealerSide}

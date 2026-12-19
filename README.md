@@ -114,7 +114,14 @@ are best effort. No API responses, match URLs or provider credentials are
 stored in the service worker cache. A successful installation exposes
 `document.documentElement.dataset.offlineShell === "ready"`.
 
-New Random, Simple and Heuristic games use the [Rust bridge](offline-engine/README.md)
+Augusto, Dante, Clara and Helena play full matches offline. Their strategy version
+and match-scoped observations survive a reload. The launcher shows each
+opponent's record. The scorebook keeps solved 10–10 challenges separate from
+full matches and excludes custom Study Lab starts. Hosted records contain
+public plays, scores and player decision counts only. The LLM picker is
+available with development controls. Older local saves can still resume.
+
+The four opponents use the [Rust bridge](offline-engine/README.md)
 in a dedicated worker. See its README for rebuilding or updating the pinned
 engine and bots. Browsers lacking workers, WebAssembly or IndexedDB use the
 hosted path when connected. Enabling the development controls also selects

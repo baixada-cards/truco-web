@@ -4889,10 +4889,9 @@ test('settings drawer groups the relocated bot, playback, provider, and shortcut
   await expect(settingsBotPickerTrigger).not.toContainText('Balanced profile')
 
   await settingsBotPickerTrigger.click()
-  await page.getByTestId('live-game-bot-option-openai').click()
-
-  await expect(drawer.getByRole('button', { name: 'Reload LLM Options' })).toBeVisible()
-  await expect(drawer.getByRole('button', { name: 'Use Heuristic Instead' })).toBeVisible()
+  await expect(page.getByTestId('live-game-bot-option-openai')).toHaveCount(0)
+  await expect(drawer.getByRole('button', { name: 'Reload LLM Options' })).toHaveCount(0)
+  await settingsBotPickerTrigger.click()
 
   await drawer.getByTestId('live-settings-section-shortcuts-toggle').click()
   await expect(playbackPanel).toBeVisible()
@@ -7388,3 +7387,29 @@ for (const opponentLeads of [true, false]) {
     await page.locator('.live-arena__board').screenshot({ path: testInfo.outputPath('settled.png') })
   })
 }
+
+test('The Solution records a finished 10–10 challenge once and keeps it separate from full games', async ({ page }) => {
+  const opening = buildWaitingTurnSession({ score: { '0': 10, '1': 10 } })
+  opening.botKind = 'solver'
+  const result = buildFinishedMatchSession({ winner: 0, heroScore: 12, villainScore: 10 })
+  result.botKind = 'solver'
+  result.matchId = opening.matchId
+  await page.addInitScript(() => {
+    localStorage.setItem('truco-live-match-setup-v1', JSON.stringify({ selectedBotKind: 'solver' }))
+  })
+  await page.route('**/api/game/session/solver-bot', route => route.fulfill({ json: { enabled: true, profiles: 225 } }))
+  await page.route('**/api/game/session', route => route.fulfill({ json: opening }))
+  await page.route(`**/api/game/session/${opening.matchId}{,/resume}`, route => route.fulfill({ json: result }))
+  await page.goto('/en')
+  await page.getByTestId('live-game-launcher-start-button').click()
+  await expect(page).toHaveURL(new RegExp(opening.matchId))
+  await page.reload()
+  await expect(page.getByTestId('score-row-hero')).toHaveAttribute('data-score-points', '12')
+  await page.reload()
+  await expect(page.getByTestId('score-row-hero')).toHaveAttribute('data-score-points', '12')
+  await page.goto('/en/history')
+  await expect(page.locator('article')).toHaveCount(1)
+  await expect(page.locator('article h2')).toHaveText('The Solution')
+  await expect(page.locator('header strong').first()).toHaveText('0')
+  await expect(page.getByRole('button', { name: /The Solution/ })).toContainText('100%')
+})

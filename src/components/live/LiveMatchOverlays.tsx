@@ -6,7 +6,7 @@ import type { BotKind, BotProfile, LlmProviderCatalog } from '../../lib/session-
 import type { DealerChoice, Seat } from '../../lib/live-bot-selection'
 import type { OverlayMenuId } from '../../lib/use-live-panel-layout'
 import {
-  BOT_KIND_OPTIONS,
+  opponentOptions,
   BOT_PROFILE_OPTIONS,
   NEW_MATCH_DEALER_OPTIONS,
   findLlmProviderCatalog,
@@ -14,6 +14,8 @@ import {
   isLocalOpponent,
   resolvePreferredLlmModel,
 } from '../../lib/live-bot-selection'
+import OpponentRoster from './OpponentRoster'
+import { isPersona } from '../../lib/live-bot-selection'
 import { LanguagePicker } from './LanguagePicker'
 
 import './LiveMatchOverlays.css'
@@ -116,8 +118,8 @@ function CarvedMenuOption({
 }
 
 function titleScreenBotOptions(llmProviders: LlmProviderCatalog[], solverAvailable: boolean, isBrowserOnline: boolean) {
-  if (!isBrowserOnline) return BOT_KIND_OPTIONS
-  return BOT_KIND_OPTIONS.filter((kind) => {
+  if (!isBrowserOnline) return opponentOptions()
+  return opponentOptions().filter((kind) => {
     if (kind === 'solver') return solverAvailable
     return !isLlmBotKind(kind) || Boolean(findLlmProviderCatalog(llmProviders, kind)?.enabled)
   })
@@ -167,6 +169,10 @@ function CarvedLauncherSetupFields({
   const botKindSummaryText = (kind: BotKind) => {
     if (!isBrowserOnline && !isLocalOpponent(kind)) return tConnection('requiresInternet')
     switch (kind) {
+      case 'bento':
+      case 'zeca':
+      case 'lucia':
+      case 'helena':
       case 'random':
       case 'simple':
         return tBot(`kind.${kind}.summary`)
@@ -419,6 +425,11 @@ export function LiveLauncherOverlay({
       aria-label={t('ariaLabel')}
       data-testid="live-game-launcher-screen"
     >
+      {isPersona(setup.selectedBotKind) || (setup.selectedBotKind === 'solver' && opponentOptions().includes('bento')) ?
+        <OpponentRoster selected={setup.selectedBotKind} choose={setup.handleBotKindChange}
+          dealer={setup.dealerChoice} setDealer={setup.selectNewMatchDealerChoice}
+          start={startLauncherMatch} disabled={matchStartDisabled} study={showStudyLabLink}
+          online={setup.isBrowserOnline} status={setup.providerStatusCopy} /> :
       <div className="mmc-slab ts-atlas-paper match-setup-card--launcher">
         <div className="mmc-eyebrow">{t('eyebrow')}</div>
         <h1 className="mmc-title">{t('title')}</h1>
@@ -453,7 +464,7 @@ export function LiveLauncherOverlay({
             <span className="mmc-lab-link is-disabled" aria-disabled="true">{t('studyLabOffline')}</span>
           ))}
         </div>
-      </div>
+      </div>}
     </div>
   )
 }
@@ -679,6 +690,10 @@ function ReplaceLiveMatchStatus({ status }: { status: LiveReplaceMatchStatus }) 
   const tBot = useTranslations('Bot')
   const botKindText = (kind: BotKind | null) => {
     switch (kind) {
+      case 'bento':
+      case 'zeca':
+      case 'lucia':
+      case 'helena':
       case 'random':
       case 'simple':
       case 'heuristic':
@@ -779,6 +794,10 @@ function ReplaceMatchSetupFields({
   const botKindSummaryText = (kind: BotKind) => {
     if (!isBrowserOnline && !isLocalOpponent(kind)) return tConnection('requiresInternet')
     switch (kind) {
+      case 'bento':
+      case 'zeca':
+      case 'lucia':
+      case 'helena':
       case 'random':
       case 'simple':
         return tBot(`kind.${kind}.summary`)

@@ -22,6 +22,7 @@ export type RecentLiveMatchDisplay = {
 export const RECENT_LIVE_MATCH_STORAGE_KEY = 'truco-live-recent-match-v1' // gitleaks:allow — browser storage key, not a credential
 
 const botKinds = new Set<BotKind>([
+  'bento', 'zeca', 'lucia', 'helena',
   'random',
   'simple',
   'heuristic',
@@ -33,6 +34,10 @@ const botKinds = new Set<BotKind>([
 
 function titleBotKind(botKind: BotKind) {
   switch (botKind) {
+    case 'bento': return 'Augusto'
+    case 'zeca': return 'Dante'
+    case 'lucia': return 'Clara'
+    case 'helena': return 'Helena'
     case 'random': return 'Random'
     case 'simple': return 'Simple'
     case 'heuristic': return 'Heuristic'
@@ -60,7 +65,7 @@ export function formatRecentOpponent(
     return `${titleBotKind(session.botKind)} · ${profileLabel(session.botProfile)}`
   }
 
-  if (session.botProfile) {
+  if (session.botProfile && !['bento', 'zeca', 'lucia', 'helena', 'solver'].includes(session.botKind)) {
     return `${titleBotKind(session.botKind)} · ${profileLabel(session.botProfile)}`
   }
 

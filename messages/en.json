@@ -61,6 +61,26 @@
       "unknown": {
         "label": "Unknown",
         "description": "Choose how they should play the next match."
+      },
+      "bento": {
+        "label": "Augusto",
+        "summary": "The straight shooter",
+        "description": "His raises usually mean he has the cards."
+      },
+      "zeca": {
+        "label": "Dante",
+        "summary": "The bully",
+        "description": "He’ll call Truco just to see if you flinch."
+      },
+      "lucia": {
+        "label": "Clara",
+        "summary": "The trapper",
+        "description": "She lets you raise before showing her strength."
+      },
+      "helena": {
+        "label": "Helena",
+        "summary": "The reader",
+        "description": "She learns when you fold and when you push back."
       }
     },
     "profile": {
@@ -120,7 +140,7 @@
       "localPreparing": "Plays on this device. Preparing offline access…",
       "localUnavailable": "Plays on this device. Offline reload is unavailable.",
       "onlineReady": "This opponent plays online.",
-      "onlineOnly": "This opponent needs an internet connection. Choose Random, Simple or Heuristic to play offline.",
+      "onlineOnly": "This opponent needs a connection.",
       "requiresInternet": "Internet connection required.",
       "offlineBadge": "Offline"
     },
@@ -550,6 +570,18 @@
       "raise": "They raised to {raisedTo}. Accept to play for {raisedTo} points, raise again to {reraiseTo}, or fold — they take {foldGives}.",
       "raiseMax": "They raised to {raisedTo}. Accept to play for {raisedTo} points, or fold — they take {foldGives}.",
       "elevenHand": "You have 11 points. Play this hand to contest 3 points, or fold and give your opponent 1."
+    },
+    "roster": {
+      "play": "Play",
+      "study": "Study",
+      "book": "Scorebook",
+      "record": "Your record",
+      "none": "No matches yet",
+      "full": "Full match to 12",
+      "playName": "Play {name}",
+      "solution": "The Solution",
+      "online": "Online from 10 × 10",
+      "offline": "This opponent needs a connection."
     }
   },
   "Study": {
