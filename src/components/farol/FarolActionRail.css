@@ -340,6 +340,7 @@
   .td-rail .td-rail-inner:not(.is-answering) { padding-inline: 12px; }
   .td-rail .td-rail-section-left { gap: 8px; }
   .td-rail-slot-legal { min-width: 60px; }
-  .td-rail:has(.td-hide-choices) .td-rail-section-right { display: none; }
+  .td-rail:has(.td-hide-choices) .td-rail-section-right,
+  .td-rail:has(.td-hide-choices) .td-rail-slot-legal { display: none; }
   .td-rail:has(.td-hide) .td-hide { order: -1; }
 }

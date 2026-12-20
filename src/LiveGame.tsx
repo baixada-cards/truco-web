@@ -3291,7 +3291,7 @@ export default function LiveGame() {
     raiseTo: (stake) => tActions('raiseTo', { stake }),
   })
   const stakePegRefuseActionLabel = stakePegRefuseAction ? tActions('foldTitle') : null
-  const shortcutGroupedActions = stakeAcceptTransitionActive && grouped
+  const availableGroupedActions = stakeAcceptTransitionActive && grouped
     ? { ...grouped, raise: undefined }
     : grouped
 
@@ -4688,7 +4688,7 @@ export default function LiveGame() {
     isAutoStartingHand,
     isDealingCards,
     heroCardSlots: heroShortcutSlots,
-    groupedActions: shortcutGroupedActions,
+    groupedActions: availableGroupedActions,
     settingsDrawerOpen,
     strengthGuideAvailable,
     gameShortcutsBlocked: Boolean(
@@ -4973,7 +4973,7 @@ export default function LiveGame() {
                       responses={responses}
                       disabled={!canAct || stakeAcceptTransitionActive}
                       displayedStake={displayedStake}
-                      raiseAction={grouped?.raise}
+                      raiseAction={availableGroupedActions?.raise}
                       concedeHandAction={grouped?.concedeHand}
                       isPending={isPending}
                       onAct={(action) => { void act(action) }}
@@ -5201,6 +5201,8 @@ export default function LiveGame() {
 
         {displayedMatchCompleteWinner != null && (
           <LiveMatchCompleteOverlay
+            matchId={!isDevMatchCompleteScreen && session && (isLocalMatch(session.matchId) || session.botKind === 'solver')
+              ? session.matchId : undefined}
             botKind={session?.botKind ?? null}
             showStudyLabLink={STUDY_LAB_LINKS_ENABLED}
             studySpotHref={studyButton?.href ?? null}

@@ -679,7 +679,9 @@
   outline: 2px solid #8d351c;
   outline-offset: -1px;
 }
+.sg3-rcard[data-held] .sg3-rcard-rank { font-size: 18px; }
 .sg3-suits {
+  margin-top: 3px;
   color: #73270e;
   font: 12px/1 var(--font-serif);
   letter-spacing: -0.04em;

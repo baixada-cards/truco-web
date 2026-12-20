@@ -1383,15 +1383,10 @@
     calc(100% - var(--ft-mobile-rail-height) - var(--ft-mobile-hero-card-h) - 98px)
   );
   --ft-mobile-deck-scale: 0.62;
-  --ft-mobile-deck-top: clamp(72px, 12vh, 98px);
+  --ft-mobile-deck-top: min(82px, var(--ft-mobile-played-top) - 98px);
   --ft-mobile-deck-right: calc(env(safe-area-inset-right, 0px) + 8px);
   --ft-mobile-villain-hand-offset-x: clamp(-36px, -8vw, -20px);
   height: 100%;
-}
-
-.app-shell[data-compact-play="true"] .live-arena .ft-root-dealer-villain,
-.app-shell[data-compact-play="true"] .live-arena .ft-root-dealer-hero {
-  --ft-mobile-deck-top: clamp(72px, 12vh, 98px);
 }
 
 .app-shell[data-compact-play="true"] .live-arena .ft-root .ft-deck-slot {
@@ -1399,7 +1394,7 @@
   right: var(--ft-mobile-deck-right);
   z-index: 1;
   transform: scale(var(--ft-mobile-deck-scale));
-  transform-origin: center right;
+  transform-origin: top right;
   transition:
     top 520ms cubic-bezier(.18, .78, .22, 1),
     right 520ms cubic-bezier(.18, .78, .22, 1),
@@ -1465,9 +1460,7 @@
   .app-shell[data-compact-play="true"] .live-arena .ft-root {
     --ft-mobile-rail-height: 76px;
     --ft-mobile-hero-hand-bottom: calc(var(--ft-mobile-rail-height) + 10px);
-    --ft-mobile-played-card-w: clamp(56px, 17vw, 66px);
-    --ft-mobile-played-top: clamp(126px, 23vh, 150px);
-    --ft-mobile-played-pair-height: clamp(118px, 24vh, 146px);
+    --ft-mobile-played-top: 126px;
   }
 
   .app-shell[data-compact-play="true"] .live-arena .ft-root .td-rail {
@@ -1494,10 +1487,22 @@
   }
 }
 
+/* Keep the deck above trick three. Fit both played cards into the space
+   between the opponent's hand and the peg, including their slight rotation. */
 @media (max-height: 740px) {
-  .app-shell[data-compact-play="true"] .live-arena .ft-root-dealer-villain,
-  .app-shell[data-compact-play="true"] .live-arena .ft-root-dealer-hero {
-    --ft-mobile-deck-top: clamp(64px, 11vh, 88px);
+  .app-shell[data-compact-play="true"] .live-arena .ft-root {
+    --ft-mobile-stake-top: calc(100dvh - var(--ft-mobile-hero-hand-bottom) - var(--ft-mobile-hero-card-h) - 74px);
+    --ft-mobile-played-card-w: min(clamp(60px, 20vw, 78px), (var(--ft-mobile-stake-top) - var(--ft-mobile-played-top) - 16px) / 3);
+    --ft-mobile-played-pair-height: calc(3 * var(--ft-mobile-played-card-w));
+    --ft-mobile-deck-top: 64px;
+    --ft-mobile-deck-scale: .55;
+  }
+}
+
+@media (max-height: 620px) {
+  .app-shell[data-compact-play="true"] .live-arena .ft-root {
+    --ft-mobile-deck-top: 57px;
+    --ft-mobile-deck-scale: .44;
   }
 }
 

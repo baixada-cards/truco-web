@@ -462,6 +462,7 @@ function Portrait({ kind }: { kind: BotKind | null }) {
 }
 
 export function LiveMatchCompleteOverlay({
+  matchId,
   botKind,
   showStudyLabLink,
   studySpotHref,
@@ -476,6 +477,7 @@ export function LiveMatchCompleteOverlay({
   requestChangeOpponent,
   dismissMatchCompleteOverlay,
 }: {
+  matchId?: string
   showStudyLabLink: boolean
   studySpotHref?: string | null
   botKind: BotKind | null
@@ -567,7 +569,7 @@ export function LiveMatchCompleteOverlay({
 
         <nav className="paper-links">
           <button type="button" onClick={mainMenu}>← {menu('mainMenu')}</button>
-          <a href={`/${locale}/history`}>{menu('book')}</a>
+          <a href={`/${locale}/history${matchId ? '#match=' + encodeURIComponent(matchId) : ''}`}>{menu('book')}</a>
           {showStudyLabLink && (
             <a href={studySpotHref ?? `/${locale}/lab/study`} data-testid="match-complete-lab-link"
               title={studySpotHref ? t('studyLastHand') : t('studyLab')}>{menu('study')} ↗</a>

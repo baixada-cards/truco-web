@@ -23,14 +23,6 @@ async function ensureLauncherReady(page: Page) {
   await expect(startButton).toBeVisible()
 }
 
-async function dismissFirstRunDeckPickerIfVisible(page: Page) {
-  const picker = page.getByTestId('first-run-deck-picker')
-  if (await picker.isVisible({ timeout: 2_000 }).catch(() => false)) {
-    await page.getByTestId('deck-picker-french').click()
-    await expect(picker).toHaveCount(0)
-  }
-}
-
 function cloneJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
 }
@@ -769,7 +761,6 @@ async function mockActionSequenceMatch(page: Page, options: {
 test('villain opening lead waits after the deal finishes before playing a card', async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({
-      deckPickerCompleted: true,
     }))
   })
   await mockStaticSession(page, buildOpeningVillainLeadSession())
@@ -778,7 +769,6 @@ test('villain opening lead waits after the deal finishes before playing a card',
   await installOpeningVillainActionProbe(page)
 
   await page.getByRole('button', { name: 'Start Match' }).click()
-  await dismissFirstRunDeckPickerIfVisible(page)
 
   await page.waitForFunction(() => {
     const timings = (window as typeof window & {
@@ -803,7 +793,6 @@ test('villain opening lead waits after the deal finishes before playing a card',
 test('villain opening raise waits after the deal finishes before showing stake fx', async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({
-      deckPickerCompleted: true,
     }))
   })
   await mockStaticSession(page, buildOpeningVillainRaiseSession())
@@ -812,7 +801,6 @@ test('villain opening raise waits after the deal finishes before showing stake f
   await installOpeningVillainActionProbe(page)
 
   await page.getByRole('button', { name: 'Start Match' }).click()
-  await dismissFirstRunDeckPickerIfVisible(page)
 
   await page.waitForFunction(() => {
     const timings = (window as typeof window & {
@@ -838,7 +826,6 @@ test('villain opening raise waits after the deal finishes before showing stake f
 test('bot eleven-hand decision resumes after the deal and a short read beat', async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({
-      deckPickerCompleted: true,
     }))
   })
   const { botTurnsRequests } = await mockDeferredBotElevenMatch(page)
@@ -847,7 +834,6 @@ test('bot eleven-hand decision resumes after the deal and a short read beat', as
   await installOpeningVillainActionProbe(page)
 
   await page.getByRole('button', { name: 'Start Match' }).click()
-  await dismissFirstRunDeckPickerIfVisible(page)
 
   await expect(page.getByTestId('deal-overlay-card')).toBeVisible()
   await expect.poll(() => botTurnsRequests.length, { timeout: 6_000 }).toBe(1)
@@ -865,7 +851,6 @@ test('bot eleven-hand decision resumes after the deal and a short read beat', as
 test('villain response overlay starts only after the hero card settles on the table', async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({
-      deckPickerCompleted: true,
     }))
   })
   await mockActionSequenceMatch(page, {
@@ -875,7 +860,6 @@ test('villain response overlay starts only after the hero card settles on the ta
   await page.goto('/')
   await ensureLauncherReady(page)
   await page.getByRole('button', { name: 'Start Match' }).click()
-  await dismissFirstRunDeckPickerIfVisible(page)
 
   await expect(page.locator('.table-status')).toContainText('Your turn')
 
@@ -950,7 +934,6 @@ test('villain final card animates after hero accepts a third-round raise', async
   await page.setViewportSize({ width: 375, height: 812 })
   await page.addInitScript(() => {
     window.localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({
-      deckPickerCompleted: true,
     }))
   })
   await mockActionSequenceMatch(page, {
@@ -960,7 +943,6 @@ test('villain final card animates after hero accepts a third-round raise', async
   await page.goto('/')
   await ensureLauncherReady(page)
   await page.getByRole('button', { name: 'Start Match' }).click()
-  await dismissFirstRunDeckPickerIfVisible(page)
 
   const accept = page.getByTestId('decision-strip').getByRole('button', { name: 'Accept', exact: true })
   await expect(accept).toBeVisible()

@@ -85,7 +85,6 @@ export function Card({
     isHeroCard && card?.hidden ? 'hero-hidden' : '',
     handAffordance === 'playable' ? 'is-playable' : '',
     handAffordance === 'inactive' ? 'is-inactive' : '',
-    onHide ? 'is-foldable' : '',
     cardSize === 'sm' ? 'card-size-sm' : '',
     cardSize === 'md' ? 'card-size-md' : '',
     glow ? 'winner-glow' : '',

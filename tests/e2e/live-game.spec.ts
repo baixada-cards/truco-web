@@ -3693,7 +3693,6 @@ test('wide Farol scorepad rolls into the top rail and unrolls again', async ({ p
 test('hand end payoff highlights the winning trace row and transfers stake into score', async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({
-      deckPickerCompleted: true,
     }))
   })
   await mockHandEndPayoffMatch(page)
@@ -3951,7 +3950,7 @@ for (const fastMode of [false, true]) {
   for (const actionDelayMs of [0, 350, 900]) {
     test(`card timing ${fastMode ? 'fast' : 'normal'} with ${actionDelayMs}ms response delay`, async ({ page }, testInfo) => {
       await page.addInitScript((fastMode) => {
-        window.localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({ deckPickerCompleted: true, fastMode }))
+        window.localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({ fastMode }))
       }, fastMode)
       await mockActionSequenceMatch(page, {
         initialSession: buildHeroLeadReadySession(),
@@ -4061,7 +4060,7 @@ test('slow card response reveals a villain raise without restarting hero motion'
 for (const fastMode of [false, true]) {
   test(`next deal pending feedback in ${fastMode ? 'fast' : 'normal'} mode`, async ({ page }, testInfo) => {
     await page.addInitScript((fastMode) => {
-      window.localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({ deckPickerCompleted: true, fastMode }))
+      window.localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({ fastMode }))
     }, fastMode)
     const finished = buildHandEndPayoffResolvedSession()
     const next = buildWaitingTurnSession({ dealer: 1, score: finished.publicView.score })
@@ -5231,7 +5230,6 @@ test('strength guide shows the v3 pocket paper and recovers from the folded peek
 test('strength guide tab shortcut yields to an active user gameplay shortcut', async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({
-      deckPickerCompleted: true,
       shortcutsEnabled: true,
       shortcuts: {
         play_card_1: 'Tab',
@@ -5835,10 +5833,12 @@ test('responsive Farol arena keeps active slots inside the tabletop on a narrow 
   expect(geometry.deck.bottom).toBeLessThanOrEqual(geometry.heroHand.top - 8)
 })
 
-test('compact iPhone mini keeps third-round deck and table peg clear of played cards', async ({ page }) => {
+test('compact iPhone mini keeps third-round deck and table peg clear of played cards', async ({ page }, info) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await mockStaticSession(page, buildOpponentThirdCardPlayedSession())
   await startMockedMatch(page)
+  await expect(activeOpponentTableSlot(page).locator('.card')).toBeVisible()
+  await expect(page.locator('.ft-played-slot .card')).toHaveCount(5)
   await waitForMotionOverlaysToSettle(page)
   await waitForFarolIntroToSettle(page)
 
@@ -5883,14 +5883,17 @@ test('compact iPhone mini keeps third-round deck and table peg clear of played c
 
   expect(geometry.stake!.bottom).toBeLessThanOrEqual(geometry.heroHand!.top - 8)
 
-  await page.setViewportSize({ width: 320, height: 568 })
-  await expect.poll(async () => {
-    const pegBox = await page.locator('.ft-stake .peg').boundingBox()
-    const deckBox = await page.locator('.ft-deck-slot').boundingBox()
-    const cards = await page.locator('.ft-played-slot .card, .ft-hero-hand .card').all()
-    const cardBoxes = await Promise.all(cards.map(card => card.boundingBox()))
-    return Boolean(pegBox && deckBox && cardBoxes.every(box => !box || (!boxesOverlap(pegBox, box) && !boxesOverlap(deckBox, box))))
-  }).toBe(true)
+  for (const [width, height] of [[320, 568], [375, 667], [390, 640], [360, 730], [390, 844]]) {
+    await page.setViewportSize({ width, height })
+    await expect.poll(async () => {
+      const pegBox = await page.locator('.ft-stake .peg').boundingBox()
+      const deckBox = await page.locator('.ft-deck-slot').boundingBox()
+      const cards = await page.locator('.ft-played-slot .card, .ft-hero-hand .card').all()
+      const cardBoxes = await Promise.all(cards.map(card => card.boundingBox()))
+      return Boolean(pegBox && deckBox && cardBoxes.every(box => !box || (!boxesOverlap(pegBox, box) && !boxesOverlap(deckBox, box))))
+    }).toBe(true)
+    await page.screenshot({ animations: 'disabled', path: info.outputPath(`third-round-${height}.png`) })
+  }
 })
 
 for (const target of [
@@ -7208,7 +7211,8 @@ for (const opponentLeads of [true, false]) {
   })
 }
 
-test('The Solution records a finished 10–10 challenge once and keeps it separate from full games', async ({ page }) => {
+test('The Solution records a finished 10–10 challenge once and keeps it separate from full games', async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 })
   const opening = buildWaitingTurnSession({ score: { '0': 10, '1': 10 } })
   opening.botKind = 'solver'
   const result = buildFinishedMatchSession({ winner: 0, heroScore: 12, villainScore: 10 })
@@ -7227,11 +7231,31 @@ test('The Solution records a finished 10–10 challenge once and keeps it separa
   await expect(page.getByTestId('score-row-hero')).toHaveAttribute('data-score-points', '12')
   await page.reload()
   await expect(page.getByTestId('score-row-hero')).toHaveAttribute('data-score-points', '12')
-  await page.goto('/en/history')
+  await page.getByTestId('match-complete-overlay').getByRole('link', { name: 'Scorebook' }).click()
+  await expect(page).toHaveURL('/en/history#match=' + opening.matchId)
+  await expect(page.locator('article section')).toContainText('The Solution')
+  await expect(page.getByRole('slider')).toBeInViewport()
+  await page.getByRole('button', { name: /Next/ }).click()
+  await expect(page.locator('article section')).toContainText('Step 2 / 2')
+  await page.screenshot({ path: info.outputPath('result-replay.png') })
+  await page.getByRole('button', { name: 'Close replay' }).click()
+  await expect(page).toHaveURL('/en/history')
+  await expect(page.getByRole('slider')).toHaveCount(0)
   await expect(page.locator('article')).toHaveCount(1)
   await expect(page.locator('article h2')).toHaveText('The Solution')
-  await expect(page.locator('header strong').first()).toHaveText('0')
-  await expect(page.getByRole('button', { name: /The Solution/ })).toContainText('100%')
+  await page.getByRole('button', { name: 'Statistics' }).click()
+  await expect(page.getByRole('combobox')).toHaveValue('all')
+  await expect(page.getByText('Play a match to start your record.')).toBeVisible()
+  await expect(page.getByRole('img')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Rivals' }).click()
+  const solution = page.getByRole('button', { name: /The Solution/ })
+  await expect(solution).toContainText('100%')
+  await solution.click()
+  await expect(page.getByRole('combobox')).toHaveValue('solver')
+  await expect(page.locator('article h2')).toHaveText('The Solution')
+  await page.getByRole('button', { name: 'Statistics' }).click()
+  await expect(page.getByText('1 win', { exact: true })).toBeVisible()
+  await expect(page.getByRole('img')).toHaveCount(0)
 })
 
 test('finished match shows the opponent from the completed deal', async ({ page }, info) => {
@@ -7258,13 +7282,16 @@ test('short windows keep the response, player cards and stake in reach', async (
     pendingRaise: { raised_by: 1, to: 3, previous_value: 1 },
     legalActions: [{ type: 'accept_raise' }, { type: 'fold' }, { type: 'raise', to: 6 }],
   })
+  initialSession.botKind = 'zeca'
   await mockStakeFxScenario(page, { initialSession, nextSessionsByAction: {} })
   await page.goto('/en?match=short-table')
+  await expect(page.getByTestId('live-stake-indicator')).toContainText('Dante called')
   const strip = page.getByTestId('decision-strip')
   await expect(strip).toBeVisible()
   for (const [width, height] of [[1280, 720], [1366, 768], [844, 390], [740, 360], [568, 320], [430, 900], [390, 844]]) {
     await page.setViewportSize({ width, height })
     await expect(strip).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('.ft-portrait[data-persona="zeca"]:visible').first()).toBeInViewport()
     const peg = page.getByTestId('live-stake-indicator')
     await expect(peg).toBeInViewport({ ratio: 1 })
     for (const card of await page.locator('.player-hand .card').all()) {
