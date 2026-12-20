@@ -952,14 +952,17 @@ function reraiseLampCreakLayers(gainScale = 1): readonly SampleLayer[] {
   }))
 }
 
+const DEAL_SLIDE_SECONDS = 0.105
+const DEAL_SLIDE: readonly SampleLayer[] = [
+  { src: samplePath('card-slide-el-boss-571581.mp3'), gain: 0.34, offset: 0.01, duration: DEAL_SLIDE_SECONDS, filterType: 'lowpass', filterFrequency: 4100, variation: CARD_SLIDE_SAMPLE_VARIATION },
+]
+
 const FAROL_SAMPLE_CUES: Record<SampleRenderStyle, Record<SoundCue, readonly SampleLayer[]>> = {
   'sample-a': {
     ui_click: [
       { src: samplePath('wood-click-benjaminnelan-321083.mp3'), gain: 0.18, offset: 0.005, duration: 0.065 },
     ],
-    deal: [
-      { src: samplePath('card-slide-el-boss-571581.mp3'), gain: 0.34, offset: 0.01, duration: 0.16, filterType: 'lowpass', filterFrequency: 4100, variation: CARD_SLIDE_SAMPLE_VARIATION },
-    ],
+    deal: DEAL_SLIDE,
     card_play: [
       { src: samplePath('card-slide-el-boss-571581.mp3'), gain: 0.34, offset: 0.01, duration: 0.16, filterType: 'lowpass', filterFrequency: 4100, variation: CARD_SLIDE_SAMPLE_VARIATION },
       { src: samplePath('wood-click-benjaminnelan-321083.mp3'), gain: 0.07, delay: 0.105, offset: 0.005, duration: 0.055, variation: CARD_WOOD_CLICK_SAMPLE_VARIATION },
@@ -992,7 +995,7 @@ const FAROL_SAMPLE_CUES: Record<SampleRenderStyle, Record<SoundCue, readonly Sam
     eleven_focus: [],
     eleven_duel: [],
     hand_transition: [
-      { src: samplePath('hand-transition-shuffle-2create-668835.wav'), gain: 0.1, duration: 0.66, filterType: 'lowpass', filterFrequency: 4200, variation: HAND_TRANSITION_SHUFFLE_SAMPLE_VARIATION },
+      { src: samplePath('hand-transition-shuffle-2create-668835.wav'), gain: 0.1, duration: 0.46, filterType: 'lowpass', filterFrequency: 4200, variation: HAND_TRANSITION_SHUFFLE_SAMPLE_VARIATION },
     ],
     match_win: [
       { src: samplePath('small-bell-steffcaffrey-452371.mp3'), gain: 0.12, duration: 0.5, filterType: 'lowpass', filterFrequency: 4400 },
@@ -1006,9 +1009,7 @@ const FAROL_SAMPLE_CUES: Record<SampleRenderStyle, Record<SoundCue, readonly Sam
     ui_click: [
       { src: samplePath('wood-click-gameaudio-220200.mp3'), gain: 0.14, offset: 0.02, duration: 0.14, filterType: 'lowpass', filterFrequency: 4200 },
     ],
-    deal: [
-      { src: samplePath('card-slide-el-boss-571581.mp3'), gain: 0.34, offset: 0.01, duration: 0.16, filterType: 'lowpass', filterFrequency: 4100, variation: CARD_SLIDE_SAMPLE_VARIATION },
-    ],
+    deal: DEAL_SLIDE,
     card_play: [
       { src: samplePath('card-slide-el-boss-571581.mp3'), gain: 0.34, offset: 0.01, duration: 0.16, filterType: 'lowpass', filterFrequency: 4100, variation: CARD_SLIDE_SAMPLE_VARIATION },
       { src: samplePath('wood-click-benjaminnelan-321083.mp3'), gain: 0.07, delay: 0.105, offset: 0.005, duration: 0.055, variation: CARD_WOOD_CLICK_SAMPLE_VARIATION },
@@ -1041,7 +1042,7 @@ const FAROL_SAMPLE_CUES: Record<SampleRenderStyle, Record<SoundCue, readonly Sam
     eleven_focus: [],
     eleven_duel: [],
     hand_transition: [
-      { src: samplePath('hand-transition-shuffle-2create-668835.wav'), gain: 0.095, duration: 0.66, playbackRate: 0.98, filterType: 'lowpass', filterFrequency: 3600, variation: HAND_TRANSITION_SHUFFLE_SAMPLE_VARIATION },
+      { src: samplePath('hand-transition-shuffle-2create-668835.wav'), gain: 0.095, duration: 0.46, playbackRate: 0.98, filterType: 'lowpass', filterFrequency: 3600, variation: HAND_TRANSITION_SHUFFLE_SAMPLE_VARIATION },
     ],
     match_win: [
       { src: samplePath('accept-hand-bell-inspectorj-339812.m4a'), gain: 0.07, duration: 1.22, playbackRate: 0.94, normalize: false, filterType: 'lowpass', filterFrequency: 3400, q: 0.7 },
@@ -1300,6 +1301,8 @@ async function scheduleSampleThemeCue(
   )
   const baseStartAt = Math.max(context.currentTime + 0.008, startAt)
   if (context.state === 'closed') return
+  // A cold decode can release several slides together after their cards landed.
+  if (cue === 'deal' && baseStartAt - startAt >= DEAL_SLIDE_SECONDS) return
 
   for (const { layer, buffer } of loadedLayers) {
     if (!buffer) continue
