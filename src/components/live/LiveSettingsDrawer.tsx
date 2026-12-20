@@ -180,7 +180,6 @@ export function LiveSettingsDrawer({
   const changeDeckSystem = (deckSystem: DeckSystem) => {
     updateGamePreferences((previous) => ({
       ...previous,
-      deckPickerCompleted: true,
       deckSystem,
     }))
   }

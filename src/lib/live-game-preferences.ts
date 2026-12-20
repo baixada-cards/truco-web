@@ -5,14 +5,11 @@ import {
 } from './live-keyboard-shortcuts.ts'
 import {
   DEFAULT_DECK_SYSTEM,
-  MAX_DECK_PICKER_DISMISSALS,
   isDeckSystem,
   type DeckSystem,
 } from './deck-system.ts'
 
 export type LiveGamePreferences = {
-  deckPickerCompleted: boolean
-  deckPickerDismissCount: number
   deckSystem: DeckSystem
   fastMode: boolean
   hideCardPlaysImmediately: boolean
@@ -26,20 +23,12 @@ const LEGACY_UI_SETTINGS_STORAGE_KEY = 'truco-ui-settings-v1'
 
 export function buildDefaultLiveGamePreferences(): LiveGamePreferences {
   return {
-    deckPickerCompleted: false,
-    deckPickerDismissCount: 0,
     deckSystem: DEFAULT_DECK_SYSTEM,
     fastMode: false,
     hideCardPlaysImmediately: true,
     shortcutsEnabled: true,
     shortcuts: buildDefaultLiveShortcutMap(),
   }
-}
-
-function sanitizeDeckPickerDismissCount(value: unknown) {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? Math.min(MAX_DECK_PICKER_DISMISSALS, Math.max(0, Math.floor(value)))
-    : 0
 }
 
 export function sanitizeLiveGamePreferences(value: unknown): LiveGamePreferences {
@@ -52,8 +41,6 @@ export function sanitizeLiveGamePreferences(value: unknown): LiveGamePreferences
   const candidate = value as Partial<LiveGamePreferences>
 
   return {
-    deckPickerCompleted: candidate.deckPickerCompleted === true,
-    deckPickerDismissCount: sanitizeDeckPickerDismissCount(candidate.deckPickerDismissCount),
     deckSystem: isDeckSystem(candidate.deckSystem) ? candidate.deckSystem : defaults.deckSystem,
     fastMode: candidate.fastMode === true,
     hideCardPlaysImmediately: candidate.hideCardPlaysImmediately !== false,
@@ -95,13 +82,4 @@ export function persistLiveGamePreferences(preferences: LiveGamePreferences) {
   } catch {
     return
   }
-}
-
-export function resetDeckPickerPrompt(preferences: LiveGamePreferences): LiveGamePreferences {
-  return sanitizeLiveGamePreferences({
-    ...preferences,
-    deckPickerCompleted: false,
-    deckPickerDismissCount: 0,
-    deckSystem: preferences.deckSystem ?? DEFAULT_DECK_SYSTEM,
-  })
 }

@@ -71,10 +71,10 @@ export type LivePanelLayoutState = {
 // ---------------------------------------------------------------------------
 
 function isCompactLiveViewport(width: number, height: number) {
-  return width <= 420 || (width <= 540 && height <= 760)
+  return width <= 540 && (height >= 530 || width <= 420)
 }
 
-function readCompactLiveViewport() {
+export function readCompactLiveViewport() {
   if (typeof window === 'undefined') return false
   return isCompactLiveViewport(window.innerWidth, window.innerHeight)
 }

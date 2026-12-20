@@ -1,21 +1,79 @@
 'use client'
 
-import { useId } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import type { DecisionChoice } from '../../lib/live-decision'
-import type { SessionAction } from '../../lib/session-api'
+import type { DeckSystem } from '../../lib/deck-system'
+import { cardLabel } from '../../lib/live-card-utils'
+import type { SessionCard, SessionAction } from '../../lib/session-api'
 import type { StakeFx } from '../../lib/live-stake-fx'
 import { FarolSettingsButton } from './FarolSettingsButton'
 import { FarolStudyButton, type FarolStudyButtonState } from './FarolStudyButton'
 import { Peg } from './Peg'
 import './FarolActionRail.css'
 
-const LADDER = [
-  { val: 3,  name: 'three' },
-  { val: 6,  name: 'six' },
-  { val: 9,  name: 'nine' },
-  { val: 12, name: 'twelve' },
-] as const
+type HiddenPlayProps = {
+  faceDownCards: (SessionCard & { staged: boolean })[]
+  deckSystem: DeckSystem
+  playImmediately: boolean
+  onHide: (cardId: string) => void
+}
+
+function HiddenPlay({ faceDownCards, deckSystem, playImmediately, onHide }: HiddenPlayProps) {
+  const t = useTranslations('Live.actions')
+  const [open, setOpen] = useState(false)
+  const toggle = useRef<HTMLButtonElement>(null)
+  const group = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false)
+        toggle.current?.focus({ preventScroll: true })
+      }
+    }
+    const outside = (event: PointerEvent) => {
+      if (!group.current?.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener('keydown', cancel)
+    document.addEventListener('pointerdown', outside)
+    return () => {
+      document.removeEventListener('keydown', cancel)
+      document.removeEventListener('pointerdown', outside)
+    }
+  }, [open])
+
+  return (
+    <div ref={group} className="td-hide" data-testid="face-down-control">
+      <button type="button" aria-expanded={open} ref={toggle} className="td-rail-slot td-hide-toggle"
+        onClick={() => setOpen(!open)}>
+        <span className="td-hide-back" aria-hidden="true">{open ? '×' : '◇'}</span>
+        <span className="td-rail-slot-label">{open ? t('cancelHide') : t('faceDown')}</span>
+      </button>
+      {open && (
+        <div className="td-hide-choices" role="group" aria-label={t('faceDown')}>
+          {faceDownCards.map(card => {
+            const label = cardLabel(card, deckSystem)
+            const verb = card.staged ? 'showCard' : playImmediately ? 'playHidden' : 'hideCard'
+            return (
+              <button type="button" key={card.id} data-suit={card.suit}
+                aria-label={t(verb, { card: label })}
+                onClick={() => {
+                  setOpen(false)
+                  toggle.current?.focus({ preventScroll: true })
+                  onHide(card.id)
+                }}>
+                {label}
+                {card.staged && <small>{t('reveal')}</small>}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
 
 function DecisionStrip({ choices, disabled, onAct }: {
   choices: DecisionChoice[]
@@ -60,7 +118,8 @@ export function FarolActionRail({
   decisionFxLabel,
   settingsButton,
   studyButton,
-}: {
+  ...hiddenPlay
+}: HiddenPlayProps & {
   responses: DecisionChoice[] | null
   disabled: boolean
   displayedStake: number
@@ -100,28 +159,20 @@ export function FarolActionRail({
           <DecisionStrip choices={responses} disabled={disabled} onAct={onAct} />
         ) : (
           <div className="td-rail-section td-rail-section-left">
-            {LADDER.map((rung) => {
-              const canRaise = !disabled && raiseAction?.to === rung.val
-              const state = canRaise ? 'legal' : rung.val <= displayedStake ? 'past' : 'future'
-              const raiseLabel = rung.val === 3 && displayedStake <= 1
-                ? t('truco')
-                : t('raiseTo', { stake: rung.val })
-              const actionLabel = canRaise ? raiseLabel : t(rung.name)
-              return (
-                <button
-                  type="button"
-                  key={rung.val}
-                  className={`td-rail-slot td-rail-slot-${state}`}
-                  title={actionLabel}
-                  aria-label={actionLabel}
-                  disabled={!canRaise}
-                  onClick={() => { if (canRaise) onAct(raiseAction) }}
-                >
-                  <Peg value={rung.val} state={state} size={40} />
-                  <span className="td-rail-slot-label">{t(rung.name)}</span>
-                </button>
-              )
-            })}
+            {raiseAction && (
+              <button type="button"
+                className="td-rail-slot td-rail-slot-legal"
+                disabled={disabled}
+                onClick={() => onAct(raiseAction)}>
+                <span aria-hidden="true"><Peg value={raiseAction.to} state="legal" size={40} /></span>
+                <span className="td-rail-slot-label">
+                  {raiseAction.to === 3 && displayedStake <= 1 ? t('truco') : t('raiseAgain', { stake: raiseAction.to })}
+                </span>
+              </button>
+            )}
+            {!disabled && hiddenPlay.faceDownCards.length > 0 && (
+              <HiddenPlay {...hiddenPlay} />
+            )}
           </div>
         )}
         <div className="td-rail-section td-rail-section-right">

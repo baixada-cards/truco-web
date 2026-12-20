@@ -19,7 +19,7 @@
   --ft-deck-slot-gather-y: 0px;
   position: relative;
   width: 100%;
-  height: 820px;
+  height: 100dvh;
   overflow: hidden;
   font-family: var(--font-serif, serif);
   color: var(--paper-0, #fff8ea);
@@ -2442,4 +2442,61 @@ button.ft-stake {
 .farol-motion-card-back {
   position: fixed;
   line-height: 0;
+}
+
+/* Ink on the score pad, a paper cameo on the narrow score rail. */
+.ft-portrait {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 42px;
+  height: 40px;
+  transform-origin: bottom;
+  --lean: -3deg;
+  --lift: -2px;
+}
+
+.ft-portrait img { width: 100%; height: 100%; object-fit: contain; }
+.ft-portrait[data-persona="zeca"] { --lean: -8deg; --lift: -4px; }
+.ft-portrait[data-persona="lucia"] { --lean: 5deg; --lift: -1px; }
+.ft-portrait[data-persona="helena"] { --lean: 2deg; --lift: -3px; }
+.scorepad-header-right:has(.ft-portrait) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-block: -12px -9px;
+}
+
+.ft-score-rail .ft-portrait {
+  width: 32px;
+  height: 32px;
+  background: #ecd6ae;
+  border-radius: 50%;
+  box-shadow: inset 0 0 4px #62391d, 0 1px 3px #150b04;
+}
+.ft-score-rail .ft-score-rail-name { color: #eed6b3; font-size: 14px; }
+.ft-score-rail .ft-score-rail-side-villain:has(.ft-portrait) { gap: 5px; }
+
+@media (max-width: 380px) {
+  .ft-score-rail .ft-portrait { width: 27px; height: 27px; }
+  .ft-score-rail .ft-score-rail-name { font-size: 12px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ft-portrait:is([data-reaction="raise"], [data-reaction="win"]) { animation: portrait-call 480ms ease-out; }
+  .ft-portrait[data-reaction="reraise"] { animation: portrait-call 680ms ease-out; }
+  .ft-portrait[data-reaction="accept"] { animation: portrait-nod 400ms ease-in-out; }
+  .ft-portrait[data-reaction="decline"] { animation: portrait-nod 520ms ease-in-out reverse; }
+  .ft-root .ft-stake.is-reraise .ft-stake-fx-callout { animation: high-call 600ms ease-out; }
+}
+
+@keyframes portrait-call {
+  35% { transform: translateY(var(--lift)) rotate(var(--lean)) scale(1.09); }
+}
+@keyframes portrait-nod {
+  40% { transform: translateY(2px) rotate(var(--lean)); }
+}
+@keyframes high-call {
+  30% { text-shadow: 0 0 10px #ffc476, 0 2px 3px #130902; letter-spacing: .15em; }
 }

@@ -349,3 +349,17 @@ test('main menu resumes the same offline hand and only replaces on confirmation'
   await expect(page).toHaveURL(current)
   await expect(id('live-game-settings-button')).toBeVisible()
 })
+
+test('the roster selects a deck before dealing with no first-run interruption', async ({ page }, info) => {
+  await page.setViewportSize({ width: 375, height: 667 })
+  await page.goto('/en')
+  await page.getByTestId('launcher-play').click()
+  await expect(page.getByTestId('roster-deck-french')).toHaveAttribute('aria-pressed', 'true')
+  await page.getByTestId('roster-deck-spanish').click()
+  await page.screenshot({ path: info.outputPath('deck-setup.png') })
+  await page.getByTestId('live-game-launcher-start-button').click()
+  await expect(page.locator('.player-hand .spcard')).toHaveCount(3)
+  await expect(page.getByTestId('first-run-deck-picker')).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('.player-hand .spcard')).toHaveCount(3)
+})

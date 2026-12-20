@@ -245,12 +245,6 @@
       "switchedTo": "Switched to {deck}",
       "undo": "undo"
     },
-    "firstRunDeck": {
-      "eyebrow": "Baixada Truco",
-      "title": "Pick your deck.",
-      "subtitle": "To switch decks later, open settings or hold the deck during a match.",
-      "decideLater": "Decide later"
-    },
     "status": {
       "matchWon": "You won the match",
       "matchLost": "They won the match",
@@ -302,6 +296,14 @@
       "nextEleven": "Next hand at 11–11",
       "fold": "fold",
       "foldTitle": "Fold",
+      "faceDown": "Face down",
+      "cancelHide": "Cancel",
+      "playHidden": "Play {card} face down",
+      "hideCard": "Turn {card} face down",
+      "showCard": "Show {card} again",
+      "reveal": "Show",
+      "playCard": "Play {card}",
+      "yourHand": "Your hand",
       "truco": "Truco",
       "three": "three",
       "six": "six",
@@ -310,6 +312,12 @@
       "decision": "Decision"
     },
     "stakeFx": {
+      "opponent": {
+        "raise": "{name} calls Truco!",
+        "reraise": "{name} raises to {stake}!",
+        "accept": "{name} accepts",
+        "decline": "{name} folds"
+      },
       "label": {
         "raise": "{actor} raise",
         "reraise": "{actor} re-raise",
@@ -337,6 +345,7 @@
       "matchPoint": "match point",
       "elevenHand": "eleven-hand",
       "worthNoRaises": "worth 3 - no raises",
+      "namedCall": "{name} called",
       "theyCalled": "they called",
       "yourRaise": "Your raise",
       "theirRaise": "Their raise",
@@ -550,9 +559,11 @@
       "panelAria": "Card strength guide",
       "peekAria": "Open manilhas guide",
       "trigger": "guide",
-      "cardStrengthAria": "Card strength, strongest at the top",
+      "cardStrengthAria": "Regular cards, weakest to strongest",
       "manilhasAria": "Manilhas, weakest suit to strongest suit",
-      "title": "this hand's manilhas",
+      "title": "Card strength",
+      "higher": "Manilhas beat every other rank",
+      "inHand": "In your hand",
       "sub": "turned {turnup} → manilha is {manilha}",
       "weak": "weak",
       "strong": "strong",

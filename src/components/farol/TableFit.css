@@ -1,0 +1,140 @@
+/* Anchor the hands and decision rail before spacing the tricks between them.
+   Scale each group around its own anchor so pointer targets and card flight
+   measurements stay in viewport coordinates. */
+.app-shell.is-live-match:has(.ft-root) { min-height: 100dvh; }
+
+.app-shell[data-compact-play="false"] .ft-root {
+  --hand-scale: 1;
+  --trick-scale: 1;
+  --opponent-scale: 1;
+  --rail-height: 96px;
+}
+
+.app-shell[data-compact-play="false"] .ft-root .td-rail {
+  box-sizing: border-box;
+  height: var(--rail-height);
+}
+
+.app-shell[data-compact-play="false"] .ft-hero-hand {
+  bottom: calc(var(--rail-height) + 12px);
+  transform: translateX(-50%) scale(var(--hand-scale));
+  transform-origin: center bottom;
+}
+
+.app-shell[data-compact-play="false"] .ft-villain-hand {
+  transform: translateX(-50%) scale(var(--opponent-scale));
+  transform-origin: center top;
+}
+
+.app-shell[data-compact-play="false"] .ft-played {
+  top: calc(25% - 8px);
+  transform: translateX(-50%) scale(var(--trick-scale));
+  transform-origin: center top;
+}
+
+.app-shell[data-compact-play="false"] .ft-stake {
+  top: calc(100% - var(--rail-height) - 86px - 180px * var(--hand-scale));
+}
+
+@media (min-height: 820px) {
+  .app-shell[data-compact-play="false"] .ft-deck-slot { top: 38%; }
+}
+
+@media (max-height: 819px) {
+  .app-shell[data-compact-play="false"] .ft-root {
+    --hand-scale: .9;
+    --trick-scale: .91;
+    --opponent-scale: .82;
+    --rail-height: 84px;
+  }
+  .ft-root .ft-deck-slot { top: 34%; }
+  .ft-root:not(.ft-root-intro-tilted) .ft-villain-hand { top: 22px; transition: none; }
+  .ft-root.ft-root-score-rail-visible .ft-villain-hand { top: 56px; }
+  .ft-root-score-rail-visible .ft-played { margin-top: 6px; }
+  .ft-root .ft-scorepad-slot { top: 20px; left: 16px; scale: .88; transform-origin: left top; }
+}
+
+@media (max-height: 709px) {
+  .app-shell[data-compact-play="false"] .ft-root {
+    --hand-scale: .76;
+    --trick-scale: .74;
+    --opponent-scale: .63;
+    --rail-height: 76px;
+  }
+  .ft-root .ft-deck-slot { transform: scale(.8); }
+  .ft-root .td-rail-inner.is-answering { padding-block: 6px; }
+}
+
+@media (min-width: 541px) and (max-width: 899px) {
+  .ft-root .ft-deck-slot { right: 8px; transform: scale(.64); transform-origin: right center; }
+  .app-shell[data-compact-play="false"] .ft-root .ft-played {
+    left: 46%;
+    transform: translateX(-50%) scale(min(.82, var(--trick-scale)));
+  }
+}
+
+/* On a sideways phone the hands flank the three tricks. */
+@media (max-height: 609px) and (min-width: 541px),
+       (max-height: 529px) and (min-width: 421px) {
+  .app-shell[data-compact-play="false"] .live-arena { padding-inline: 0; }
+  .app-shell[data-compact-play="false"] .ft-root {
+    --rail-height: 74px;
+    --hand-scale: .62;
+    --opponent-scale: .62;
+    --trick-scale: .8;
+  }
+  .app-shell[data-compact-play="false"] .ft-root .ft-villain-hand {
+    left: 16%;
+    top: calc(25% - 10px);
+  }
+  .app-shell[data-compact-play="false"] .ft-root .ft-hero-hand {
+    left: 82%;
+    bottom: calc(25% + 8px);
+  }
+  .app-shell[data-compact-play="false"] .ft-root .ft-played {
+    top: 47%;
+    margin: 0;
+    left: 47%;
+    transform: translate(-50%, -50%) scale(var(--trick-scale));
+    transform-origin: center;
+  }
+  .app-shell[data-compact-play="false"] .ft-root .ft-stake {
+    left: 77%;
+    top: 18%;
+  }
+  .ft-root .ft-stake-caption-group { max-width: 96px; }
+  .ft-root .ft-deck-slot {
+    left: 15%;
+    right: auto;
+    top: 61%;
+    transform: translate(-25%, -50%) scale(.58);
+    transform-origin: center;
+  }
+  .ft-root .td-rail-inner.is-answering { padding-block: 5px; }
+  .ft-root .td-decision button { font-size: 21px; }
+  .ft-root .td-decision small { font-size: 12px; }
+}
+
+@media (max-height: 389px) and (min-width: 421px),
+       (max-height: 609px) and (min-width: 421px) and (max-width: 730px) {
+  .app-shell[data-compact-play="false"] .ft-root {
+    --hand-scale: .47;
+    --opponent-scale: .49;
+    --trick-scale: .61;
+    --rail-height: 68px;
+  }
+  .ft-root .ft-deck-slot { transform: translate(-25%, -50%) scale(.46); }
+  .ft-root .ft-stake-caption-group { max-width: 76px; }
+  .ft-root .ft-stake-whose, .ft-root .ft-stake-caption { font-size: 10px; }
+  .ft-root .td-rail-inner.is-answering { padding-block: 4px; }
+  .ft-root .td-decision button { font-size: 19px; }
+}
+
+@media (max-height: 529px) and (min-width: 421px) and (max-width: 545px) {
+  .app-shell[data-compact-play="false"] .ft-root {
+    --hand-scale: .39;
+    --opponent-scale: .4;
+    --trick-scale: .47;
+  }
+  .ft-root .ft-stake-caption-group { left: 90%; max-width: 60px; }
+}

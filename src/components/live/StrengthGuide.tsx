@@ -7,24 +7,17 @@ import type { DeckSystem } from '../../lib/deck-system'
 import {
   rankLabel,
   rankingForTurnup,
-  STRENGTH_RANK_ORDER,
+  normalizeStrengthSuit,
+  suitMetaFor,
   type StrengthGuideCard,
   type StrengthGuideManilha,
   type StrengthGuideRanking,
-  type StrengthRank,
 } from '../../lib/strength-guide'
 import { DEFAULT_LOCALE, isAppLocale } from '../../i18n/locales'
 
 import './StrengthGuide.css'
 
 type StrengthGuideCorner = 'tr' | 'tl' | 'br' | 'bl'
-type RankCardState = '' | 'strike' | 'turnup'
-
-const SG3_DISPLAY_ROWS = [
-  STRENGTH_RANK_ORDER.slice(5),
-  STRENGTH_RANK_ORDER.slice(0, 5),
-]
-
 function strengthGuideLocale(locale: string) {
   return isAppLocale(locale) ? locale : DEFAULT_LOCALE
 }
@@ -33,62 +26,25 @@ function sg3SuitStyle(colorVar?: string): CSSProperties {
   return { '--sg3-suit-color': colorVar ?? 'var(--ink-0)' } as CSSProperties
 }
 
-function SG3RankCard({
-  rank,
-  deckSystem,
-  state = '',
-  style,
-}: {
-  rank: StrengthRank
-  deckSystem: DeckSystem
-  state?: RankCardState
-  style?: CSSProperties
-}) {
-  const display = rankLabel(rank, deckSystem)
-  const className = [
-    'sg3-rcard',
-    state === 'strike' ? 'is-strike' : '',
-    state === 'turnup' ? 'is-turnup' : '',
-  ].filter(Boolean).join(' ')
-
-  return (
-    <div className={className} style={style} aria-label={display}>
-      <span className="sg3-rcard-ink" aria-hidden="true" />
-      <span className="sg3-rcard-corner tl" aria-hidden="true">{display}</span>
-      <span className="sg3-rcard-rank">{display}</span>
-      <span className="sg3-rcard-corner br" aria-hidden="true">{display}</span>
-      {state === 'turnup' && (
-        <span className="sg3-rcard-circle" aria-hidden="true">
-          <svg viewBox="0 0 60 84" preserveAspectRatio="none" focusable="false">
-            <path d="M 8 42 Q 4 18, 30 8 Q 56 4, 56 38 Q 58 76, 30 78 Q 4 78, 8 42 Z" />
-          </svg>
-        </span>
-      )}
-      {state === 'strike' && (
-        <span className="sg3-rcard-strike" aria-hidden="true">
-          <svg viewBox="0 0 56 60" preserveAspectRatio="none" focusable="false">
-            <path d="M 4 38 Q 16 26, 28 32 T 52 22" />
-          </svg>
-        </span>
-      )}
-    </div>
-  )
-}
-
 function SG3ManilhaCard({
+  held,
   manilha,
   deckSystem,
 }: {
+  held: boolean
   manilha: StrengthGuideManilha
   deckSystem: DeckSystem
 }) {
   const display = rankLabel(manilha.rank, deckSystem)
+  const t = useTranslations('Live.strengthGuide')
 
   return (
     <div
       className="sg3-mcard"
+      data-held={held || undefined}
       style={sg3SuitStyle(manilha.colorVar)}
-      aria-label={`${display} ${manilha.name}`}
+      role="img"
+      aria-label={`${display} ${manilha.name}${held ? ', ' + t('inHand') : ''}`}
     >
       <span className="sg3-mcard-ink" aria-hidden="true" />
       <span className="sg3-mcard-corner tl" aria-hidden="true">{display}</span>
@@ -99,77 +55,25 @@ function SG3ManilhaCard({
   )
 }
 
-function SG3RankRow({
-  ranking,
-  deckSystem,
-}: {
-  ranking: StrengthGuideRanking
-  deckSystem: DeckSystem
-}) {
+function RankDirection() {
   const t = useTranslations('Live.strengthGuide')
-
   return (
-    <div className="sg3-rank-section" aria-label={t('cardStrengthAria')}>
-      <div className="sg3-rank-row">
-        {SG3_DISPLAY_ROWS.flatMap((row, rowIndex) => (
-          row.map((rank, columnIndex) => {
-            const state: RankCardState = rank === ranking.manilhaRank
-              ? 'strike'
-              : rank === ranking.turnup.rank
-                ? 'turnup'
-                : ''
-            const gridStyle = {
-              gridColumn: columnIndex + 1,
-              gridRow: rowIndex + 1,
-            } as CSSProperties
-
-            return (
-              <SG3RankCard
-                key={rank}
-                rank={rank}
-                deckSystem={deckSystem}
-                state={state}
-                style={gridStyle}
-              />
-            )
-          })
-        ))}
-      </div>
-      <div className="sg3-rank-direction">
-        <span>{t('weakest')}</span>
-        <span className="sg3-rank-direction-line" aria-hidden="true" />
-        <span>{t('strongest')}</span>
-      </div>
-    </div>
-  )
-}
-
-function SG3ManilhaCluster({
-  ranking,
-  deckSystem,
-}: {
-  ranking: StrengthGuideRanking
-  deckSystem: DeckSystem
-}) {
-  return (
-    <div className="sg3-manilhas">
-      {ranking.manilhas.map((manilha) => (
-        <SG3ManilhaCard
-          key={manilha.id}
-          manilha={manilha}
-          deckSystem={deckSystem}
-        />
-      ))}
+    <div className="sg3-rank-direction">
+      <span>{t('weakest')}</span>
+      <span className="sg3-rank-direction-line" aria-hidden="true" />
+      <span>{t('strongest')}</span>
     </div>
   )
 }
 
 function SG3Paper({
+  hand,
   ranking,
   deckSystem,
   withClose = false,
   onClose,
 }: {
+  hand: StrengthGuideCard[]
   ranking: StrengthGuideRanking
   deckSystem: DeckSystem
   withClose?: boolean
@@ -179,6 +83,10 @@ function SG3Paper({
   const t = useTranslations('Live.strengthGuide')
   const turnupLabel = rankLabel(ranking.turnup.rank, deckSystem)
   const manilhaLabel = rankLabel(ranking.manilhaRank, deckSystem)
+  const heldSuits = (rank: string) => hand.flatMap(card => {
+    const suit = normalizeStrengthSuit(card.suit)
+    return rank === card.rank && suit ? [suitMetaFor(deckSystem, suit)] : []
+  })
 
   return (
     <aside
@@ -208,11 +116,33 @@ function SG3Paper({
           </div>
         </div>
 
-        <div className="sg3-manilha-block sg3-manilha-block-top">
-          <SG3ManilhaCluster ranking={ranking} deckSystem={deckSystem} />
+        <div className="sg3-rank-section" role="group" aria-label={t('cardStrengthAria')}>
+          <RankDirection />
+          <div className="sg3-rank-row">
+            {ranking.others.map(({ rank }) => {
+              const suits = heldSuits(rank)
+              const label = rankLabel(rank, deckSystem)
+              const turned = rank === ranking.turnup.rank
+              return (
+                <span key={rank} className={`sg3-rcard${turned ? ' is-turnup' : ''}`}
+                  data-held={suits.length > 0 || undefined} role="img"
+                  aria-label={suits.length ? `${label} ${suits.map(s => s.glyph).join(' ')}, ${t('inHand')}` : label}>
+                  <span className="sg3-rcard-ink" />
+                  <span className="sg3-rcard-rank">{label}</span>
+                  {suits.length > 0 && <span className="sg3-suits">{suits.map(s => s.glyph).join('')}</span>}
+                </span>
+              )
+            })}
+          </div>
         </div>
-
-        <SG3RankRow ranking={ranking} deckSystem={deckSystem} />
+        <div className="sg3-rank-section" role="group" aria-label={t('manilhasAria')}>
+          <div className="sg3-manilha-title">{t('higher')}</div>
+          <div className="sg3-manilhas">
+            {ranking.manilhas.map(manilha => <SG3ManilhaCard key={manilha.id} manilha={manilha}
+              deckSystem={deckSystem} held={heldSuits(manilha.rank).some(suit => suit.id === manilha.id)} />)}
+          </div>
+        </div>
+        {hand.length > 0 && <div className="sg3-hand-key">{t('inHand')}</div>}
       </div>
     </aside>
   )
@@ -279,6 +209,7 @@ export function StrengthGuidePressRing({ progress = 0 }: { progress?: number }) 
 export function StrengthGuidePanel({
   open,
   turnup,
+  hand,
   deckSystem,
   pulse = false,
   corner = 'tr',
@@ -290,6 +221,7 @@ export function StrengthGuidePanel({
   onClose,
 }: {
   open: boolean
+  hand: StrengthGuideCard[]
   turnup: StrengthGuideCard | null
   deckSystem: DeckSystem
   pulse?: boolean
@@ -387,6 +319,7 @@ export function StrengthGuidePanel({
           onClick={(event) => { event.stopPropagation() }}
         >
           <SG3Paper
+            hand={hand}
             ranking={ranking}
             deckSystem={deckSystem}
             withClose
@@ -412,6 +345,7 @@ export function StrengthGuidePanel({
             onClick={(event) => { event.stopPropagation() }}
           >
             <SG3Paper
+              hand={hand}
               ranking={ranking}
               deckSystem={deckSystem}
               withClose

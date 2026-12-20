@@ -1,6 +1,7 @@
 'use client'
 
 import { useSearchParams } from 'next/navigation'
+import { DECK_SYSTEMS, type DeckSystem } from '../../lib/deck-system'
 import { FrenchCard } from '../farol/FrenchCard'
 import { useEffect, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
@@ -38,6 +39,8 @@ export function ResumeButton({ recent, onResume, online }: ResumeProps) {
 }
 
 interface Props extends ResumeProps {
+  deckSystem: DeckSystem
+  setDeck: (deck: DeckSystem) => void
   chooseOpponent: boolean
   selected: ScorebookOpponent
   choose: (id: ScorebookOpponent) => void
@@ -49,8 +52,9 @@ interface Props extends ResumeProps {
   status: string | null
 }
 
-export default function OpponentRoster({ chooseOpponent, recent, onResume, selected, choose, dealer, setDealer, start, disabled, online, study, status }: Props) {
+export default function OpponentRoster({ deckSystem, setDeck, chooseOpponent, recent, onResume, selected, choose, dealer, setDealer, start, disabled, online, study, status }: Props) {
   const t = useTranslations('Live.roster')
+  const deck = useTranslations('Live.deck')
   const bot = useTranslations('Bot')
   const launcher = useTranslations('Live.launcher')
   const common = useTranslations('Common')
@@ -143,6 +147,15 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
           {NEW_MATCH_DEALER_OPTIONS.map(({ value }) => <option key={value} value={value}>{common(value === 'random' ? 'random' : value === 0 ? 'you' : 'them')}</option>)}
         </select>
       </label>
+      <div className="roster-line">
+        <span>{deck('title')}</span>
+        <div className="roster-deck" role="group" aria-label={deck('title')}>
+          {DECK_SYSTEMS.map(system => <button key={system} type="button" aria-pressed={deckSystem === system}
+            data-testid={`roster-deck-${system}`} onClick={() => setDeck(system)}>
+            {deck(`${system}.name`)}
+          </button>)}
+        </div>
+      </div>
       <div className="roster-start">
         <button type="button" className="paper-action" aria-label={learning ? t('practice') : launcher('startAria')} data-testid="live-game-launcher-start-button" disabled={disabled || solved !== (selected === 'solver')} onClick={() => void start(learning)}>
           {learning ? t('practice') : solved ? launcher('start') : t('playName', { name: label })}

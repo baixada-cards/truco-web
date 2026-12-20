@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 
 import { DEFAULT_DECK_SYSTEM, type DeckSystem } from '../../lib/deck-system.ts'
@@ -16,17 +16,9 @@ export type { CardDisplay }
 // ---------------------------------------------------------------------------
 
 const LAYOUT_MOVE_DURATION_S = 0.15
-const DOG_EAR_ROLL_MS = 245
 const CARD_LAYOUT_TRANSITION = {
   duration: LAYOUT_MOVE_DURATION_S,
   ease: [0.2, 0.8, 0.2, 1] as const,
-}
-
-type DogEarPhase = 'idle' | 'hiding' | 'hidden' | 'revealing'
-
-function dogEarRollMs() {
-  if (typeof window === 'undefined') return DOG_EAR_ROLL_MS
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : DOG_EAR_ROLL_MS
 }
 
 // ---------------------------------------------------------------------------
@@ -46,12 +38,9 @@ export function Card({
   dim,
   className: extraClassName,
   layoutId,
+  playLabel,
   onClick,
   onHide,
-  onHideStart,
-  onUnhide,
-  onUnhideStart,
-  animateHide = true,
   motionDurationS = LAYOUT_MOVE_DURATION_S,
   manilhaRank,
   onLayoutAnimationStart,
@@ -69,12 +58,9 @@ export function Card({
   dim?: boolean
   className?: string
   layoutId?: string
+  playLabel?: string
   onClick?: () => void
   onHide?: () => void
-  onHideStart?: () => void
-  onUnhide?: () => void
-  onUnhideStart?: () => void
-  animateHide?: boolean
   motionDurationS?: number
   manilhaRank?: string | null
   onLayoutAnimationStart?: () => void
@@ -89,22 +75,10 @@ export function Card({
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null)
   const pressSourceRef = useRef<'pointer' | 'mouse' | null>(null)
   const clearWindowReleaseListenersRef = useRef<(() => void) | null>(null)
-  const dogEarTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const secondaryHideHandledUntilRef = useRef(0)
   const baseClass = isRef ? 'card-ref' : 'card'
   const isRed = card ? (card.suit === 'HEARTS' || card.suit === 'DIAMONDS' || card.suit === '♥' || card.suit === '♦') : false
   const farolSuit = card ? toFarolSuit(card.suit) : 'oros'
   const farolRank = card ? toFarolRank(card.rank) : 1
-  const dogEarEnabled = Boolean(card && isHeroCard && onHide && !isRef)
-  const [dogEarPhase, setDogEarPhase] = useState<DogEarPhase>(isHidden ? 'hidden' : 'idle')
-  const dogEarPhaseClass =
-    dogEarPhase === 'hiding' ? ' dge-hiding'
-    : dogEarPhase === 'hidden' ? ' dge-hidden'
-    : dogEarPhase === 'revealing' ? ' dge-revealing'
-    : ''
-  const isDogEarAnimating = dogEarPhase === 'hiding' || dogEarPhase === 'revealing'
-  const hoverLiftEnabled = enableHoverLift && !isDogEarAnimating
-
   const classes = [
     baseClass,
     isHidden ? 'is-face-down' : 'is-face-up',
@@ -119,117 +93,14 @@ export function Card({
     extraClassName ?? '',
   ].filter(Boolean).join(' ').trim()
 
-  const stopPointerEvent = (e: React.PointerEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    e.nativeEvent.stopImmediatePropagation()
-  }
-
-  const stopMouseEvent = (e: React.MouseEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    e.nativeEvent.stopImmediatePropagation()
-  }
-
-  const isDogEarTarget = (target: EventTarget | null) => (
-    target instanceof Element &&
-    Boolean(target.closest('.dge-fold-button, .dge-unfold-button'))
-  )
-
-  const resetPrimaryPress = useCallback(() => {
-    pointerStartRef.current = null
-    pressSourceRef.current = null
-    clearWindowReleaseListenersRef.current?.()
-    clearWindowReleaseListenersRef.current = null
-  }, [])
-
-  const handleDogEarPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    stopPointerEvent(e)
-    resetPrimaryPress()
-  }
-
-  const handleDogEarMouseDown = (e: React.MouseEvent<HTMLButtonElement>) => {
-    stopMouseEvent(e)
-    resetPrimaryPress()
-  }
-
-  const clearDogEarTimer = useCallback(() => {
-    if (dogEarTimerRef.current == null) return
-    clearTimeout(dogEarTimerRef.current)
-    dogEarTimerRef.current = null
-  }, [])
-
-  const beginHide = useCallback(() => {
-    if (!dogEarEnabled || !onHide || isHidden || dogEarPhase !== 'idle') return
-
-    clearDogEarTimer()
-    if (!animateHide) {
-      onHide()
-      return
-    }
-
-    onHideStart?.()
-    setDogEarPhase('hiding')
-    dogEarTimerRef.current = setTimeout(() => {
-      dogEarTimerRef.current = null
-      setDogEarPhase('hidden')
-      onHide()
-    }, dogEarRollMs())
-  }, [animateHide, clearDogEarTimer, dogEarEnabled, dogEarPhase, isHidden, onHide, onHideStart])
-
-  const handleContextMenu = (e: React.MouseEvent) => {
-    e.preventDefault()
-    beginSecondaryHide(e.timeStamp)
-  }
-
-  const handleAuxClick = (e: React.MouseEvent) => {
-    if (e.button !== 2) return
-
-    e.preventDefault()
-    beginSecondaryHide(e.timeStamp)
-  }
-
-  const beginSecondaryHide = (timeStamp: number) => {
-    if (timeStamp < secondaryHideHandledUntilRef.current) return
-
-    secondaryHideHandledUntilRef.current = timeStamp + 250
-    beginHide()
-  }
-
-  useEffect(() => {
-    clearDogEarTimer()
-    setDogEarPhase(dogEarEnabled && isHidden ? 'hidden' : 'idle')
-
-    return () => {
-      clearDogEarTimer()
-    }
-  }, [card?.id, clearDogEarTimer, dogEarEnabled, isHidden])
-
-  const handleDogEarHide = (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.preventDefault()
-    e.stopPropagation()
-    beginHide()
-  }
-
-  const handleDogEarUnhide = (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.preventDefault()
-    e.stopPropagation()
-    if (!dogEarEnabled || !onUnhide || dogEarPhase !== 'hidden') return
-
-    clearDogEarTimer()
-    setDogEarPhase('revealing')
-    onUnhideStart?.()
-    dogEarTimerRef.current = setTimeout(() => {
-      dogEarTimerRef.current = null
-      onUnhide()
-      setDogEarPhase('idle')
-    }, dogEarRollMs())
-  }
-
   const clearWindowReleaseListeners = () => {
     clearWindowReleaseListenersRef.current?.()
     clearWindowReleaseListenersRef.current = null
   }
+
+  useEffect(() => () => {
+    clearWindowReleaseListenersRef.current?.()
+  }, [])
 
   const beginPrimaryPress = (source: 'pointer' | 'mouse', clientX: number, clientY: number) => {
     if (source === 'mouse' && pressSourceRef.current === 'pointer') {
@@ -285,17 +156,15 @@ export function Card({
     if (!e.isPrimary) return
     if (e.button === 2) {
       e.preventDefault()
-      beginSecondaryHide(e.timeStamp)
+      onHide?.()
       return
     }
     if (e.button !== 0) return
-    if (isDogEarTarget(e.target)) return
     beginPrimaryPress('pointer', e.clientX, e.clientY)
   }
 
   const handlePointerUp = (e: React.PointerEvent) => {
     if (!e.isPrimary) return
-    if (isDogEarTarget(e.target)) return
     handlePrimaryRelease('pointer', e.clientX, e.clientY)
   }
 
@@ -303,37 +172,40 @@ export function Card({
     if (typeof window.PointerEvent !== 'undefined') return
     if (e.button === 2) {
       e.preventDefault()
-      beginSecondaryHide(e.timeStamp)
+      onHide?.()
       return
     }
     if (e.button !== 0) return
-    if (isDogEarTarget(e.target)) return
     beginPrimaryPress('mouse', e.clientX, e.clientY)
   }
 
   const handleMouseUp = (e: React.MouseEvent) => {
     if (typeof window.PointerEvent !== 'undefined') return
-    if (isDogEarTarget(e.target)) return
     handlePrimaryRelease('mouse', e.clientX, e.clientY)
   }
 
   return (
-    <div
-      className={`card-shell${dogEarEnabled ? ` dge-host${dogEarPhaseClass}` : ''}`}
-      data-can-hide={dogEarEnabled ? 'true' : undefined}
-    >
+    <div className="card-shell">
       <motion.div
         layoutId={layoutId}
         transition={{
           duration: motionDurationS,
           ease: CARD_LAYOUT_TRANSITION.ease,
         }}
-        whileHover={hoverLiftEnabled ? { y: -7, scale: 1.02 } : undefined}
+        whileHover={enableHoverLift ? { y: -7, scale: 1.02 } : undefined}
         className={classes}
         onLayoutAnimationStart={onLayoutAnimationStart}
         onLayoutAnimationComplete={onLayoutAnimationComplete}
-        onContextMenu={handleContextMenu}
-        onAuxClick={handleAuxClick}
+        onContextMenu={event => event.preventDefault()}
+        role={onClick ? 'button' : undefined}
+        aria-label={onClick ? playLabel : undefined}
+        tabIndex={onClick ? 0 : undefined}
+        onKeyDown={event => {
+          if (!onClick || (event.key !== 'Enter' && event.key !== ' ')) return
+          event.preventDefault()
+          if (!event.repeat) onClick()
+        }}
+        onClick={event => { if (event.detail === 0) onClick?.() }}
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
         onMouseDown={handleMouseDown}
@@ -390,43 +262,6 @@ export function Card({
               </div>
             )}
           </div>
-        )}
-        {card && dogEarEnabled && (
-          <button
-            type="button"
-            className="dge-fold-button"
-            aria-label="Hide card (play face-down)"
-            disabled={isHidden || dogEarPhase !== 'idle'}
-            onPointerDown={handleDogEarPointerDown}
-            onPointerUp={stopPointerEvent}
-            onMouseDown={handleDogEarMouseDown}
-            onMouseUp={stopMouseEvent}
-            onClick={handleDogEarHide}
-          />
-        )}
-        {card && dogEarEnabled && (
-          <span className="dge-fold" aria-hidden="true">
-            <span className="dge-fold-pattern" aria-hidden="true" />
-          </span>
-        )}
-        {card && dogEarEnabled && onUnhide && (
-          <button
-            type="button"
-            className="dge-unfold-button"
-            aria-label="Show card again"
-            disabled={dogEarPhase !== 'hidden'}
-            tabIndex={dogEarPhase === 'hidden' ? 0 : -1}
-            onPointerDown={handleDogEarPointerDown}
-            onPointerUp={stopPointerEvent}
-            onMouseDown={handleDogEarMouseDown}
-            onMouseUp={stopMouseEvent}
-            onClick={handleDogEarUnhide}
-          />
-        )}
-        {card && dogEarEnabled && onUnhide && (
-          <span className="dge-unfold" aria-hidden="true">
-            <span className="dge-unfold-pattern" aria-hidden="true" />
-          </span>
         )}
       </motion.div>
     </div>
