@@ -2438,39 +2438,6 @@ button.ft-stake {
   height: 128px;
 }
 
-/* ─── Whisper ─── */
-.ft-whisper {
-  position: absolute;
-  bottom: 104px;
-  left: 36px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--font-serif, serif);
-  font-style: italic;
-  font-size: 13px;
-  color: rgba(255, 240, 210, 0.65);
-  z-index: 5;
-}
-.ft-whisper-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--brass-1);
-  box-shadow: 0 0 8px var(--brass-1);
-  animation: ft-whisper-pulse 2.2s ease-in-out infinite;
-}
-@keyframes ft-whisper-pulse {
-  0%, 100% { opacity: 0.5; }
-  50% { opacity: 1; }
-}
-
-@media (max-width: 499px) {
-  .ft-whisper {
-    display: none;
-  }
-}
-
 /* Motion overlays live outside .ft-root but render the shared Farol card back. */
 .farol-motion-card-back {
   position: fixed;

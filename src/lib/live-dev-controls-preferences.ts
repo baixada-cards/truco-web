@@ -19,7 +19,7 @@ export const LIVE_DEV_CONTROLS_SECTION_IDS = [
   'soundLab',
   'debug',
   'gameState',
-  'hints',
+  'deckPicker',
 ] as const
 
 export type LiveDevControlsSectionId = typeof LIVE_DEV_CONTROLS_SECTION_IDS[number]
@@ -45,7 +45,7 @@ export function buildDefaultLiveDevControlsSectionOpenState(): LiveDevControlsSe
     soundLab: true,
     debug: false,
     gameState: false,
-    hints: true,
+    deckPicker: true,
   }
 }
 

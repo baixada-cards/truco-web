@@ -962,7 +962,8 @@ test('villain final card animates after hero accepts a third-round raise', async
   await page.getByRole('button', { name: 'Start Match' }).click()
   await dismissFirstRunDeckPickerIfVisible(page)
 
-  await expect(page.getByRole('button', { name: /^Accept\b/ })).toBeVisible()
+  const accept = page.getByTestId('decision-strip').getByRole('button', { name: 'Accept', exact: true })
+  await expect(accept).toBeVisible()
   await expect(page.locator('.current-player-card .card:not(.placeholder)')).toHaveCount(1)
   await expect(page.locator('.current-opponent-card .card:not(.placeholder)')).toHaveCount(0)
   await expect(page.locator('.hand.opponent-hand .card')).toHaveCount(1)
@@ -1003,7 +1004,7 @@ test('villain final card animates after hero accepts a third-round raise', async
     }).__liveAcceptRevealProbe = { observer, intervalId, timings }
   })
 
-  await page.getByRole('button', { name: /^Accept\b/ }).click()
+  await accept.click()
 
   // Poll the observation, since the current card becomes a trace between polls.
   await page.waitForFunction(() => (window as typeof window & {

@@ -8,8 +8,6 @@ import type {
   SessionCard,
   SessionPayload,
 } from '../../lib/session-api'
-import type { GameplayHintsState } from '../../lib/live-gameplay-hints'
-import { setHintsEnabled } from '../../lib/live-gameplay-hints'
 import type { DealerChoice } from '../../lib/live-bot-selection'
 import type { LiveDevControlsState } from '../../lib/use-live-dev-controls'
 import type { LiveDevDebugSnapshot, LiveDevScoreEditState } from '../../lib/live-dev-controls'
@@ -136,10 +134,6 @@ interface LiveDevPanelProps {
   applyDevBotOverride: (action: SessionBotOverride | null) => Promise<void>
   refreshDevVillainCards: () => Promise<void>
   resetFirstRunDeckPicker: () => void
-  gameplayHints: GameplayHintsState
-  updateGameplayHints: (updater: (previous: GameplayHintsState) => GameplayHintsState) => void
-  devPreviewHint: 'raise' | 'elevenHand' | null
-  setDevPreviewHint: (hint: 'raise' | 'elevenHand' | null) => void
 }
 
 // ---------------------------------------------------------------------------
@@ -190,10 +184,6 @@ export function LiveDevPanel({
   applyDevBotOverride,
   refreshDevVillainCards,
   resetFirstRunDeckPicker,
-  gameplayHints,
-  updateGameplayHints,
-  devPreviewHint,
-  setDevPreviewHint,
 }: LiveDevPanelProps) {
   const {
     devPanelRef,
@@ -892,53 +882,16 @@ export function LiveDevPanel({
 
         <details
           className="live-dev-controls__section"
-          open={devSectionOpenState.hints}
-          onToggle={(event) => { setDevSectionOpen('hints', event.currentTarget.open) }}
+          open={devSectionOpenState.deckPicker}
+          onToggle={(event) => { setDevSectionOpen('deckPicker', event.currentTarget.open) }}
         >
           <DevSectionSummary
             marker="v."
-            title="Tutorial"
-            summary={gameplayHints.hintsEnabled ? 'on' : 'off'}
+            title="Deck picker"
+            summary="First run"
           />
           <div className="live-dev-controls__section-body">
             <div className="live-dev-controls__stack">
-              <div className="live-dev-controls__segmented" role="radiogroup" aria-label="Gameplay hints enabled">
-                <button
-                  type="button"
-                  className={`live-dev-controls__seg-btn${gameplayHints.hintsEnabled ? ' is-active' : ''}`}
-                  aria-pressed={gameplayHints.hintsEnabled}
-                  onClick={() => { updateGameplayHints((s) => setHintsEnabled(s, true)) }}
-                >
-                  Hints on
-                </button>
-                <button
-                  type="button"
-                  className={`live-dev-controls__seg-btn${!gameplayHints.hintsEnabled ? ' is-active' : ''}`}
-                  aria-pressed={!gameplayHints.hintsEnabled}
-                  onClick={() => { updateGameplayHints((s) => setHintsEnabled(s, false)) }}
-                >
-                  Hints off
-                </button>
-              </div>
-              <div className="live-dev-controls__readout live-dev-controls__readout--compact">
-                Preview hint on the action rail:
-              </div>
-              <div className="live-dev-controls__sound-actions">
-                <button
-                  type="button"
-                  aria-pressed={devPreviewHint === 'raise'}
-                  onClick={() => { setDevPreviewHint(devPreviewHint === 'raise' ? null : 'raise') }}
-                >
-                  {devPreviewHint === 'raise' ? '✓ Raise' : 'Raise'}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={devPreviewHint === 'elevenHand'}
-                  onClick={() => { setDevPreviewHint(devPreviewHint === 'elevenHand' ? null : 'elevenHand') }}
-                >
-                  {devPreviewHint === 'elevenHand' ? '✓ Eleven' : 'Eleven'}
-                </button>
-              </div>
               <div className="live-dev-controls__readout live-dev-controls__readout--compact">
                 <span>Deck picker</span>
                 <strong>Reset first-run prompt</strong>
