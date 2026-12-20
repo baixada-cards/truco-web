@@ -103,7 +103,6 @@ test('dev controls section state sanitizes missing panes back to defaults', () =
       soundLab: true,
       debug: true,
       gameState: false,
-      deckPicker: true,
     },
   )
 })
@@ -143,7 +142,6 @@ test('dev controls preferences persist panel, panes, and selected values', () =>
       soundLab: false,
       debug: true,
       gameState: false,
-      deckPicker: true,
     })
     persistLiveDevControlsSelectedValues({
       auditionThemeId: 'farol-felt-a',
@@ -163,7 +161,6 @@ test('dev controls preferences persist panel, panes, and selected values', () =>
       soundLab: false,
       debug: true,
       gameState: false,
-      deckPicker: true,
     })
     assert.deepEqual(readLiveDevControlsSelectedValues(), {
       auditionThemeId: 'farol-felt-a',

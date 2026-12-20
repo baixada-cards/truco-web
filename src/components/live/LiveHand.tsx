@@ -1,6 +1,8 @@
 'use client'
 
 import type { MutableRefObject } from 'react'
+import { useTranslations } from 'next-intl'
+import { cardLabel } from '../../lib/live-card-utils'
 
 import type { DeckSystem } from '../../lib/deck-system'
 import type { SessionCard } from '../../lib/session-api'
@@ -79,13 +81,11 @@ export function LiveHeroHand({
   heroCardHiddenForPlayMotionId,
   deckSystem,
   compactViewportActive,
-  hideCardPlaysImmediately,
   layoutMoveDurationS,
   manilhaRank,
   playerSlotRefs,
   submitHeroCardAction,
   handleHideCardChoice,
-  playStagedHideSound,
 }: {
   visibleHeroCards: (SessionCard | null)[]
   heroDealSlotsFaceDown: boolean[]
@@ -93,16 +93,15 @@ export function LiveHeroHand({
   heroCardHiddenForPlayMotionId: string | null
   deckSystem: DeckSystem
   compactViewportActive: boolean
-  hideCardPlaysImmediately: boolean
   layoutMoveDurationS: number
   manilhaRank?: string | null
   playerSlotRefs: MutableRefObject<(HTMLDivElement | null)[]>
   submitHeroCardAction: (cardId: string, type: 'play_face_up' | 'play_face_down') => boolean | void
   handleHideCardChoice: (cardId: string) => void
-  playStagedHideSound: () => void
 }) {
+  const t = useTranslations('Live.actions')
   return (
-    <section className="live-arena__player-zone live-arena__hero" aria-label="You">
+    <section className="live-arena__player-zone live-arena__hero" aria-label={t('yourHand')}>
       <div className="live-arena__player-hand-wrap">
         <div className="hand-row" data-testid="hero-hand-row">
           <div className="hand player-hand">
@@ -134,7 +133,8 @@ export function LiveHeroHand({
                       layoutId={getCardLayoutId(card.id)}
                       motionDurationS={layoutMoveDurationS}
                       manilhaRank={manilhaRank}
-                      onClick={affordance?.isStagedFaceDown || affordance?.canPlayFaceUp
+                      playLabel={t(affordance?.isStagedFaceDown ? 'playHidden' : 'playCard', { card: cardLabel(card, deckSystem) })}
+                      onClick={affordance?.canPlayFaceUp || (affordance?.isStagedFaceDown && affordance.canPlayFaceDown)
                         ? () => {
                             if (affordance?.isStagedFaceDown) {
                               submitHeroCardAction(card.id, 'play_face_down')
@@ -150,16 +150,6 @@ export function LiveHeroHand({
                         ? () => {
                             handleHideCardChoice(card.id)
                           }
-                        : undefined}
-                      onHideStart={!hideCardPlaysImmediately ? playStagedHideSound : undefined}
-                      animateHide={!hideCardPlaysImmediately}
-                      onUnhide={!hideCardPlaysImmediately && affordance?.isStagedFaceDown
-                        ? () => {
-                            handleHideCardChoice(card.id)
-                          }
-                        : undefined}
-                      onUnhideStart={!hideCardPlaysImmediately && affordance?.isStagedFaceDown
-                        ? playStagedHideSound
                         : undefined}
                     />
                   )

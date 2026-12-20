@@ -133,7 +133,6 @@ interface LiveDevPanelProps {
   applyDevScore: () => Promise<void>
   applyDevBotOverride: (action: SessionBotOverride | null) => Promise<void>
   refreshDevVillainCards: () => Promise<void>
-  resetFirstRunDeckPicker: () => void
 }
 
 // ---------------------------------------------------------------------------
@@ -183,7 +182,6 @@ export function LiveDevPanel({
   applyDevScore,
   applyDevBotOverride,
   refreshDevVillainCards,
-  resetFirstRunDeckPicker,
 }: LiveDevPanelProps) {
   const {
     devPanelRef,
@@ -222,7 +220,6 @@ export function LiveDevPanel({
     setDevAuditionThemeId,
     devAuditionCue,
     setDevAuditionCue,
-    flashDevClipboardMessage,
   } = devControls
 
   const [hydrated, setHydrated] = useState(false)
@@ -877,41 +874,6 @@ export function LiveDevPanel({
           ) : (
             <div className="live-dev-controls__empty">Start or load a match to edit the live game state.</div>
           )}
-          </div>
-        </details>
-
-        <details
-          className="live-dev-controls__section"
-          open={devSectionOpenState.deckPicker}
-          onToggle={(event) => { setDevSectionOpen('deckPicker', event.currentTarget.open) }}
-        >
-          <DevSectionSummary
-            marker="v."
-            title="Deck picker"
-            summary="First run"
-          />
-          <div className="live-dev-controls__section-body">
-            <div className="live-dev-controls__stack">
-              <div className="live-dev-controls__readout live-dev-controls__readout--compact">
-                <span>Deck picker</span>
-                <strong>Reset first-run prompt</strong>
-                <p className="live-dev-controls__hint">
-                  Shows the deck choice again for this match, or the next match if none is loaded.
-                </p>
-              </div>
-              <div className="live-dev-controls__sound-actions live-dev-controls__sound-actions--single">
-                <button
-                  type="button"
-                  data-testid="live-dev-reset-deck-picker"
-                  onClick={() => {
-                    resetFirstRunDeckPicker()
-                    flashDevClipboardMessage('Deck picker reset')
-                  }}
-                >
-                  Show Deck Picker
-                </button>
-              </div>
-            </div>
           </div>
         </details>
       </div>

@@ -9,7 +9,7 @@ async function install(page: Page, bot: string) {
     const random = crypto.getRandomValues.bind(crypto)
     Object.defineProperty(crypto, 'getRandomValues', { value: (buffer: Uint32Array) =>
       buffer instanceof Uint32Array && buffer.length === 1 ? buffer.fill(42) : random(buffer) })
-    localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({ deckPickerCompleted: true, fastMode: true }))
+    localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({ fastMode: true }))
     localStorage.setItem('truco-live-match-setup-v1', JSON.stringify({ selectedBotKind: kind, newMatchDealerChoice: 1 }))
   }, bot)
   await page.goto('/en', { waitUntil: 'domcontentloaded' })
@@ -192,7 +192,7 @@ test('first visit in English also installs Portuguese and Spanish tables and his
     await expect(page.getByTestId('launcher-play')).toBeEnabled()
   }
   await page.getByTestId('live-game-launcher-history-link').click()
-  await expect(page.getByRole('heading', { name: 'Historial de partidas' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Partidas recientes' })).toBeVisible()
 })
 
 test('quit dialog keeps the current opponent separate from the next choice', async ({ page }, info) => {
@@ -332,8 +332,14 @@ test('main menu resumes the same offline hand and only replaces on confirmation'
   await expect(page.getByRole('link', { name: 'Resume' })).toHaveCount(1)
   const archived = page.locator('article').filter({ hasText: 'Dante' })
   await expect(archived).toContainText('Unfinished')
-  await archived.getByRole('button', { name: 'Replay' }).click()
+  await page.goto('/en/history#match=' + new URL(original).searchParams.get('match'))
   await expect(archived).toContainText('Step 1')
+  await expect(page.getByRole('slider')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Rivals' }).click()
+  await page.getByRole('button', { name: /Dante/ }).click()
+  await expect(page.locator('article')).toHaveCount(1)
+  await expect(archived).toBeVisible()
+  await expect(page.getByRole('slider')).toHaveCount(0)
   await page.goto(original)
   const recovery = id('live-match-not-found')
   await expect(recovery).toBeVisible()
@@ -348,4 +354,18 @@ test('main menu resumes the same offline hand and only replaces on confirmation'
   await recovery.getByRole('button', { name: /rejoin last match/i }).click()
   await expect(page).toHaveURL(current)
   await expect(id('live-game-settings-button')).toBeVisible()
+})
+
+test('the roster selects a deck before dealing with no first-run interruption', async ({ page }, info) => {
+  await page.setViewportSize({ width: 375, height: 667 })
+  await page.goto('/en')
+  await page.getByTestId('launcher-play').click()
+  await expect(page.getByTestId('roster-deck-french')).toHaveAttribute('aria-pressed', 'true')
+  await page.getByTestId('roster-deck-spanish').click()
+  await page.screenshot({ path: info.outputPath('deck-setup.png') })
+  await page.getByTestId('live-game-launcher-start-button').click()
+  await expect(page.locator('.player-hand .spcard')).toHaveCount(3)
+  await expect(page.getByTestId('first-run-deck-picker')).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('.player-hand .spcard')).toHaveCount(3)
 })

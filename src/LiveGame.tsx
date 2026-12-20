@@ -53,7 +53,6 @@ import {
   buildDefaultLiveGamePreferences,
   persistLiveGamePreferences,
   readLiveGamePreferences,
-  resetDeckPickerPrompt,
   sanitizeLiveGamePreferences,
   type LiveGamePreferences,
 } from './lib/live-game-preferences'
@@ -62,8 +61,6 @@ import {
   readLiveMatchSetupPreferences,
 } from './lib/live-match-setup-preferences'
 import {
-  DEFAULT_DECK_SYSTEM,
-  MAX_DECK_PICKER_DISMISSALS,
   type DeckSystem,
 } from './lib/deck-system'
 import {
@@ -77,7 +74,7 @@ import {
 } from './lib/live-dev-controls'
 import { useLiveDevActions } from './lib/use-live-dev-actions'
 import { useLiveDevControls } from './lib/use-live-dev-controls'
-import { useLivePanelLayout } from './lib/use-live-panel-layout'
+import { readCompactLiveViewport, useLivePanelLayout } from './lib/use-live-panel-layout'
 import { useLiveShortcuts } from './lib/use-live-shortcuts'
 import { type HandEndPayoff, type DisplayScore } from './lib/use-live-animations'
 import type { GatherDealerSide } from './lib/live-engine-events'
@@ -102,7 +99,6 @@ import {
   LiveMatchCompleteOverlay,
   LiveNewMatchConfirmDialog,
 } from './components/live/LiveMatchOverlays'
-import { FirstRunDeckPicker } from './components/live/FirstRunDeckPicker'
 import { LiveSettingsDrawer } from './components/live/LiveSettingsDrawer'
 import { FarolTable } from './components/farol/FarolTable'
 import { DeckCard } from './components/farol/DeckCard'
@@ -890,18 +886,9 @@ function playerSubjectLabel(player: number | null | undefined, humanPlayer: Seat
   return player === humanPlayer ? 'You' : 'They'
 }
 
-function isCompactLiveViewport(width: number, height: number) {
-  return width <= 420 || (width <= 540 && height <= 760)
-}
-
-function readCompactLiveViewport() {
-  if (typeof window === 'undefined') return false
-  return isCompactLiveViewport(window.innerWidth, window.innerHeight)
-}
-
 function readScorepadCanUsePaper() {
   if (typeof window === 'undefined') return true
-  return window.innerWidth >= 960
+  return window.innerWidth >= 960 && window.innerHeight >= 610
 }
 
 function buildHandSummary(previous: SessionPayload, next: SessionPayload): StoredReviewSummary | null {
@@ -1131,7 +1118,6 @@ export default function LiveGame() {
   const [strengthGuideDiscovery, setStrengthGuideDiscovery] = useState<StrengthGuideDiscovery>(() => buildDefaultStrengthGuideDiscovery())
   const [strengthGuideOpen, setStrengthGuideOpen] = useState(false)
   const [strengthGuideShimmerActive, setStrengthGuideShimmerActive] = useState(false)
-  const [deckPickerSkippedMatchId, setDeckPickerSkippedMatchId] = useState<string | null>(null)
   const openStrengthGuide = useCallback(() => {
     setStrengthGuideOpen(true)
     setStrengthGuideDiscovery((current) => markStrengthGuideOpened(current))
@@ -1627,35 +1613,8 @@ export default function LiveGame() {
   const setPreferredDeckSystem = useCallback((nextDeckSystem: DeckSystem) => {
     updateGamePreferences((previous) => ({
       ...previous,
-      deckPickerCompleted: true,
       deckSystem: nextDeckSystem,
     }))
-  }, [updateGamePreferences])
-
-  const handleFirstRunDeckPick = useCallback((nextDeckSystem: DeckSystem) => {
-    setDeckPickerSkippedMatchId(null)
-    setPreferredDeckSystem(nextDeckSystem)
-  }, [setPreferredDeckSystem])
-
-  const handleFirstRunDeckSkip = useCallback(() => {
-    const matchId = session?.matchId ?? activeMatchId ?? null
-    if (matchId) {
-      setDeckPickerSkippedMatchId(matchId)
-    }
-
-    updateGamePreferences((previous) => ({
-      ...previous,
-      deckPickerDismissCount: Math.min(
-        MAX_DECK_PICKER_DISMISSALS,
-        previous.deckPickerDismissCount + 1,
-      ),
-      deckSystem: previous.deckSystem ?? DEFAULT_DECK_SYSTEM,
-    }))
-  }, [activeMatchId, session?.matchId, updateGamePreferences])
-
-  const resetFirstRunDeckPicker = useCallback(() => {
-    setDeckPickerSkippedMatchId(null)
-    updateGamePreferences(resetDeckPickerPrompt)
   }, [updateGamePreferences])
 
   const assignShortcut = useCallback((action: LiveShortcutAction, key: string | null) => {
@@ -3118,17 +3077,22 @@ export default function LiveGame() {
     if (player == null) return tCommon('tie')
     return player === humanPlayer ? tStatus('matchWon') : tStatus('matchLost')
   }
+  const opponent = session && isPersona(session.botKind) ? session.botKind : null
+  const opponentName = opponent ? tBot(`kind.${opponent}.label`) : undefined
+  const namedResponse = opponentName && stakeFx?.actor === 'villain'
+    ? tStakeFx(`opponent.${stakeFx.action}`, { name: opponentName, stake: stakeFx.stake })
+    : null
   const stakeFxActorText = stakeFx
     ? scoreSideSubjectText(stakeFx.actor)
     : ''
   const stakeFxCallout = stakeFx
-    ? tStakeFx(`callout.${stakeFx.action}`, { actor: stakeFxActorText, stake: stakeFx.stake })
+    ? namedResponse ?? tStakeFx(`callout.${stakeFx.action}`, { actor: stakeFxActorText, stake: stakeFx.stake })
     : null
   const stakeFxLiveBadge = stakeFx?.action === 'accept'
     ? tStakeFx('liveBadge', { stake: stakeFx.stake })
     : null
   const decisionFxLabel = stakeFx
-    ? tStakeFx(`label.${stakeFx.action}`, { actor: stakeFxActorText })
+    ? namedResponse ?? tStakeFx(`label.${stakeFx.action}`, { actor: stakeFxActorText })
     : null
   const stakeAcceptTransitionActive = stakeFx?.action === 'accept'
 
@@ -3209,19 +3173,6 @@ export default function LiveGame() {
   const dealerMarkSide = dealerMarkSideForSession(session)
   const dealerMarkHandKey = currentHandSlotKey(session)
   const settingsDrawerOpen = activeUtilitySurface === 'settings'
-  const shouldShowFirstRunDeckPicker = Boolean(
-    didHydrateStoredUiSettings &&
-    session &&
-    !showLauncherOverlay &&
-    !settingsDrawerOpen &&
-    matchWinner == null &&
-    visibleMatchWinner == null &&
-    !pendingMatchCompleteState &&
-    !pendingNewMatchRequest &&
-    !gamePreferences.deckPickerCompleted &&
-    gamePreferences.deckPickerDismissCount < MAX_DECK_PICKER_DISMISSALS &&
-    deckPickerSkippedMatchId !== session.matchId,
-  )
   const offer = humanElevenDecisionPending ? 'eleven' : humanRaiseDecisionPending ? displayedPendingRaise : null
   const responses = offer && session ? decisionChoices(offer, sessionDisplayScore(session), session.legalActions) : null
 
@@ -3340,7 +3291,7 @@ export default function LiveGame() {
     raiseTo: (stake) => tActions('raiseTo', { stake }),
   })
   const stakePegRefuseActionLabel = stakePegRefuseAction ? tActions('foldTitle') : null
-  const shortcutGroupedActions = stakeAcceptTransitionActive && grouped
+  const availableGroupedActions = stakeAcceptTransitionActive && grouped
     ? { ...grouped, raise: undefined }
     : grouped
 
@@ -4722,6 +4673,7 @@ export default function LiveGame() {
       return
     }
 
+    playStagedHideSound()
     toggleStagedFaceDownCard(cardId)
   }, [gamePreferences.hideCardPlaysImmediately, playStagedHideSound, submitHeroCardAction, toggleStagedFaceDownCard])
 
@@ -4736,14 +4688,13 @@ export default function LiveGame() {
     isAutoStartingHand,
     isDealingCards,
     heroCardSlots: heroShortcutSlots,
-    groupedActions: shortcutGroupedActions,
+    groupedActions: availableGroupedActions,
     settingsDrawerOpen,
     strengthGuideAvailable,
     gameShortcutsBlocked: Boolean(
       pendingNewMatchRequest ||
       displayedMatchCompleteWinner != null ||
       settingsDrawerOpen ||
-      shouldShowFirstRunDeckPicker ||
       showLauncherOverlay,
     ),
     act,
@@ -4870,7 +4821,6 @@ export default function LiveGame() {
             applyDevScore={applyDevScore}
             applyDevBotOverride={applyDevBotOverride}
             refreshDevVillainCards={refreshDevVillainCards}
-            resetFirstRunDeckPicker={resetFirstRunDeckPicker}
           />
         )}
 
@@ -4966,7 +4916,8 @@ export default function LiveGame() {
                   onSettingsClick={toggleSettingsDrawer}
                   settingsOpen={settingsDrawerOpen}
                   settingsAlert={Boolean(matchStartBlocked || selectedProviderLoadIssue)}
-                  opponentName={isPersona(session.botKind) ? tBot(`kind.${session.botKind}.label`) : undefined}
+                  opponentName={opponentName}
+                  opponent={opponent}
                   connectionStatus={!isBrowserOnline && isLocalMatch(session.matchId) ? tConnection('offlineBadge') : null}
                   studyButton={studyButton}
                   devControlsButton={showDevControls && compactViewportActive ? {
@@ -5005,21 +4956,24 @@ export default function LiveGame() {
                       heroCardHiddenForPlayMotionId={heroPlayOverlay?.cardId ?? null}
                       deckSystem={deckSystem}
                       compactViewportActive={compactViewportActive}
-                      hideCardPlaysImmediately={gamePreferences.hideCardPlaysImmediately}
                       layoutMoveDurationS={layoutMoveDurationS}
                       manilhaRank={heroManilhaRank}
                       playerSlotRefs={playerSlotRefs}
                       submitHeroCardAction={submitHeroCardAction}
                       handleHideCardChoice={handleHideCardChoice}
-                      playStagedHideSound={playStagedHideSound}
                     />
                   }
                   decisionRailSlot={
                     <FarolActionRail
+                      faceDownCards={visibleHeroCards.flatMap((card, index) => card && heroCardAffordances[index]?.canPlayFaceDown
+                        ? [{ ...card, staged: stagedFaceDownCardIds.has(card.id) }] : [])}
+                      deckSystem={deckSystem}
+                      playImmediately={gamePreferences.hideCardPlaysImmediately}
+                      onHide={handleHideCardChoice}
                       responses={responses}
                       disabled={!canAct || stakeAcceptTransitionActive}
                       displayedStake={displayedStake}
-                      raiseAction={grouped?.raise}
+                      raiseAction={availableGroupedActions?.raise}
                       concedeHandAction={grouped?.concedeHand}
                       isPending={isPending}
                       onAct={(action) => { void act(action) }}
@@ -5039,6 +4993,7 @@ export default function LiveGame() {
               <StrengthGuidePanel
                 open={strengthGuideOpen && strengthGuideAvailable}
                 turnup={strengthGuidePanelTurnup}
+                hand={visibleHeroCards.flatMap((card, i) => card && !heroDealSlotsFaceDown[i] && card.id !== heroPlayOverlay?.cardId ? [card] : [])}
                 deckSystem={deckSystem}
                 pulse={strengthGuidePulse}
                 peekPortalRef={turnupRef}
@@ -5212,6 +5167,8 @@ export default function LiveGame() {
 
         {showLauncherOverlay && (
           <LiveLauncherOverlay
+            deckSystem={deckSystem}
+            setDeck={setPreferredDeckSystem}
             chooseOpponent={chooseOpponent}
             confirming={Boolean(pendingNewMatchRequest)}
             recent={recentLiveMatch}
@@ -5242,15 +5199,10 @@ export default function LiveGame() {
           />
         )}
 
-        {shouldShowFirstRunDeckPicker && (
-          <FirstRunDeckPicker
-            onPick={handleFirstRunDeckPick}
-            onSkip={handleFirstRunDeckSkip}
-          />
-        )}
-
         {displayedMatchCompleteWinner != null && (
           <LiveMatchCompleteOverlay
+            matchId={!isDevMatchCompleteScreen && session && (isLocalMatch(session.matchId) || session.botKind === 'solver')
+              ? session.matchId : undefined}
             botKind={session?.botKind ?? null}
             showStudyLabLink={STUDY_LAB_LINKS_ENABLED}
             studySpotHref={studyButton?.href ?? null}

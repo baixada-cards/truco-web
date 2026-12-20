@@ -245,12 +245,6 @@
       "switchedTo": "Trocou para {deck}",
       "undo": "desfazer"
     },
-    "firstRunDeck": {
-      "eyebrow": "Baixada Truco",
-      "title": "Escolha seu baralho.",
-      "subtitle": "Para trocar depois, abra as configurações ou segure o baralho durante a partida.",
-      "decideLater": "Decidir depois"
-    },
     "status": {
       "matchWon": "Você venceu a partida",
       "matchLost": "Ele venceu a partida",
@@ -302,6 +296,14 @@
       "nextEleven": "Próxima mão em 11–11",
       "fold": "correr",
       "foldTitle": "Correr",
+      "faceDown": "Cobrir",
+      "cancelHide": "Cancelar",
+      "playHidden": "Jogar {card} coberta",
+      "hideCard": "Cobrir {card}",
+      "showCard": "Mostrar {card} de novo",
+      "reveal": "Mostrar",
+      "playCard": "Jogar {card}",
+      "yourHand": "Sua mão",
       "truco": "Truco",
       "three": "três",
       "six": "seis",
@@ -310,6 +312,12 @@
       "decision": "Decisão"
     },
     "stakeFx": {
+      "opponent": {
+        "raise": "{name} pediu truco!",
+        "reraise": "{name} pediu {stake}!",
+        "accept": "{name} aceitou",
+        "decline": "{name} correu"
+      },
       "label": {
         "raise": "Aumento: {actor}",
         "reraise": "Reaumento: {actor}",
@@ -337,6 +345,7 @@
       "matchPoint": "ponto final",
       "elevenHand": "mão de onze",
       "worthNoRaises": "vale 3 - sem aumentos",
+      "namedCall": "{name} pediu",
       "theyCalled": "ele chamou",
       "yourRaise": "Seu aumento",
       "theirRaise": "Aumento dele",
@@ -550,9 +559,11 @@
       "panelAria": "Guia de força das cartas",
       "peekAria": "Abrir guia de manilhas",
       "trigger": "guia",
-      "cardStrengthAria": "Força das cartas, mais fortes no topo",
+      "cardStrengthAria": "Da mais fraca à mais forte",
       "manilhasAria": "Manilhas, do naipe mais fraco ao mais forte",
-      "title": "manilhas desta mão",
+      "title": "Força das cartas",
+      "higher": "Manilhas vencem as demais cartas",
+      "inHand": "Na sua mão",
       "sub": "virou {turnup} → manilha é o {manilha}",
       "weak": "fraco",
       "strong": "forte",

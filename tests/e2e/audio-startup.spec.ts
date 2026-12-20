@@ -3,7 +3,6 @@ import { expect, test } from '@playwright/test'
 for (const mode of ['audible', 'muted', 'unavailable'] as const) {
   test(`starting a match with ${mode} audio`, async ({ page }) => {
     await page.addInitScript(mode => {
-      localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({ deckPickerCompleted: true }))
       localStorage.setItem('truco-live-sound-settings-v1', JSON.stringify({ soundEnabled: mode !== 'muted' }))
       const probe = window as Window & { contexts?: number }
       probe.contexts = 0
@@ -31,7 +30,6 @@ for (const mode of ['audible', 'muted', 'unavailable'] as const) {
 
 test('normal deal plays six separate slides in three pairs', async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({ deckPickerCompleted: true }))
     localStorage.setItem('truco-live-sound-settings-v1', JSON.stringify({ soundEnabled: true }))
     localStorage.setItem('truco-live-match-setup-v1', JSON.stringify({ selectedBotKind: 'bento', newMatchDealerChoice: 1 }))
     const slides: { at: number; duration: number }[] = []

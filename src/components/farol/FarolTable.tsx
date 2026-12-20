@@ -12,7 +12,7 @@ import { createPortal } from 'react-dom'
 import { useTranslations } from 'next-intl'
 
 import type { DeckSystem } from '../../lib/deck-system'
-import type { StateCompletedRound, StatePlay } from '../../lib/session-api'
+import type { Persona, StateCompletedRound, StatePlay } from '../../lib/session-api'
 import type { Seat } from '../../lib/live-bot-selection'
 import type { CardDisplay } from '../../lib/live-card-utils'
 import type { GatherState } from '../../lib/live-engine-events'
@@ -35,6 +35,7 @@ import { Peg } from './Peg'
 import { toFarolSuit, toFarolRank, nextManilhaRank } from './farol-card-utils'
 
 import './FarolTable.css'
+import './TableFit.css'
 import './FarolMaterialSystem.css'
 
 type FarolIntroPhase = 'tilted' | 'settling' | null
@@ -146,6 +147,7 @@ function ScoreRailTally({ score }: { score: number }) {
 function ScoreRail({
   active,
   opponentName,
+  opponentMark,
   connectionStatus,
   heroScore,
   villainScore,
@@ -164,6 +166,7 @@ function ScoreRail({
 }: {
   active: boolean
   opponentName?: string
+  opponentMark?: ReactNode
   connectionStatus?: string | null
   heroScore: number
   villainScore: number
@@ -254,6 +257,7 @@ function ScoreRail({
           >
             {villainScore}
           </span>
+          {opponentMark}
           <span className="ft-score-rail-name">{opponentName ?? tCommon('them')}</span>
         </div>
 
@@ -345,6 +349,7 @@ export function FarolTable({
   settingsOpen,
   settingsAlert,
   opponentName,
+  opponent,
   connectionStatus,
   devControlsButton,
   studyButton,
@@ -409,6 +414,7 @@ export function FarolTable({
   settingsOpen: boolean
   settingsAlert: boolean
   opponentName?: string
+  opponent?: Persona | null
   connectionStatus?: string | null
   devControlsButton?: FarolDockButton | null
   studyButton?: FarolStudyButtonState | null
@@ -465,6 +471,12 @@ export function FarolTable({
   const shouldShowHeroTableCard = Boolean(displayedHeroTableCard && !shouldHideHeroTableCardForOverlay)
   const shouldShowVillainTableCard = Boolean(displayedVillainTableCard && !shouldHideVillainTableCardForOverlay)
   const hasActiveTableCard = shouldShowHeroTableCard || shouldShowVillainTableCard
+  const opponentMark = opponent && (
+    <span className="ft-portrait" aria-hidden="true" data-persona={opponent}
+      data-reaction={stakeFx?.actor === 'villain' ? stakeFx.action : scoreCelebration.villain === 'impact' ? 'win' : undefined}>
+      <img src={`/portraits/${opponent}.png`} alt="" width="44" height="44" />
+    </span>
+  )
   const stakeCaption = humanElevenDecisionPending
     ? tTable('elevenHand')
     : heroIsResponder && displayedStake > 1
@@ -473,7 +485,7 @@ export function FarolTable({
   const stakeSubcaption = humanElevenDecisionPending
     ? tTable('worthNoRaises')
     : heroIsResponder
-      ? tTable('theyCalled')
+      ? opponentName ? tTable('namedCall', { name: opponentName }) : tTable('theyCalled')
       : null
   const stakeActionable = Boolean(onStakeAction && stakeActionLabel)
   const stakeRefuseActionable = Boolean(onStakeRefuse && stakeRefuseActionLabel)
@@ -843,6 +855,7 @@ export function FarolTable({
       <ScoreRail
         active={scorepadRailVisible}
         opponentName={opponentName}
+        opponentMark={scorepadRailVisible && opponentMark}
         connectionStatus={connectionStatus}
         heroScore={heroScore}
         villainScore={villainScore}
@@ -875,6 +888,7 @@ export function FarolTable({
         >
           <ScorePad
             opponentName={opponentName}
+            opponentMark={!scorepadRailVisible && opponentMark}
             hero={heroScore}
             villain={villainScore}
             dealerSide={dealerSide}

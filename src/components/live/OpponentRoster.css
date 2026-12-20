@@ -222,3 +222,20 @@
   .has-resume .home-fan { display: none; }
 }
 .roster-links span[aria-disabled] { padding: 8px; opacity: .65; }
+
+.roster-deck { display: flex; }
+.roster-deck button {
+  font: inherit;
+  color: #70431f;
+  padding: 8px 12px;
+  min-height: 40px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.roster-deck button[aria-pressed="true"] {
+  color: #852d1a;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}

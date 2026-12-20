@@ -245,12 +245,6 @@
       "switchedTo": "Cambió a {deck}",
       "undo": "deshacer"
     },
-    "firstRunDeck": {
-      "eyebrow": "Baixada Truco",
-      "title": "Elige tu mazo.",
-      "subtitle": "Para cambiar después, abre los ajustes o mantén pulsado el mazo durante la partida.",
-      "decideLater": "Decidir después"
-    },
     "status": {
       "matchWon": "Tú ganaste la partida",
       "matchLost": "Él ganó la partida",
@@ -302,6 +296,14 @@
       "nextEleven": "Próxima mano en 11–11",
       "fold": "retirarse",
       "foldTitle": "Retirarse",
+      "faceDown": "Tapar",
+      "cancelHide": "Cancelar",
+      "playHidden": "Jugar {card} boca abajo",
+      "hideCard": "Tapar {card}",
+      "showCard": "Volver a mostrar {card}",
+      "reveal": "Mostrar",
+      "playCard": "Jugar {card}",
+      "yourHand": "Tu mano",
       "truco": "Truco",
       "three": "tres",
       "six": "seis",
@@ -310,6 +312,12 @@
       "decision": "Decisión"
     },
     "stakeFx": {
+      "opponent": {
+        "raise": "¡{name} canta truco!",
+        "reraise": "¡{name} sube a {stake}!",
+        "accept": "{name} acepta",
+        "decline": "{name} se retira"
+      },
       "label": {
         "raise": "Subida: {actor}",
         "reraise": "Resubida: {actor}",
@@ -337,6 +345,7 @@
       "matchPoint": "punto final",
       "elevenHand": "mano de once",
       "worthNoRaises": "vale 3 - sin subidas",
+      "namedCall": "{name} cantó",
       "theyCalled": "él llamó",
       "yourRaise": "Tu subida",
       "theirRaise": "Subida de él",
@@ -550,9 +559,11 @@
       "panelAria": "Guía de fuerza de cartas",
       "peekAria": "Abrir guía de manilhas",
       "trigger": "guía",
-      "cardStrengthAria": "Fuerza de cartas, las más fuertes arriba",
+      "cardStrengthAria": "De menor a mayor",
       "manilhasAria": "Manilhas, del palo más débil al más fuerte",
-      "title": "manilhas de esta mano",
+      "title": "Fuerza de las cartas",
+      "higher": "Las manillas ganan a las demás",
+      "inHand": "En tu mano",
       "sub": "salió {turnup} → la manilha es {manilha}",
       "weak": "débil",
       "strong": "fuerte",

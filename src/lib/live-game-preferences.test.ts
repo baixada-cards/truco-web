@@ -5,7 +5,6 @@ import {
   LIVE_GAME_PREFERENCES_STORAGE_KEY,
   persistLiveGamePreferences,
   readLiveGamePreferences,
-  resetDeckPickerPrompt,
   sanitizeLiveGamePreferences,
 } from './live-game-preferences.ts'
 
@@ -80,8 +79,6 @@ test('preferences sanitize legacy prototype shortcut settings', () => {
 
   assert.equal(preferences.fastMode, true)
   assert.equal(preferences.deckSystem, 'french')
-  assert.equal(preferences.deckPickerCompleted, false)
-  assert.equal(preferences.deckPickerDismissCount, 0)
   assert.equal(preferences.hideCardPlaysImmediately, true)
   assert.equal(preferences.shortcutsEnabled, true)
   assert.equal(preferences.shortcuts.hide_card_1, 'A')
@@ -95,8 +92,6 @@ test('preferences persist and reload shortcut settings', () => {
 
   withWindow(storage, () => {
     persistLiveGamePreferences({
-      deckPickerCompleted: true,
-      deckPickerDismissCount: 2,
       deckSystem: 'spanish',
       fastMode: true,
       hideCardPlaysImmediately: false,
@@ -119,8 +114,6 @@ test('preferences persist and reload shortcut settings', () => {
     assert.ok(stored)
 
     const reloaded = readLiveGamePreferences()
-    assert.equal(reloaded.deckPickerCompleted, true)
-    assert.equal(reloaded.deckPickerDismissCount, 2)
     assert.equal(reloaded.deckSystem, 'spanish')
     assert.equal(reloaded.fastMode, true)
     assert.equal(reloaded.hideCardPlaysImmediately, false)
@@ -138,13 +131,11 @@ test('preferences sanitize invalid deck values back to the French default', () =
     deckSystem: 'tarot',
   })
 
-  assert.equal(preferences.deckPickerCompleted, false)
-  assert.equal(preferences.deckPickerDismissCount, 3)
   assert.equal(preferences.deckSystem, 'french')
 })
 
-test('deck picker reset preserves the rest of live game preferences', () => {
-  const preferences = resetDeckPickerPrompt({
+test('legacy picker fields do not override the saved Spanish deck', () => {
+  const preferences = sanitizeLiveGamePreferences({
     deckPickerCompleted: true,
     deckPickerDismissCount: 3,
     deckSystem: 'spanish',
@@ -165,8 +156,6 @@ test('deck picker reset preserves the rest of live game preferences', () => {
     },
   })
 
-  assert.equal(preferences.deckPickerCompleted, false)
-  assert.equal(preferences.deckPickerDismissCount, 0)
   assert.equal(preferences.deckSystem, 'spanish')
   assert.equal(preferences.fastMode, true)
   assert.equal(preferences.hideCardPlaysImmediately, false)

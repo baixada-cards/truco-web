@@ -2691,7 +2691,7 @@
 .rm-field:has(.match-portrait) { align-items: center; }
 .rm-cta-row .rm-cta { margin-top: 0; }
 
-.match-carved-overlay .ts-atlas-paper, .frp-card, .mnfa-pad, .fsfn-note.paper {
+.match-carved-overlay .ts-atlas-paper, .mnfa-pad, .fsfn-note.paper {
   outline: 1px solid #8a572b85;
   outline-offset: -7px;
   border-radius: 3px;
