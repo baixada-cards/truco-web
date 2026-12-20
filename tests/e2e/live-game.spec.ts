@@ -4265,7 +4265,7 @@ for (const scenario of ['bot opens', 'hero already played', 'hero opens', 'publi
     await mockActionSequenceMatch(page, { initialSession: initial, actionSession: result })
     await startMockedMatch(page)
     const trigger = scenario === 'hero already played'
-      ? page.getByRole('button', { name: /^Accept\b/ })
+      ? page.getByTestId('decision-strip').getByRole('button', { name: 'Accept', exact: true })
       : page.locator('.player-hand .card.is-playable').first()
     await trigger.waitFor()
     await page.evaluate(() => {
