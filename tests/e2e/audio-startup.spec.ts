@@ -28,3 +28,31 @@ for (const mode of ['audible', 'muted', 'unavailable'] as const) {
     if (mode === 'audible') expect(await attempts()).toBe(1)
   })
 }
+
+test('normal deal plays six separate slides in three pairs', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({ deckPickerCompleted: true }))
+    localStorage.setItem('truco-live-sound-settings-v1', JSON.stringify({ soundEnabled: true }))
+    localStorage.setItem('truco-live-match-setup-v1', JSON.stringify({ selectedBotKind: 'bento', newMatchDealerChoice: 1 }))
+    const slides: { at: number; duration: number }[] = []
+    Object.assign(window, { slides })
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (when = 0, offset, duration) {
+      if (duration !== undefined) slides.push({ at: when, duration })
+      start.call(this, when, offset, duration)
+    }
+  })
+  await page.goto('/en')
+  await page.getByTestId('launcher-play').click()
+  await page.getByTestId('live-game-launcher-start-button').click()
+  const readSlides = () => page.evaluate(() =>
+    (window as Window & { slides?: { at: number; duration: number }[] }).slides ?? [])
+  await expect.poll(async () => (await readSlides()).length).toBe(6)
+  const slides = await readSlides()
+  const gaps = slides.slice(1).map(({ at }, i) => at - slides[i].at)
+  for (const [i, gap] of gaps.entries()) expect(gap).toBeGreaterThan(slides[i].duration)
+  // Compare groups rather than asserting exact timer deadlines on busy CI machines.
+  const within = (gaps[0] + gaps[2] + gaps[4]) / 3
+  const between = (gaps[1] + gaps[3]) / 2
+  expect(between).toBeGreaterThan(within)
+})

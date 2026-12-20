@@ -205,8 +205,10 @@ const STUDY_MANIFEST_URL = process.env.NEXT_PUBLIC_STUDY_MANIFEST_URL || '/study
 const RAISE_LADDER = [1, 3, 6, 9, 12] as const
 const STAKE_LEVELS = RAISE_LADDER
 const LAYOUT_MOVE_DURATION_S = 0.15
-const DEAL_ANIM_DURATION_MS = 135
-const DEAL_STEP_PAUSE_MS = 15
+// Each pair still takes 300 ms, with a breath between pairs.
+const DEAL_ANIM_DURATION_MS = 110
+const DEAL_WITHIN_PAIR_PAUSE_MS = 10
+const DEAL_BETWEEN_PAIRS_PAUSE_MS = 70
 const HERO_DEAL_FLIP_DELAY_MS = 80
 const OPPONENT_PLAY_OVERLAY_MS = 300
 const OPENING_VILLAIN_ACTION_DELAY_MS = 650
@@ -1170,7 +1172,6 @@ export default function LiveGame() {
   const layoutMoveDurationS = fastModeEnabled ? 0 : LAYOUT_MOVE_DURATION_S
   const dealAnimDurationMs = withFastMode(DEAL_ANIM_DURATION_MS)
   const dealAnimDurationS = dealAnimDurationMs / 1000
-  const dealStepPauseMs = withFastMode(DEAL_STEP_PAUSE_MS)
   const heroDealFlipDelayMs = withFastMode(HERO_DEAL_FLIP_DELAY_MS)
   const opponentPlayOverlayMs = withFastMode(OPPONENT_PLAY_OVERLAY_MS)
   const openingVillainActionDelayMs = withFastMode(OPENING_VILLAIN_ACTION_DELAY_MS)
@@ -2164,23 +2165,18 @@ export default function LiveGame() {
         let animation = computeDealAnimation(step)
         if (!animation) {
           await sleep(40)
+          if (dealRunIdRef.current !== runId) return
           animation = computeDealAnimation(step)
         }
 
-        if (!animation) {
-          playSound('deal')
-          revealDealtSlot(deal.target, deal.index)
-          continue
-        }
-
         setDealAnim(animation)
+        playSound('deal')
         await sleep(dealAnimDurationMs)
         if (dealRunIdRef.current !== runId) return
 
         setDealAnim(null)
-        playSound('deal')
         revealDealtSlot(deal.target, deal.index)
-        await sleep(dealStepPauseMs)
+        await sleep(deal.target === 'player' ? DEAL_WITHIN_PAIR_PAUSE_MS : DEAL_BETWEEN_PAIRS_PAUSE_MS)
       }
 
       if (dealRunIdRef.current !== runId) return
@@ -2202,7 +2198,6 @@ export default function LiveGame() {
     clearBetweenHandsDeck,
     computeDealAnimation,
     dealAnimDurationMs,
-    dealStepPauseMs,
     fastModeEnabled,
     playSound,
     revealDealtSlot,
