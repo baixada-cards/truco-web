@@ -297,7 +297,11 @@ async function setStoredScoreDisplayStyle(page: Page, style: string) {
   )
 }
 
-async function startMockedMatch(page: Page) {
+async function confirmHeuristicReplacement(page: Page) {
+  await page.getByRole('alertdialog', { name: 'Replace match?' }).getByRole('button', { name: 'Play Heuristic' }).click()
+}
+
+async function startMockedMatch(page: Page, replace = false) {
   await page.goto(LIVE_GAME_TEST_URL)
   const board = page.locator('.live-arena__board')
   if (await board.isVisible({ timeout: 1_500 }).catch(() => false)) {
@@ -307,6 +311,7 @@ async function startMockedMatch(page: Page) {
   }
   await ensureLauncherReady(page)
   await page.getByRole('button', { name: 'Start Match' }).click()
+  if (replace) await confirmHeuristicReplacement(page)
   await expectLiveMatchReady(page)
   await dismissFirstRunDeckPickerIfVisible(page)
 }
@@ -3505,6 +3510,15 @@ test('finished match overlay celebrates a win and keeps dealer override actions 
   await loserDealerRequest
 })
 
+test('rematch follows the completed opponent even when the picker has a different choice', async ({ page }) => {
+  const result = buildFinishedMatchSession({ winner: 0, heroScore: 12, villainScore: 8 })
+  await mockStaticSession(page, { ...result, botKind: 'random', botProfile: null })
+  await startMockedMatch(page)
+  const rematch = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/api/game/session'))
+  await page.getByRole('button', { name: /rematch/i }).click()
+  expect((await rematch).postDataJSON()).toMatchObject({ startingDealer: 1, botKind: 'random' })
+})
+
 test('finished match overlay switches to defeat copy for a loss', async ({ page }) => {
   await mockFinishedMatch(page, { winner: 1, heroScore: 9, villainScore: 12 })
   await page.goto('/')
@@ -4508,6 +4522,7 @@ test('desktop screenshot coverage captures the reskinned arena states', async ({
   await page.goto(LIVE_GAME_TEST_URL, { waitUntil: 'domcontentloaded' })
   await ensureLauncherReady(page)
   await page.getByRole('button', { name: 'Start Match' }).click()
+  await confirmHeuristicReplacement(page)
   await waitForHeroTurn(page)
   await waitForMotionOverlaysToSettle(page)
   await waitForFarolIntroToSettle(page)
@@ -4545,6 +4560,7 @@ test('desktop screenshot coverage captures the reskinned arena states', async ({
   await page.goto(LIVE_GAME_TEST_URL, { waitUntil: 'domcontentloaded' })
   await ensureLauncherReady(page)
   await page.getByRole('button', { name: 'Start Match' }).click()
+  await confirmHeuristicReplacement(page)
   const responseFocusBoard = page.locator('.live-arena__board.is-response-focus')
   await expect(responseFocusBoard).toBeVisible()
   await waitForMotionOverlaysToSettle(page)
@@ -4922,6 +4938,7 @@ test('topbar bot selection applies before match start', async ({ page }) => {
   await expectLiveMatchReady(page)
 
   const settingsDrawer = await openSettingsDrawer(page)
+  await settingsDrawer.getByTestId('live-settings-section-match-toggle').click()
   const botPickerTrigger = settingsDrawer.getByTestId('live-game-bot-picker-trigger')
   await expect(botPickerTrigger).toContainText('Random')
   await expect(botPickerTrigger).toContainText('Chooses each move without a plan.')
@@ -5657,6 +5674,7 @@ test('Farol scorepad stays stable when the dealer changes', async ({ page }) => 
   await page.goto('/')
   await ensureLauncherReady(page)
   await page.getByRole('button', { name: 'Start Match' }).click()
+  await confirmHeuristicReplacement(page)
 
   await expect(page.locator('.live-arena__board')).toBeVisible()
   const villainDealerScorepadBox = await page.getByTestId('farol-scorepad').boundingBox()
@@ -6203,7 +6221,7 @@ test('Farol scorepad ignores retired score display variants', async ({ page }) =
   for (const style of ['track', 'medallion', 'bars', 'chips']) {
     await page.goto(LIVE_GAME_TEST_URL, { waitUntil: 'domcontentloaded' })
     await setStoredScoreDisplayStyle(page, style)
-    await startMockedMatch(page)
+    await startMockedMatch(page, style !== 'track')
 
     const heroRow = page.getByTestId('score-row-hero')
     await expect(heroRow.locator('.score-number')).toHaveAttribute('data-score-display-style', 'farol')

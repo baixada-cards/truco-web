@@ -3830,6 +3830,25 @@ export default function LiveGame() {
     setDismissedMatchResultKey(matchResultKey)
   }, [clearMatchResultOverlayTimeout, matchResultKey])
 
+  // A canceled change can leave a different opponent selected in the picker.
+  const rematchKind = session?.botKind ?? selectedBotKind
+  const rematchBlocked = (!isBrowserOnline && !(isLocalOpponent(rematchKind) && offlineShellState !== 'hosted'))
+    || (rematchKind === 'solver' && !solverAvailable)
+    || (isLlmBotKind(rematchKind) && rematchKind === selectedBotKind && Boolean(llmSelectionIssue))
+  const requestRematch = (dealer: DealerChoice) => {
+    if (rematchBlocked) return
+    void submitStartMatch({
+      requestId: createStartRequestId(),
+      learn: learning && rematchKind === 'solver',
+      humanPlayer: 0,
+      startingDealer: dealer === 'random' ? undefined : dealer,
+      botKind: rematchKind,
+      botProfile: session?.botProfile ?? undefined,
+      botModel: session?.botModel ?? undefined,
+      apiKey: isLlmBotKind(rematchKind) && rematchKind === selectedBotKind ? selectedApiKey.trim() || undefined : undefined,
+    })
+  }
+
   const requestChangeOpponentFromMatchResult = useCallback((dealerChoice: DealerChoice) => {
     dismissMatchCompleteOverlay()
     if (opponentOptions().includes('bento')) {
@@ -5341,10 +5360,8 @@ export default function LiveGame() {
             villainScore={matchCompleteOverlayVillainScore}
             mainMenu={mainMenu}
             matchEndActionsDisabled={isDevMatchCompleteScreen ? false : matchEndActionsDisabled}
-            matchStartBlocked={isDevMatchCompleteScreen ? false : matchStartBlocked}
-            requestStartNewGame={isDevMatchCompleteScreen
-              ? dismissDevMatchCompleteScreen
-              : requestStartNewGame}
+            matchStartBlocked={isDevMatchCompleteScreen ? false : rematchBlocked}
+            requestRematch={isDevMatchCompleteScreen ? dismissDevMatchCompleteScreen : requestRematch}
             requestChangeOpponent={isDevMatchCompleteScreen
               ? dismissDevMatchCompleteScreen
               : requestChangeOpponentFromMatchResult}

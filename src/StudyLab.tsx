@@ -1,5 +1,6 @@
 'use client'
 
+import { PaperConfirmation } from './components/live/PaperConfirmation'
 import { useLocale, useTranslations } from 'next-intl'
 import { Fragment, startTransition, useEffect, useMemo, useRef, useState } from 'react'
 
@@ -451,6 +452,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
   const [playBusy, setPlayBusy] = useState(false)
   const [playError, setPlayError] = useState<SessionFailureState | null>(null)
   const playBusyRef = useRef(false)
+  const [pendingStudyStart, setPendingStudyStart] = useState<SeededStartAttempt>()
   const playAttemptRef = useRef<SeededStartAttempt | null>(null)
 
   async function submitPlay(attempt: SeededStartAttempt) {
@@ -2558,8 +2560,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
                     onClick={() => {
                       if (!playSeed?.ok || playBusy || playError) return
                       const previous = readRecentLiveMatch()
-                      if (previous && !window.confirm(tMatch('studyConfirm'))) return
-                      void submitPlay({
+                      const attempt: SeededStartAttempt = {
                         replaceMatchId: previous?.matchId,
                         requestId: createStartRequestId(),
                         humanPlayer: playSeed.seed.humanPlayer,
@@ -2570,7 +2571,9 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
                         villainHand: playSeed.seed.villainHand,
                         history: playSeed.seed.history,
                         botKind: solverBotEnabled ? 'solver' : 'heuristic',
-                      })
+                      }
+                      if (previous) setPendingStudyStart(attempt)
+                      else void submitPlay(attempt)
                     }}
                   >
                     {playBusy ? t('menuPlayHandBusy') : t('menuPlayHand')} ↗
@@ -2608,6 +2611,15 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
           </div>
         </div>
 
+        {pendingStudyStart && <PaperConfirmation
+          title={tMatch('studyConfirm')}
+          action={t('menuPlayHand')}
+          onCancel={() => setPendingStudyStart(undefined)}
+          onConfirm={() => {
+            setPendingStudyStart(undefined)
+            void submitPlay(pendingStudyStart)
+          }}
+        />}
         {playError && (
           <LiveSessionFailureNote
             failure={playError}

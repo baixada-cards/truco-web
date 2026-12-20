@@ -250,9 +250,9 @@
       "undo": "desfazer"
     },
     "firstRunDeck": {
-      "eyebrow": "Bem-vindo ao Farol",
+      "eyebrow": "Baixada Truco",
       "title": "Escolha seu baralho.",
-      "subtitle": "Você pode mudar isso a qualquer momento nas configurações ou clicando no baralho durante a partida.",
+      "subtitle": "Para trocar depois, abra as configurações ou segure o baralho durante a partida.",
       "decideLater": "Decidir depois"
     },
     "status": {
@@ -369,7 +369,7 @@
     "newMatch": {
       "subtitle": "confirmar",
       "title": "Sair da partida?",
-      "copy": "Começar outra partida encerra esta. O replay fica no seu caderno.",
+      "copy": "A partida atual termina quando a nova começar. Os replays salvos ficam no caderno.",
       "cancel": "continuar jogando",
       "confirm": "Sair da partida",
       "divider": "nova partida",
@@ -526,12 +526,12 @@
       "notfound": {
         "stamp": "NÃO ACHADA",
         "headline": "Não há partida com esse nome.",
-        "explanation": "O link <link></link> não corresponde a nenhuma mesa no Farol - pode ter sido digitado errado ou ser um convite privado que não foi enviado para você."
+        "explanation": "Não foi possível abrir <link></link>. Confira o link e tente de novo."
       },
       "offline": {
         "stamp": "OFFLINE",
         "headline": "Não conseguimos alcançar a mesa.",
-        "explanation": "Esta partida online precisa de conexão à internet. Você pode voltar quando estiver conectado ou iniciar outra partida neste dispositivo."
+        "explanation": "Reconecte-se para retomar a partida. Você também pode voltar ao menu principal e jogar offline."
       },
       "lastEntry": "ÚLTIMA ENTRADA",
       "recentLine": "{opponent} - você {youScore} - ele {themScore} - {when}",
@@ -543,7 +543,7 @@
       "matchLinkAria": "Link da partida",
       "placeholder": "/?match=...",
       "try": "tentar",
-      "pasteError": "Escreva um link de partida do Farol ou um id de partida."
+      "pasteError": "Digite o link ou o ID da partida."
     },
     "strengthGuide": {
       "closeAria": "Fechar guia de força das cartas",

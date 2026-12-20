@@ -372,8 +372,16 @@ function hostedResume(id: string, signal?: AbortSignal, checkpoint?: string) {
 }
 
 export function fetchSession(id: string, options?: { signal?: AbortSignal }) {
-  return withSavedPosition(id, () => isLocalMatch(id)
-    ? loadLocal(id, options?.signal) : hostedSession(`/${id}`, { signal: options?.signal }), true)
+  return withSavedPosition(id, async checkpoint => {
+    if (isLocalMatch(id)) return loadLocal(id, options?.signal)
+    try {
+      return await hostedSession(`/${id}`, { signal: options?.signal })
+    } catch (error) {
+      if (!checkpoint || !(error instanceof SessionRequestError) ||
+          !['MATCH_EXPIRED', 'MATCH_NOT_FOUND'].includes(error.code ?? '')) throw error
+      return hostedResume(id, options?.signal, checkpoint)
+    }
+  }, true)
 }
 
 export function resumeSession(id: string, options?: { signal?: AbortSignal }) {

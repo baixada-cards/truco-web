@@ -250,9 +250,9 @@
       "undo": "undo"
     },
     "firstRunDeck": {
-      "eyebrow": "Welcome to Farol",
+      "eyebrow": "Baixada Truco",
       "title": "Pick your deck.",
-      "subtitle": "You can change this anytime in settings, or by clicking the deck during a match.",
+      "subtitle": "To switch decks later, open settings or hold the deck during a match.",
       "decideLater": "Decide later"
     },
     "status": {
@@ -369,7 +369,7 @@
     "newMatch": {
       "subtitle": "confirm",
       "title": "Quit match?",
-      "copy": "Starting a new match ends this one. Its replay stays in your scorebook.",
+      "copy": "Your current match ends when the new one starts. Saved replays stay in the scorebook.",
       "cancel": "keep playing",
       "confirm": "Quit match",
       "divider": "new match",
@@ -526,12 +526,12 @@
       "notfound": {
         "stamp": "NOT FOUND",
         "headline": "No match by that name.",
-        "explanation": "The link <link></link> does not match any table on Farol - it may be mistyped, or it is a private invite that was not sent to you."
+        "explanation": "We couldn’t open <link></link>. Check the link and try again."
       },
       "offline": {
         "stamp": "OFFLINE",
         "headline": "We cannot reach the table.",
-        "explanation": "This online match needs an internet connection. You can return when connected, or start a separate match on this device."
+        "explanation": "Reconnect to resume this match. You can also return to the main menu and play offline."
       },
       "lastEntry": "LAST ENTRY",
       "recentLine": "{opponent} - you {youScore} - them {themScore} - {when}",
@@ -543,7 +543,7 @@
       "matchLinkAria": "Match link",
       "placeholder": "/?match=...",
       "try": "try",
-      "pasteError": "Write a Farol match link or match id."
+      "pasteError": "Enter a match link or match ID."
     },
     "strengthGuide": {
       "closeAria": "Close card strength guide",

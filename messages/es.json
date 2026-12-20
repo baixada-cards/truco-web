@@ -250,9 +250,9 @@
       "undo": "deshacer"
     },
     "firstRunDeck": {
-      "eyebrow": "Bienvenido a Farol",
+      "eyebrow": "Baixada Truco",
       "title": "Elige tu mazo.",
-      "subtitle": "Puedes cambiarlo cuando quieras en ajustes o haciendo clic en el mazo durante una partida.",
+      "subtitle": "Para cambiar después, abre los ajustes o mantén pulsado el mazo durante la partida.",
       "decideLater": "Decidir después"
     },
     "status": {
@@ -369,7 +369,7 @@
     "newMatch": {
       "subtitle": "confirmar",
       "title": "¿Salir de la partida?",
-      "copy": "Al empezar otra partida terminará esta. La repetición se conservará en tu cuaderno.",
+      "copy": "La partida actual termina al iniciar la nueva. Las repeticiones guardadas quedan en el cuaderno.",
       "cancel": "seguir jugando",
       "confirm": "Salir de la partida",
       "divider": "nueva partida",
@@ -526,12 +526,12 @@
       "notfound": {
         "stamp": "NO ENCONTRADA",
         "headline": "No hay partida con ese nombre.",
-        "explanation": "El enlace <link></link> no coincide con ninguna mesa en Farol - puede estar mal escrito o ser una invitación privada que no te enviaron."
+        "explanation": "No pudimos abrir <link></link>. Revisa el enlace e inténtalo de nuevo."
       },
       "offline": {
         "stamp": "SIN CONEXIÓN",
         "headline": "No podemos alcanzar la mesa.",
-        "explanation": "Esta partida en línea necesita conexión a internet. Puedes volver cuando tengas conexión o iniciar otra partida en este dispositivo."
+        "explanation": "Vuelve a conectarte para continuar la partida. También puedes volver al menú principal y jugar sin conexión."
       },
       "lastEntry": "ÚLTIMA ENTRADA",
       "recentLine": "{opponent} - tú {youScore} - él {themScore} - {when}",
@@ -543,7 +543,7 @@
       "matchLinkAria": "Enlace de partida",
       "placeholder": "/?match=...",
       "try": "probar",
-      "pasteError": "Escribe un enlace de partida de Farol o un id de partida."
+      "pasteError": "Escribe el enlace o el ID de la partida."
     },
     "strengthGuide": {
       "closeAria": "Cerrar guía de fuerza de cartas",

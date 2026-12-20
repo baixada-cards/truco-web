@@ -1,5 +1,6 @@
 'use client'
 
+import { PaperConfirmation } from './components/live/PaperConfirmation'
 import { useTranslations } from 'next-intl'
 import { useEffect, useState } from 'react'
 import type { AppLocale } from './i18n/locales'
@@ -151,6 +152,7 @@ type Filter = 'all' | 'other' | ScorebookOpponent
 export default function LocalHistory({ locale }: { locale: AppLocale }) {
   const t = copy[locale]
   const bot = useTranslations('Bot')
+  const [deleting, setDeleting] = useState<string>()
   const [active, setActive] = useState<string>()
   const [matches, setMatches] = useState<ScorebookMatch[]>()
   const [error, setError] = useState(false)
@@ -177,7 +179,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
   const select = (opponent: ScorebookOpponent) => setFilter(current => current === opponent ? 'all' : opponent)
 
   async function remove(id: string) {
-    if (!window.confirm(t.confirm)) return
+    setDeleting(undefined)
     try {
       await removeScorebookMatch(id)
       clearStoredLastHandReview(id)
@@ -247,7 +249,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
                   if (replay?.id === match.id) setReplay(undefined)
                   else readFrames(match.id).then(frames => setReplay({ id: match.id, frames })).catch(() => setError(true))
                 }}>{t.replay}</button>
-                <button className={styles.delete} onClick={() => remove(match.id)}>{t.remove}</button>
+                <button className={styles.delete} onClick={() => setDeleting(match.id)}>{t.remove}</button>
               </div>
             </div>
             {replay?.id === match.id && <Replay key={match.id} frames={replay.frames} hero={match.humanPlayer} t={t} />}
@@ -255,5 +257,11 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
         </section>
       </div>
     </div>
+    {deleting && <PaperConfirmation
+      title={t.confirm}
+      action={t.remove}
+      onConfirm={() => void remove(deleting)}
+      onCancel={() => setDeleting(undefined)}
+    />}
   </main>
 }

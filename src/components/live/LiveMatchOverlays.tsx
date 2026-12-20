@@ -469,7 +469,7 @@ export function LiveMatchCompleteOverlay({
   mainMenu,
   matchEndActionsDisabled,
   matchStartBlocked,
-  requestStartNewGame,
+  requestRematch,
   requestChangeOpponent,
   dismissMatchCompleteOverlay,
 }: {
@@ -483,7 +483,7 @@ export function LiveMatchCompleteOverlay({
   mainMenu: () => void
   matchEndActionsDisabled: boolean
   matchStartBlocked: boolean
-  requestStartNewGame: (dealerChoice: DealerChoice, options?: { confirm?: boolean }) => void
+  requestRematch: (dealerChoice: DealerChoice) => void
   requestChangeOpponent: (dealerChoice: DealerChoice) => void
   dismissMatchCompleteOverlay: () => void
 }) {
@@ -546,7 +546,7 @@ export function LiveMatchCompleteOverlay({
             type="button"
             aria-label={t('rematchAria')}
             disabled={matchEndActionsDisabled || matchStartBlocked}
-            onClick={() => { requestStartNewGame(nextDealerChoice, { confirm: false }) }}
+            onClick={() => { requestRematch(nextDealerChoice) }}
           >
             {t('rematch')}
           </button>

@@ -1,0 +1,36 @@
+.sheet {
+  box-sizing: border-box;
+  width: min(392px, calc(100vw - 24px));
+  margin: auto;
+  padding: 28px 26px 16px;
+  border: 0;
+  border-radius: 3px;
+  outline: 1px solid #8a572b85;
+  outline-offset: -7px;
+  color: var(--ts-ink);
+  background-color: var(--ts-paper);
+  background-image: radial-gradient(ellipse at center, transparent 45%, #8a54231f), var(--paper-surface-image);
+  box-shadow: var(--ts-paper-shadow);
+  text-align: center;
+}
+.sheet::backdrop { background: #160b0599; }
+.sheet h2 {
+  margin: 0;
+  padding-bottom: 20px;
+  font: italic 500 32px/1.13 var(--ts-font-serif);
+  text-wrap: balance;
+  border-bottom: 3px double #89512099;
+}
+.sheet button {
+  padding: 10px;
+  min-height: 46px;
+  width: 100%;
+  border: none;
+  color: inherit;
+  background: transparent;
+  font: 600 24px/1.1 var(--ts-font-serif);
+  cursor: pointer;
+}
+.sheet button + button { color: #842e1e; border-top: 1px solid #80522f4a; }
+.sheet button:hover { background: #82451e0c; }
+.sheet button:focus-visible { outline: 2px solid #842e1e; outline-offset: -2px; }

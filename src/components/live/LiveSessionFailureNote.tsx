@@ -130,7 +130,6 @@ export function LiveSessionFailureNote({
       data-testid="live-session-failure"
     >
       <div className="fsfn-note paper">
-        <div className="fsfn-note__pin" aria-hidden="true" />
         <div className="fsfn-note__folio">
           <span>{label}</span>
           <span>{failure.status ? t('note.statusFolio', { status: failure.status }) : t('note.serviceFolio')}</span>
@@ -219,7 +218,7 @@ export function LiveSessionFailureNote({
                 : t(retryLabelKey(failure))}
             </button>
           )}
-          {!hasSession && !capacity && !rateLimited && (
+          {!hasSession && !mainMenu && !capacity && !rateLimited && (
             <button
               type="button"
               className="fsfn-button fsfn-button--secondary"
@@ -229,13 +228,11 @@ export function LiveSessionFailureNote({
               {t('startFresh')}
             </button>
           )}
-          <button
-            type="button"
-            className="fsfn-button fsfn-button--tertiary"
-            onClick={onDismiss}
-          >
-            {tCommon('dismiss')}
-          </button>
+          {(hasSession || !mainMenu) && (
+            <button type="button" className="fsfn-button fsfn-button--tertiary" onClick={onDismiss}>
+              {tCommon('dismiss')}
+            </button>
+          )}
         </div>
 
         {hasTechnicalDetails && (

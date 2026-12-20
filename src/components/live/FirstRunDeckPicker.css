@@ -145,7 +145,6 @@
 
 @media (max-width: 560px) {
   .frp-overlay {
-    place-items: start center;
     padding:
       max(10px, env(safe-area-inset-top, 0px))
       10px
