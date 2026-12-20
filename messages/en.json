@@ -207,11 +207,7 @@
       },
       "logEngineEvents": "log engine events",
       "logEngineAriaOn": "Log Engine Events On",
-      "logEngineAriaOff": "Log Engine Events Off",
-      "gameplayHints": "gameplay hints",
-      "gameplayHintsHint": "Show tips for raises and hands at eleven.",
-      "gameplayHintsAriaOn": "Gameplay Hints On",
-      "gameplayHintsAriaOff": "Gameplay Hints Off"
+      "logEngineAriaOff": "Log Engine Events Off"
     },
     "matchSetup": {
       "bot": "Bot",
@@ -294,8 +290,16 @@
       "acceptRaise": "Accept raise",
       "playFor3": "Play for 3",
       "raiseTo": "Raise to {stake}",
-      "accept": "accept",
-      "play": "play",
+      "accept": "Accept",
+      "acceptStake": "Accept {stake}",
+      "raiseAgain": "Raise to {stake}",
+      "playFor": "Play for {stake}",
+      "theyDecide": "They decide",
+      "theyGet": "They get {stake}",
+      "decidesMatch": "Decides the match",
+      "winToFinish": "Win to take the match",
+      "theyWin": "They win the match",
+      "nextEleven": "Next hand at 11–11",
       "fold": "fold",
       "foldTitle": "Fold",
       "truco": "Truco",
@@ -321,10 +325,6 @@
       "liveBadge": "+{stake} is live"
     },
     "table": {
-      "elevenWhisper": "eleven-hand - choose to play or fold",
-      "raisedWhisper": "they raised - answer or raise again",
-      "playWhisper": "your move - choose a card",
-      "waitingWhisper": "watch the table",
       "unrollScorepad": "Unroll scorepad",
       "unroll": "unroll",
       "rollUpScorepad": "Roll up scorepad",
@@ -560,13 +560,6 @@
       "strongest": "strongest",
       "note": "the four manilhas this hand",
       "foot": "strongest to weakest"
-    },
-    "hints": {
-      "gotIt": "Got it",
-      "neverShowHints": "Turn off hints",
-      "raise": "They raised to {raisedTo}. Accept to play for {raisedTo} points, raise again to {reraiseTo}, or fold — they take {foldGives}.",
-      "raiseMax": "They raised to {raisedTo}. Accept to play for {raisedTo} points, or fold — they take {foldGives}.",
-      "elevenHand": "You have 11 points. Play this hand to contest 3 points, or fold and give your opponent 1."
     },
     "roster": {
       "choose": "Choose an opponent",

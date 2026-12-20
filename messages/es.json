@@ -207,11 +207,7 @@
       },
       "logEngineEvents": "registrar eventos del motor",
       "logEngineAriaOn": "Registro de eventos activado",
-      "logEngineAriaOff": "Registro de eventos desactivado",
-      "gameplayHints": "ayudas de juego",
-      "gameplayHintsHint": "Consejos al subir la apuesta y en la mano de once.",
-      "gameplayHintsAriaOn": "Ayudas de juego activadas",
-      "gameplayHintsAriaOff": "Ayudas de juego desactivadas"
+      "logEngineAriaOff": "Registro de eventos desactivado"
     },
     "matchSetup": {
       "bot": "Bot",
@@ -294,8 +290,16 @@
       "acceptRaise": "Aceptar subida",
       "playFor3": "Jugar por 3",
       "raiseTo": "Subir a {stake}",
-      "accept": "aceptar",
-      "play": "jugar",
+      "accept": "Aceptar",
+      "acceptStake": "Aceptar {stake}",
+      "raiseAgain": "Subir a {stake}",
+      "playFor": "Se juega por {stake}",
+      "theyDecide": "Rival decide",
+      "theyGet": "Rival suma {stake}",
+      "decidesMatch": "Decide la partida",
+      "winToFinish": "Si ganas, es tuya",
+      "theyWin": "Gana el rival",
+      "nextEleven": "Próxima mano en 11–11",
       "fold": "retirarse",
       "foldTitle": "Retirarse",
       "truco": "Truco",
@@ -321,10 +325,6 @@
       "liveBadge": "+{stake} en juego"
     },
     "table": {
-      "elevenWhisper": "mano de once - elige jugar o retirarte",
-      "raisedWhisper": "él subió - responde o sube otra vez",
-      "playWhisper": "tu jugada - elige una carta",
-      "waitingWhisper": "observa la mesa",
       "unrollScorepad": "Abrir marcador",
       "unroll": "abrir",
       "rollUpScorepad": "Enrollar marcador",
@@ -560,13 +560,6 @@
       "strongest": "más fuerte",
       "note": "las cuatro manilhas de esta mano",
       "foot": "de la más fuerte a la más débil"
-    },
-    "hints": {
-      "gotIt": "Entendido",
-      "neverShowHints": "Desactivar sugerencias",
-      "raise": "Subió a {raisedTo}. Acepta para jugar por {raisedTo} puntos, sube a {reraiseTo}, o pliégate — se lleva {foldGives}.",
-      "raiseMax": "Subió a {raisedTo}. Acepta para jugar por {raisedTo} puntos, o pliégate — se lleva {foldGives}.",
-      "elevenHand": "Tienes 11 puntos. Juega esta mano para disputar 3 puntos, o pliégate y cede 1 al oponente."
     },
     "roster": {
       "choose": "Elige un rival",

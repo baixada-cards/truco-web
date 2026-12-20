@@ -744,11 +744,6 @@ export function FarolTable({
   const deckSwitchDurationMs = deckSwitchAnimation === 'lamp'
     ? DECK_SWITCH_LAMP_TOTAL_MS
     : DECK_SWITCH_DISSOLVE_MS
-  const whisperText = humanElevenDecisionPending
-    ? tTable('elevenWhisper')
-    : heroIsResponder
-      ? tTable('raisedWhisper')
-      : null
   const stakeFxAction = stakeFx?.action
   const stakeFxRunId = stakeFx?.runId
   const stakeFxStake = stakeFx?.stake
@@ -1071,13 +1066,6 @@ export function FarolTable({
       <div className="ft-rail-slot">
         {decisionRailSlot}
       </div>
-
-      {whisperText && (
-        <div className="ft-whisper">
-          <span className="ft-whisper-dot" />
-          {whisperText}
-        </div>
-      )}
       </div>
       {stakeBurstOverlay}
     </DeckSwitchAnimationContext.Provider>

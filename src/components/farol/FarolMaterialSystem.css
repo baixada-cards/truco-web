@@ -27,8 +27,7 @@
    stock: warm, lightly fibrous, and edged in muted brass rather than white. */
 .ft-root-rich-walnut .scorepad,
 .ft-root-rich-walnut .sg3-paper,
-.ft-root-rich-walnut .sg3-peek-paper,
-.ft-root-rich-walnut .td-rail-hint {
+.ft-root-rich-walnut .sg3-peek-paper {
   border-color: rgba(126, 88, 39, 0.34);
   background-color: var(--paper-0);
   background-image:
@@ -77,11 +76,7 @@
 .ft-root-rich-walnut .ft-stake-refuse-zone,
 .ft-root-rich-walnut .ft-stake[data-stake-tooltip]::after,
 .ft-root-rich-walnut .ft-stake-fx-callout,
-.ft-root-rich-walnut .ft-stake-fx-live-badge,
-.ft-root-rich-walnut .ft-whisper,
-.ft-root-rich-walnut .td-rail-hint-text,
-.ft-root-rich-walnut .td-rail-hint .td-rail-hint-dismiss,
-.ft-root-rich-walnut .td-rail-hint .td-rail-hint-dismiss-all {
+.ft-root-rich-walnut .ft-stake-fx-live-badge {
   font-family: var(--font-sans, system-ui, sans-serif);
   font-style: normal;
   font-weight: 600;
@@ -108,24 +103,6 @@
 .ft-root-rich-walnut .ft-stake.is-by-villain .ft-stake-fx-callout.is-raise,
 .ft-root-rich-walnut .ft-stake.is-by-villain .ft-stake-fx-callout.is-reraise {
   font-size: 12px;
-}
-
-.ft-root-rich-walnut .ft-whisper {
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-}
-
-.ft-root-rich-walnut .td-rail-hint-text {
-  color: var(--ink-0);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0;
-}
-
-.ft-root-rich-walnut .td-rail-hint .td-rail-hint-dismiss,
-.ft-root-rich-walnut .td-rail-hint .td-rail-hint-dismiss-all {
-  letter-spacing: 0.04em;
 }
 
 .ft-root-rich-walnut .td-rail {

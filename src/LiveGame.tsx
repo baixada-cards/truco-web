@@ -176,17 +176,7 @@ import {
   shouldPulseStrengthGuide,
   type StrengthGuideDiscovery,
 } from './lib/strength-guide'
-import {
-  buildDefaultGameplayHints,
-  dismissElevenHandHint,
-  dismissRaiseHint,
-  persistGameplayHints,
-  readGameplayHints,
-  setHintsEnabled,
-  shouldShowElevenHandHint,
-  shouldShowRaiseHint,
-  type GameplayHintsState,
-} from './lib/live-gameplay-hints'
+import { decisionChoices } from './lib/live-decision'
 
 type PendingNewMatchRequest = {
   fromMenu?: RecentLiveMatch
@@ -1094,7 +1084,6 @@ export default function LiveGame() {
   const tCommon = useTranslations('Common')
   const tBot = useTranslations('Bot')
   const tConnection = useTranslations('Live.connection')
-  const tHints = useTranslations('Live.hints')
   const tStatus = useTranslations('Live.status')
   const tActions = useTranslations('Live.actions')
   const tStakeFx = useTranslations('Live.stakeFx')
@@ -1140,8 +1129,6 @@ export default function LiveGame() {
   const [gamePreferences, setGamePreferences] = useState<LiveGamePreferences>(() => buildDefaultLiveGamePreferences())
   const [soundSettings, setSoundSettings] = useState<LiveSoundSettings>(() => buildDefaultLiveSoundSettings())
   const [strengthGuideDiscovery, setStrengthGuideDiscovery] = useState<StrengthGuideDiscovery>(() => buildDefaultStrengthGuideDiscovery())
-  const [gameplayHints, setGameplayHints] = useState<GameplayHintsState>(() => buildDefaultGameplayHints())
-  const [devPreviewHint, setDevPreviewHint] = useState<'raise' | 'elevenHand' | null>(null)
   const [strengthGuideOpen, setStrengthGuideOpen] = useState(false)
   const [strengthGuideShimmerActive, setStrengthGuideShimmerActive] = useState(false)
   const [deckPickerSkippedMatchId, setDeckPickerSkippedMatchId] = useState<string | null>(null)
@@ -1635,14 +1622,6 @@ export default function LiveGame() {
 
   const updateGamePreferences = useCallback((updater: (previous: LiveGamePreferences) => LiveGamePreferences) => {
     setGamePreferences((previous) => sanitizeLiveGamePreferences(updater(previous)))
-  }, [])
-
-  const updateGameplayHints = useCallback((updater: (previous: GameplayHintsState) => GameplayHintsState) => {
-    setGameplayHints((previous) => {
-      const next = updater(previous)
-      persistGameplayHints(next)
-      return next
-    })
   }, [])
 
   const setPreferredDeckSystem = useCallback((nextDeckSystem: DeckSystem) => {
@@ -3243,52 +3222,8 @@ export default function LiveGame() {
     gamePreferences.deckPickerDismissCount < MAX_DECK_PICKER_DISMISSALS &&
     deckPickerSkippedMatchId !== session.matchId,
   )
-  const actionRailHint = (() => {
-    const gotIt = tHints('gotIt')
-    const dismissAllLabel = tHints('neverShowHints')
-    const onDismissAll = () => { updateGameplayHints(s => setHintsEnabled(s, false)) }
-    if (devPreviewHint === 'raise') {
-      return {
-        text: tHints('raise', { raisedTo: 3, reraiseTo: 6, foldGives: 1 }),
-        dismissLabel: gotIt,
-        onDismiss: () => { setDevPreviewHint(null) },
-        dismissAllLabel,
-        onDismissAll,
-      }
-    }
-    if (devPreviewHint === 'elevenHand') {
-      return {
-        text: tHints('elevenHand'),
-        dismissLabel: gotIt,
-        onDismiss: () => { setDevPreviewHint(null) },
-        dismissAllLabel,
-        onDismissAll,
-      }
-    }
-    if (humanRaiseDecisionPending && shouldShowRaiseHint(gameplayHints) && displayedPendingRaise) {
-      const reraiseTo = grouped?.raise?.to ?? null
-      const raiseText = reraiseTo != null
-        ? tHints('raise', { raisedTo: displayedPendingRaise.to, reraiseTo, foldGives: displayedPendingRaise.previous_value })
-        : tHints('raiseMax', { raisedTo: displayedPendingRaise.to, foldGives: displayedPendingRaise.previous_value })
-      return {
-        text: raiseText,
-        dismissLabel: gotIt,
-        onDismiss: () => { updateGameplayHints(dismissRaiseHint) },
-        dismissAllLabel,
-        onDismissAll,
-      }
-    }
-    if (humanElevenDecisionPending && shouldShowElevenHandHint(gameplayHints)) {
-      return {
-        text: tHints('elevenHand'),
-        dismissLabel: gotIt,
-        onDismiss: () => { updateGameplayHints(dismissElevenHandHint) },
-        dismissAllLabel,
-        onDismissAll,
-      }
-    }
-    return null
-  })()
+  const offer = humanElevenDecisionPending ? 'eleven' : humanRaiseDecisionPending ? displayedPendingRaise : null
+  const responses = offer && session ? decisionChoices(offer, sessionDisplayScore(session), session.legalActions) : null
 
   const boardClasses = [
     'live-arena__board',
@@ -3372,20 +3307,6 @@ export default function LiveGame() {
     clearFarolIntroTimers()
   }, [clearFarolIntroTimers])
 
-  const normalTurnFoldDisabled = (() => {
-    if (!grouped?.concedeHand) return true
-    if (isPending || isAutoStartingHand || isDealingCards) return true
-    return !canAct
-  })()
-
-  const raiseDisabled = (() => {
-    if (stakeAcceptTransitionActive) return true
-    if (isPending || isAutoStartingHand || isDealingCards) return true
-    if (humanElevenDecisionPending) return true
-    if (!grouped?.raise) return true
-    if (humanRaiseDecisionPending) return false
-    return !canAct
-  })()
   const stakePegAction: SessionAction | null = (() => {
     if (!session?.publicView.hand_in_progress) return null
     if (
@@ -4082,7 +4003,6 @@ export default function LiveGame() {
     setSelectedBotModel(roster.includes(saved) && isLlmBotKind(saved) ? matchSetupPreferences.selectedBotModel : '')
     setNewMatchDealerChoice(matchSetupPreferences.newMatchDealerChoice)
     setStrengthGuideDiscovery(readStrengthGuideDiscovery())
-    setGameplayHints(readGameplayHints())
     setDidHydrateStoredUiSettings(true)
   }, [])
 
@@ -4542,15 +4462,6 @@ export default function LiveGame() {
     requestStartNewGame(newMatchDealerChoice, { confirm: false })
   }, [newMatchDealerChoice, requestStartNewGame, selectedApiKey, sessionFailure, submitStartMatch])
 
-  function handleRaiseOrReraise() {
-    if (raiseDisabled) return
-    if (humanRaiseDecisionPending && grouped?.raise) {
-      void act(grouped.raise)
-    } else if (grouped?.raise) {
-      void act(grouped.raise)
-    }
-  }
-
   const handleStakePegAction = useCallback(() => {
     if (!stakePegAction) return
     void act(stakePegAction)
@@ -4960,10 +4871,6 @@ export default function LiveGame() {
             applyDevBotOverride={applyDevBotOverride}
             refreshDevVillainCards={refreshDevVillainCards}
             resetFirstRunDeckPicker={resetFirstRunDeckPicker}
-            gameplayHints={gameplayHints}
-            updateGameplayHints={updateGameplayHints}
-            devPreviewHint={devPreviewHint}
-            setDevPreviewHint={setDevPreviewHint}
           />
         )}
 
@@ -5109,17 +5016,13 @@ export default function LiveGame() {
                   }
                   decisionRailSlot={
                     <FarolActionRail
-                      heroIsResponder={heroIsResponder}
-                      humanElevenDecisionPending={humanElevenDecisionPending}
+                      responses={responses}
+                      disabled={!canAct || stakeAcceptTransitionActive}
                       displayedStake={displayedStake}
-                      raiseDisabled={raiseDisabled}
-                      normalTurnFoldDisabled={normalTurnFoldDisabled}
+                      raiseAction={grouped?.raise}
                       concedeHandAction={grouped?.concedeHand}
                       isPending={isPending}
-                      isAutoStartingHand={isAutoStartingHand}
-                      isDealingCards={isDealingCards}
                       onAct={(action) => { void act(action) }}
-                      onRaiseOrReraise={handleRaiseOrReraise}
                       stakeFx={stakeFx}
                       decisionSummary={decisionSummary}
                       decisionFxLabel={decisionFxLabel}
@@ -5129,7 +5032,6 @@ export default function LiveGame() {
                         onClick: toggleSettingsDrawer,
                       } : null}
                       studyButton={!scorepadRailVisible ? studyButton : null}
-                      hint={actionRailHint}
                     />
                   }
                 />
@@ -5192,8 +5094,6 @@ export default function LiveGame() {
             switchBackToHeuristic={switchBackToHeuristic}
             shortcutCaptureAction={shortcutCaptureAction}
             setShortcutCaptureAction={setShortcutCaptureAction}
-            gameplayHints={gameplayHints}
-            updateGameplayHints={updateGameplayHints}
             studySpotText={studySpotText}
           />
         )}

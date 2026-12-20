@@ -9,10 +9,6 @@ import type { LiveGamePreferences } from '../../lib/live-game-preferences'
 import type { LiveSoundSettings } from '../../lib/live-sound-settings'
 import type { OverlayMenuId } from '../../lib/use-live-panel-layout'
 import type { DeckSystem } from '../../lib/deck-system'
-import {
-  setHintsEnabled,
-  type GameplayHintsState,
-} from '../../lib/live-gameplay-hints'
 import './LiveSettingsDrawer.css'
 import {
   LIVE_SHORTCUT_ACTIONS,
@@ -99,9 +95,6 @@ export function LiveSettingsDrawer({
   isPending,
   isAutoStartingHand,
   switchBackToHeuristic,
-  // Gameplay hints
-  gameplayHints,
-  updateGameplayHints,
   // Shortcuts
   shortcutCaptureAction,
   setShortcutCaptureAction,
@@ -148,8 +141,6 @@ export function LiveSettingsDrawer({
   switchBackToHeuristic: () => void
   shortcutCaptureAction: LiveShortcutAction | null
   setShortcutCaptureAction: Dispatch<SetStateAction<LiveShortcutAction | null>>
-  gameplayHints: GameplayHintsState
-  updateGameplayHints: (updater: (previous: GameplayHintsState) => GameplayHintsState) => void
   studySpotText: string | null
 }) {
   const locale = useLocale()
@@ -246,21 +237,6 @@ export function LiveSettingsDrawer({
                     ...previous,
                     hideCardPlaysImmediately: !previous.hideCardPlaysImmediately,
                   }))
-                }}
-              />
-            </div>
-
-            <div className="sp-field">
-              <div>
-                <div className="sp-field-label">{tSettings('gameplayHints')}</div>
-                <span className="sp-field-hint">{tSettings('gameplayHintsHint')}</span>
-              </div>
-              <SettingsToggle
-                pressed={gameplayHints.hintsEnabled}
-                testId="live-gameplay-hints-toggle"
-                ariaLabel={gameplayHints.hintsEnabled ? tSettings('gameplayHintsAriaOn') : tSettings('gameplayHintsAriaOff')}
-                onClick={() => {
-                  updateGameplayHints((previous) => setHintsEnabled(previous, !previous.hintsEnabled))
                 }}
               />
             </div>

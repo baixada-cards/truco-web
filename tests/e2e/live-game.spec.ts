@@ -4335,7 +4335,7 @@ test('villain post-round raise waits until the round preview beat finishes', asy
 
   await page.waitForTimeout(150)
   await expect(page.locator('.live-arena__board')).not.toHaveClass(/is-response-focus/)
-  await expect(page.locator('.ft-whisper')).toHaveCount(0)
+  await expect(page.getByTestId('decision-strip')).toHaveCount(0)
   await expect(page.locator('.ft-stake-caption')).toHaveCount(0)
 
   await expect(farolRound(page, 0)).toContainText('7')
@@ -4344,8 +4344,7 @@ test('villain post-round raise waits until the round preview beat finishes', asy
   await expect(page.locator('.live-arena__board')).toHaveClass(/is-response-focus/)
   await expect(page.locator('.ft-stake-caption')).toContainText(/truco/i)
   await expect(page.locator('.ft-stake-whose')).toContainText('they called')
-  await expect(page.locator('.ft-whisper')).toContainText('they raised - answer or raise again')
-  await expect(page.locator('.td-rail-slot-accept')).toContainText('accept')
+  await expect(page.getByTestId('decision-strip').getByRole('button', { name: 'Accept' })).toHaveAccessibleDescription('Play for 3')
   await expect(page.locator('.live-arena__board')).toHaveClass(/is-response-focus/)
 
   await page.locator('.live-arena__board').screenshot({ path: '/tmp/truco-live-raise-focus.png' })
@@ -4567,8 +4566,7 @@ test('desktop screenshot coverage captures the reskinned arena states', async ({
   await waitForFarolIntroToSettle(page)
   await expect(page.locator('.ft-stake')).toContainText(/truco/i)
   await expect(page.locator('.ft-stake')).toContainText('they called')
-  await expect(page.locator('.td-rail-slot-accept')).toContainText('accept')
-  await expect(page.locator('.ft-whisper')).toContainText('they raised - answer or raise again')
+  await expect(page.getByTestId('decision-strip').getByRole('button', { name: 'Accept' })).toHaveAccessibleDescription('Play for 3')
   await expect(page.locator('.ft-played .card.placeholder')).toHaveCount(0)
   const heroFaces = page.locator('.ft-hero-hand .card-flip__face--front')
   await expect(heroFaces).toHaveCount(2)
@@ -4596,10 +4594,10 @@ test('desktop screenshot coverage captures the reskinned arena states', async ({
     if (viewport.width <= 375) {
       await expect.poll(async () => {
         const pegBox = await page.locator('.ft-stake .peg').boundingBox()
-        const hintBox = await page.locator('.td-rail-hint').boundingBox()
+        const stripBox = await page.getByTestId('decision-strip').boundingBox()
         const deckBox = await page.locator('.ft-deck-slot').boundingBox()
         const playedBox = await page.locator('.ft-played').boundingBox()
-        if (!pegBox || !hintBox || !deckBox || !playedBox || deckBox.y >= playedBox.y) return false
+        if (!pegBox || !stripBox || !deckBox || !playedBox || deckBox.y >= playedBox.y) return false
         const backs = await page.locator('.ft-villain-hand .card').all()
         for (const back of backs) {
           const box = await back.boundingBox()
@@ -4607,15 +4605,14 @@ test('desktop screenshot coverage captures the reskinned arena states', async ({
         }
         const cards = await page.locator('.ft-hero-hand .card, .ft-played-slot .card').all()
         const cardBoxes = await Promise.all(cards.map(card => card.boundingBox()))
-        return cardBoxes.every(box => !box || (!boxesOverlap(pegBox, box) && !boxesOverlap(hintBox, box)))
-      }, { message: `Peg and first-use hint must stay clear of cards at ${viewport.width}px` }).toBe(true)
+        return cardBoxes.every(box => !box || (!boxesOverlap(pegBox, box) && !boxesOverlap(stripBox, box)))
+      }, { message: `Peg and decision strip must stay clear of cards at ${viewport.width}px` }).toBe(true)
     }
     await responseFocusBoard.screenshot({
       path: testInfo.outputPath(`live-arena-response-focus-${viewport.width}.png`),
     })
   }
-  await page.getByRole('button', { name: 'Got it' }).click()
-  await expect(page.locator('.td-rail-hint')).toBeHidden()
+  await expect(page.getByTestId('decision-strip').getByRole('button', { name: 'Fold' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Raise to 6' })).toBeVisible()
 })
 
@@ -4747,7 +4744,7 @@ test('Farol stake peg accepts instead of re-raising while Hero answers a villain
   }
 })
 
-test('compact Farol rail leaves raise acceptance on the table peg only', async ({ page }) => {
+test('compact decision strip keeps the table peg shortcut for accepting a raise', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const matchId = 'compact-rail-table-peg-accept'
   const initialSession = buildStakeFxScenarioSession({
@@ -4784,11 +4781,11 @@ test('compact Farol rail leaves raise acceptance on the table peg only', async (
 
   try {
     const rail = page.locator('.td-rail')
-    await expect(rail.locator('.td-rail-slot-accept-standalone')).toHaveCount(0)
-    await expect(rail.locator('.td-rail-slot-accept-ladder')).toHaveCount(0)
-    await expect(rail.locator('[aria-label^="Accept"]')).toHaveCount(0)
-    await expect(rail.locator('.td-rail-slot-past')).toContainText('three')
-    await expect(rail.locator('.td-rail-slot-legal')).toContainText('six')
+    const choices = rail.getByTestId('decision-strip')
+    await expect(choices.getByRole('button', { name: 'Accept' })).toBeEnabled()
+    await expect(choices.getByRole('button', { name: 'Raise to 6' })).toBeEnabled()
+    await expect(choices.getByRole('button', { name: 'Fold' })).toBeEnabled()
+    await expect(rail.locator('.td-rail-slot')).toHaveCount(0)
 
     const layout = await page.evaluate(() => {
       const railElement = document.querySelector('.td-rail')
@@ -4813,6 +4810,105 @@ test('compact Farol rail leaves raise acceptance on the table peg only', async (
     requestObserver.dispose()
   }
 })
+
+for (const [choice, label, consequence] of [
+  ['accept_raise', 'Accept', 'Play for 3'],
+  ['raise', 'Raise to 6', 'They decide'],
+  ['fold', 'Fold', 'They get 1'],
+  ['accept_eleven', 'Play for 3', 'Decides the match'],
+  ['fold_eleven', 'Fold', 'Next hand at 11–11'],
+] as const) {
+  test(`decision strip sends ${choice} directly on a small phone`, async ({ page }, info) => {
+    const eleven = choice.endsWith('eleven')
+    const matchId = 'decision-' + choice
+    await page.setViewportSize({ width: 375, height: 667 })
+    const initialSession = buildStakeFxScenarioSession({
+      matchId,
+      handValue: 1,
+      currentPlayer: 0,
+      score: eleven ? { '0': 11, '1': 10 } : { '0': 4, '1': 3 },
+      pendingDecision: eleven ? { type: 'mao_de_onze', player: 0 } : null,
+      pendingRaise: eleven ? null : { raised_by: 1, to: 3, previous_value: 1 },
+      legalActions: eleven
+        ? [{ type: 'accept_eleven' }, { type: 'fold_eleven' }]
+        : [{ type: 'accept_raise' }, { type: 'fold' }, { type: 'raise', to: 6 }],
+    })
+    await mockStakeFxScenario(page, { initialSession, nextSessionsByAction: {} })
+    const release = Promise.withResolvers<void>()
+    await page.route('**/actions', async route => {
+      await release.promise
+      await route.fallback()
+    })
+    await page.goto(`/en?match=${matchId}`)
+    const strip = page.getByTestId('decision-strip')
+    const action = strip.getByRole('button', { name: label, exact: true })
+    await expect(action).toBeEnabled()
+    await expect(action).toHaveAccessibleDescription(consequence)
+    await expect(strip.getByRole('button')).toHaveCount(eleven ? 2 : 3)
+    await page.evaluate(() => document.fonts.ready)
+    if (choice.startsWith('accept')) {
+      await info.attach('decision accessibility', { body: await strip.ariaSnapshot(), contentType: 'text/plain' })
+      await page.screenshot({ path: info.outputPath(`${choice}-375.png`), animations: 'disabled' })
+    }
+    const request = page.waitForRequest('**/actions')
+    const response = page.waitForResponse('**/actions')
+    try {
+      await action.click()
+      expect((await request).postDataJSON().action).toEqual(choice === 'raise' ? { type: choice, to: 6 } : { type: choice })
+      await expect(action).toBeDisabled()
+      await expect(strip.locator('button:enabled')).toHaveCount(0)
+    } finally {
+      release.resolve()
+    }
+    expect((await response).ok()).toBe(true)
+  })
+}
+
+test('decision strip at twelve warns of a match-losing fold and offers no further raise', async ({ page }) => {
+  const initialSession = buildStakeFxScenarioSession({
+    matchId: 'answer-twelve', handValue: 9, currentPlayer: 0,
+    score: { '0': 4, '1': 3 },
+    pendingRaise: { raised_by: 1, to: 12, previous_value: 9 },
+    legalActions: [{ type: 'accept_raise' }, { type: 'fold' }],
+  })
+  await mockStakeFxScenario(page, { initialSession, nextSessionsByAction: {} })
+  await page.goto('/en?match=answer-twelve')
+  const strip = page.getByTestId('decision-strip')
+  await expect(strip.getByRole('button')).toHaveCount(2)
+  await expect(strip.getByRole('button', { name: 'Accept 12' })).toHaveAccessibleDescription('Decides the match')
+  await expect(strip.getByRole('button', { name: 'Fold' })).toHaveAccessibleDescription('They win the match')
+})
+
+for (const locale of ['en', 'pt-BR', 'es']) {
+  test(`decision strip keeps hands and all responses visible in ${locale}`, async ({ page }, info) => {
+    const initialSession = buildStakeFxScenarioSession({
+      matchId: 'answer-nine', handValue: 6, currentPlayer: 0, score: { '0': 4, '1': 6 },
+      pendingRaise: { raised_by: 1, to: 9, previous_value: 6 },
+      legalActions: [{ type: 'accept_raise' }, { type: 'raise', to: 12 }, { type: 'fold' }],
+    })
+    await mockStakeFxScenario(page, { initialSession, nextSessionsByAction: {} })
+    await page.goto(`/${locale}?match=answer-nine`)
+    const strip = page.getByTestId('decision-strip')
+    await expect(strip.getByRole('button')).toHaveCount(3)
+    await page.evaluate(() => document.fonts.ready)
+    for (const [width, height] of [[1280, 820], [390, 844], [320, 568]]) {
+      await page.setViewportSize({ width, height })
+      await expect(strip).toBeInViewport({ ratio: 1 })
+      await expect.poll(() => strip.evaluate(el => {
+        const rect = el.getBoundingClientRect()
+        const cards = Array.from(document.querySelectorAll('.ft-hero-hand .card'))
+        return cards.length === 3 && cards.every(c => c.getBoundingClientRect().bottom <= rect.top)
+          && Array.from(el.querySelectorAll('button')).every(b => {
+            const box = b.getBoundingClientRect()
+            return box.width >= 44 && box.height >= 44 &&
+              b.scrollWidth <= b.clientWidth + 1 && b.scrollHeight <= b.clientHeight + 1 &&
+              b.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+          })
+      }), { message: `Usable decisions at ${width}px` }).toBe(true)
+      await page.screenshot({ path: info.outputPath(`answer-${locale}-${width}.png`), animations: 'disabled' })
+    }
+  })
+}
 
 test('Farol stake peg is inert when Hero cannot raise and no raise is pending', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 960 })
@@ -4950,6 +5046,7 @@ test('settings drawer groups the relocated bot, playback, provider, and shortcut
   await startMockedMatch(page)
 
   const drawer = await openSettingsDrawer(page)
+  await expect(drawer).not.toContainText(/gameplay hints/i)
   const botPanel = drawer.getByTestId('live-game-settings-bot-panel')
   const languagePanel = drawer.getByTestId('live-game-settings-language-panel')
   const playbackPanel = page.getByTestId('live-game-settings-playback-panel')
