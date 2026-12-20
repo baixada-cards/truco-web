@@ -401,7 +401,7 @@ export function LiveLauncherOverlay({
       aria-modal="true"
       aria-label={t('ariaLabel')}
       data-testid="live-game-launcher-screen"
-      inert={confirming}
+      aria-hidden={confirming}
     >
       {isPersona(setup.selectedBotKind) || (setup.selectedBotKind === 'solver' && opponentOptions().includes('bento')) ?
         <OpponentRoster recent={recent} onResume={onResume} chooseOpponent={chooseOpponent} selected={setup.selectedBotKind} choose={setup.handleBotKindChange}

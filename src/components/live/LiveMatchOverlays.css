@@ -2791,7 +2791,7 @@
 }
 .rm-overlay .rm-cta-row > button { min-width: 0; margin: 0; white-space: normal; }
 .rm-overlay.match-carved-overlay.win-overlay { animation: none; }
-.live-launcher-screen[inert] { visibility: hidden; }
+.live-launcher-screen[aria-hidden="true"] { visibility: hidden; }
 .rm-overlay .rm-note:not(.is-warning) { background: none; border: 0; }
 
 .rm-overlay .rm-cta-row .rm-cta-secondary {
