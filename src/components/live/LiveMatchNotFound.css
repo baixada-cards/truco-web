@@ -1,8 +1,9 @@
 .mnf-stage {
-  position: relative;
-  width: 100%;
-  min-height: calc(100dvh - 16px);
-  overflow: hidden;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: auto;
+  grid-template-columns: minmax(0, 1fr);
   background-color: var(--ts-stage-base);
   background-image:
     var(--ts-menu-wood-vignette),
@@ -14,13 +15,13 @@
   color: var(--paper-0);
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: 12px;
   box-sizing: border-box;
 }
 
 .mnfa-pad {
   position: relative;
-  width: min(380px, calc(100vw - 48px));
+  width: min(100%, 380px);
   box-sizing: border-box;
   background-color: var(--paper-0);
   background-image: var(--paper-surface-image);
@@ -35,7 +36,8 @@
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
   text-align: center;
-  padding: 32px 30px 28px;
+  padding: clamp(20px, 4dvh, 32px) clamp(18px, 6vw, 30px) 12px;
+  overflow-wrap: anywhere;
 }
 
 .mnfa-pad .mnfa-stamp-mark {
@@ -44,18 +46,29 @@
   letter-spacing: .22em;
   text-align: center;
 }
-.mnfa-pad .paper-links { margin-top: 12px; }
-.mnfa-pad .mnfa-cta-row {
-  border-top: 3px double #89512099;
-  justify-content: center;
-}
-.mnfa-pad .mnfa-cta::first-letter { text-transform: uppercase; }
+.mnfa-pad .paper-links { margin-top: 8px; }
+.mnfa-cta-row { border-top: 3px double #89512099; }
+.mnfa-pad .mnfa-cta::first-letter, .mnfa-return::first-letter { text-transform: uppercase; }
 .mnfa-pad .mnfa-cta { font-size: 26px; }
-.mnfa-pad .mnfa-tertiary-row { text-align: center; }
+.mnfa-pad .mnfa-cta:hover { background: #93542c12; }
+.mnfa-pad .mnfa-cta:disabled { cursor: default; opacity: .5; }
+.mnfa-pad .mnfa-cta + .mnfa-cta {
+  border-top: 1px solid #88552455;
+  color: var(--ts-ink);
+  font-size: 22px;
+  padding-block: 10px;
+}
+.mnfa-return { display: block; margin-bottom: 6px; }
+.mnfa-recent-line {
+  display: block;
+  font: 500 13px/1.5 var(--ts-font-sans);
+  color: var(--ink-1);
+}
+.mnfa-recent-line em { display: block; font-size: 12px; color: var(--ink-2); }
 
 .mnfa-verdict {
   color: var(--ink-0);
-  font: italic 500 42px/1.05 var(--ts-font-serif);
+  font: italic 500 clamp(32px, 5.4dvh, 42px)/1.05 var(--ts-font-serif);
   margin: 12px 0 14px;
   letter-spacing: 0;
 }
@@ -79,136 +92,6 @@
   border-radius: 2px;
 }
 
-.mnfa-rule {
-  height: 1px;
-  background: repeating-linear-gradient(
-    90deg,
-    rgba(90, 70, 40, 0.4) 0 5px,
-    transparent 5px 9px
-  );
-  margin: 4px 0 16px;
-}
-
-.mnfa-recent {
-  width: 100%;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  font-family: var(--font-sans);
-  font-size: 12px;
-  color: var(--ink-1);
-  letter-spacing: 0.02em;
-  margin: 0 0 18px;
-  padding: 0 0 0 10px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.mnfa-recent:hover {
-  color: var(--ink-0);
-  border-color: transparent;
-}
-
-.mnfa-recent-label {
-  font-family: var(--font-sans);
-  font-style: normal;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  color: var(--ink-2);
-  text-transform: uppercase;
-  display: block;
-  margin-bottom: 3px;
-}
-
-.mnfa-recent-line {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mnfa-recent strong {
-  font-weight: 700;
-  color: var(--ink-0);
-}
-
-.mnfa-recent em {
-  font-style: italic;
-  color: var(--ink-2);
-}
-
-.mnfa-cta-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-top: 6px;
-}
-
-.mnfa-cta {
-  display: inline-block;
-  padding: 12px 22px 10px;
-  background: linear-gradient(180deg, #b89548 0%, #8a6a28 100%);
-  border: 1px solid rgba(168, 133, 64, 0.55);
-  border-radius: 3px;
-  color: #fdf4dc;
-  font-family: var(--font-sans);
-  font-style: normal;
-  font-weight: 600;
-  font-size: 13px;
-  letter-spacing: 0.03em;
-  text-transform: none;
-  cursor: pointer;
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.25),
-    inset 0 1px 0 rgba(255, 220, 160, 0.3);
-  transition:
-    filter 150ms,
-    transform 100ms;
-}
-
-.mnfa-cta:hover {
-  filter: brightness(1.08);
-  transform: translateY(-1px);
-  border-color: rgba(168, 133, 64, 0.55);
-}
-
-.mnfa-cta:disabled {
-  cursor: not-allowed;
-  opacity: 0.58;
-  filter: grayscale(0.35);
-  transform: none;
-}
-
-.mnfa-cta-secondary {
-  background: transparent;
-  color: var(--ink-1);
-  border: 1px dashed rgba(90, 70, 40, 0.4);
-  border-radius: 3px;
-  padding: 11px 18px 9px;
-  font-family: var(--font-sans);
-  font-style: normal;
-  font-weight: 500;
-  font-size: 14px;
-  letter-spacing: 0.06em;
-  text-transform: none;
-  cursor: pointer;
-  box-shadow: none;
-}
-
-.mnfa-cta-secondary:hover {
-  background: rgba(168, 133, 64, 0.08);
-  border-color: var(--brass-1);
-  color: var(--ink-0);
-}
-
-.mnfa-tertiary-row {
-  margin-top: 10px;
-}
-
 .mnfa-cta-tertiary {
   background: transparent;
   border: 0;
@@ -217,6 +100,7 @@
   font-size: 13px;
   letter-spacing: 0.06em;
   cursor: pointer;
+  min-height: 44px;
   padding: 6px 4px;
   text-decoration: underline dotted rgba(90, 70, 40, 0.4);
   text-underline-offset: 3px;
@@ -276,41 +160,4 @@
   color: #b03828;
   font-family: var(--font-sans);
   font-size: 13px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mnfa-stamp-mark {
-    animation: none;
-  }
-
-  .mnfa-cta {
-    transition: none;
-  }
-}
-
-@media (max-width: 430px) {
-  .mnf-stage {
-    padding: 24px;
-  }
-
-  .mnfa-pad {
-    padding: 32px 24px 28px;
-  }
-
-  .mnfa-folio {
-    gap: 10px;
-  }
-
-  .mnfa-folio code {
-    max-width: 150px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .mnfa-stamp-mark {
-    font-size: 20px;
-    letter-spacing: 0.24em;
-    padding-left: 18px;
-    padding-right: 18px;
-  }
 }

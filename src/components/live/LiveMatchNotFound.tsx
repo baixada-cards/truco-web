@@ -62,8 +62,8 @@ function RecentMatchLine({ recent }: { recent: MatchNotFoundRecent }) {
 
   return (
     <>
-      <strong>{recent.opponent}</strong> · {tCommon('you').toLowerCase()} {recent.youScore} ·{' '}
-      {tCommon('them').toLowerCase()} {recent.themScore} · <em>{recent.when}</em>
+      {tCommon('you')} {recent.youScore} – {recent.themScore} <strong>{recent.opponent}</strong>
+      <em>{recent.when}</em>
     </>
   )
 }
@@ -85,7 +85,6 @@ export function LiveMatchNotFound({
   const [isPasteOpen, setIsPasteOpen] = useState(false)
   const [pastedLink, setPastedLink] = useState('')
   const [pasteError, setPasteError] = useState<string | null>(null)
-  const hasRecent = Boolean(recent && onRejoinLocal)
 
   const submitPastedLink = () => {
     const didAccept = onPasteLink?.(pastedLink) ?? false
@@ -112,24 +111,13 @@ export function LiveMatchNotFound({
           <MatchExplanation reason={reason} link={link} />
         </div>
 
-        {hasRecent && (
-          <>
-            <div className="mnfa-rule" />
-
-            <button
-              type="button"
-              className="mnfa-recent"
-              onClick={() => { onRejoinLocal?.(recent!.matchId) }}
-            >
-              <span className="mnfa-recent-label">{t('lastEntry')}</span>
-              <span className="mnfa-recent-line">
-                <RecentMatchLine recent={recent!} />
-              </span>
-            </button>
-          </>
-        )}
-
         <div className="mnfa-cta-row">
+          {recent && onRejoinLocal && (
+            <button className="mnfa-cta" type="button" onClick={() => onRejoinLocal(recent.matchId)}>
+              <span className="mnfa-return">{t('rejoinLast')}</span>
+              <span className="mnfa-recent-line"><RecentMatchLine recent={recent} /></span>
+            </button>
+          )}
           <button
             className="mnfa-cta"
             type="button"
@@ -138,15 +126,6 @@ export function LiveMatchNotFound({
           >
             {reason === 'offline' ? t('startLocal') : t('startFresh')}
           </button>
-          {hasRecent && (
-            <button
-              className="mnfa-cta-secondary"
-              type="button"
-              onClick={() => { onRejoinLocal?.(recent!.matchId) }}
-            >
-              {t('rejoinLast')}
-            </button>
-          )}
         </div>
 
         <div className="mnfa-tertiary-row">

@@ -6396,8 +6396,10 @@ for (const recoverFromTimeout of [false, true]) {
     await page.goto(`/?match=${staleMatchId}`)
 
     const failure = await expectSessionFailureCopy(page, 'No match by that name.')
-    await expect(failure).toContainText('LAST ENTRY')
-    await expect(failure).toContainText('Heuristic · Balanced')
+    const saved = failure.getByRole('button', { name: /rejoin last match/i })
+    await expect(saved).toContainText('Heuristic · Balanced')
+    await expect(saved).toContainText('12 – 9')
+    await expect(saved).toContainText('3 min ago')
     await expect(failure.getByRole('button', { name: /rejoin last match/i })).toBeVisible()
 
     await failure.getByRole('button', { name: /rejoin last match/i }).click()
