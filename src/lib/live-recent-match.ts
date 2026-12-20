@@ -1,6 +1,8 @@
 import type { BotKind, BotProfile, SessionPayload } from './session-api.ts'
 
 export type RecentLiveMatch = {
+  learn?: boolean
+  checkpoint?: string
   matchId: string
   opponent: string
   youScore: number
@@ -109,6 +111,9 @@ export function sanitizeRecentLiveMatch(value: unknown): RecentLiveMatch | null 
   }
 
   return {
+    ...(candidate.learn === true && candidate.botKind === 'solver' ? { learn: true } : {}),
+    ...(typeof candidate.checkpoint === 'string' && candidate.checkpoint.length <= 65536 && candidate.botKind === 'solver'
+      ? { checkpoint: candidate.checkpoint } : {}),
     matchId: candidate.matchId,
     opponent: candidate.opponent,
     youScore: candidate.youScore,
@@ -142,9 +147,14 @@ export function persistRecentLiveMatch(recent: RecentLiveMatch) {
   }
 }
 
+export function hasClosedMatchSlot() {
+  try { return window.localStorage.getItem(RECENT_LIVE_MATCH_STORAGE_KEY) === 'null' } catch { return false }
+}
+
 export function clearRecentLiveMatch() {
   try {
-    window.localStorage.removeItem(RECENT_LIVE_MATCH_STORAGE_KEY)
+    // Distinguish a retired slot from a first visit with a legacy match URL.
+    window.localStorage.setItem(RECENT_LIVE_MATCH_STORAGE_KEY, 'null')
   } catch {
     return
   }

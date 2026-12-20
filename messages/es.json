@@ -154,8 +154,8 @@
       "settingsNeeded": "ajustes necesarios",
       "studySpot": "estudiar esta jugada",
       "section": {
-        "bot": "Bot y modelo",
-        "playback": "Ritmo",
+        "bot": "Próximo rival",
+        "playback": "Juego y sonido",
         "deck": "Mazo",
         "shortcuts": "Atajos",
         "debug": "Debug"
@@ -193,11 +193,11 @@
       "fastMode": "modo rápido",
       "fastModeAriaOn": "Modo rápido activado",
       "fastModeAriaOff": "Modo rápido desactivado",
-      "playOnHide": "jugar al ocultar",
-      "playOnHideHint": "ocultar una carta la juega boca abajo inmediatamente",
+      "playOnHide": "Jugar al ocultar",
+      "playOnHideHint": "Juega la carta boca abajo sin pedir confirmación.",
       "playOnHideAriaOn": "Jugar al ocultar activado",
       "playOnHideAriaOff": "Jugar al ocultar desactivado",
-      "soundFx": "efectos sonoros",
+      "soundFx": "Efectos de sonido",
       "soundVolumeAria": "Volumen del sonido",
       "muteSoundAria": "Silenciar efectos sonoros",
       "unmuteSoundAria": "Activar efectos sonoros",
@@ -209,7 +209,7 @@
       "logEngineAriaOn": "Registro de eventos activado",
       "logEngineAriaOff": "Registro de eventos desactivado",
       "gameplayHints": "ayudas de juego",
-      "gameplayHintsHint": "muestra consejos en tu primer envido y mano de once",
+      "gameplayHintsHint": "Consejos al subir la apuesta y en la mano de once.",
       "gameplayHintsAriaOn": "Ayudas de juego activadas",
       "gameplayHintsAriaOff": "Ayudas de juego desactivadas"
     },
@@ -350,16 +350,12 @@
     },
     "result": {
       "complete": "partida completa",
-      "won": "Ganaste.",
-      "lost": "Perdiste.",
+      "won": "Ganaste",
+      "lost": "Perdiste",
       "finalScoreAria": "Marcador final tú {youScore}, él {themScore}",
-      "handsAria": "Resultados de las manos",
-      "handsLabel": "manos -",
-      "handWon": "mano ganada",
-      "handLost": "mano perdida",
-      "rematch": "revancha",
+      "rematch": "Revancha",
       "rematchAria": "Revancha",
-      "changeOpponent": "cambiar oponente",
+      "changeOpponent": "Cambiar oponente",
       "changeOpponentAria": "Cambiar oponente",
       "studyLab": "Estudiar las soluciones →",
       "studyLastHand": "Estudiar la última mano →"
@@ -373,15 +369,16 @@
     "newMatch": {
       "subtitle": "confirmar",
       "title": "¿Salir de la partida?",
-      "savedCopy": "Puedes continuar esta partida desde el historial en este dispositivo.",
-      "hostedCopy": "Tu partida en línea seguirá abierta hasta que caduque.",
-      "copy": "Tu partida en curso terminará cuando la nueva mesa esté lista.",
+      "copy": "Al empezar otra partida terminará esta. La repetición se conservará en tu cuaderno.",
       "cancel": "seguir jugando",
       "confirm": "Salir de la partida",
       "divider": "nueva partida",
       "inProgress": "en curso",
       "against": "contra",
-      "currentAria": "Partida actual en curso, tú {youScore}, él {themScore}, contra {opponent}"
+      "currentAria": "Partida actual en curso, tú {youScore}, él {themScore}, contra {opponent}",
+      "replace": "¿Cambiar de partida?",
+      "cancelStart": "Cancelar",
+      "studyConfirm": "¿Iniciar otra partida? La partida actual terminará."
     },
     "failure": {
       "retryNextHand": "Reintentar próxima mano",
@@ -595,7 +592,10 @@
       "playName": "Jugar contra {name}",
       "solution": "La solución",
       "online": "En línea desde 10 × 10",
-      "offline": "Este rival necesita conexión."
+      "offline": "Este rival necesita conexión.",
+      "mainMenu": "Menú principal",
+      "resume": "Continuar",
+      "resumeLearn": "Seguir practicando"
     }
   },
   "Study": {

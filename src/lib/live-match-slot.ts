@@ -1,0 +1,69 @@
+import { buildRecentLiveMatch, clearRecentLiveMatch, hasClosedMatchSlot, persistRecentLiveMatch, readRecentLiveMatch } from './live-recent-match.ts'
+import type { SessionPayload } from './session-api.ts'
+import { SessionRequestError } from './session-error.ts'
+
+// Serialize the check and publication, including across tabs. IndexedDB
+// separately compares revisions when a local engine operation commits.
+async function exclusive<T>(run: () => Promise<T>) {
+  return typeof navigator !== 'undefined' && navigator.locks
+    ? navigator.locks.request('truco-match', run) : run()
+}
+
+const changed = () => new SessionRequestError('Match changed in another tab', 'MATCH_CHANGED', 409)
+
+function publish(session: SessionPayload, learn?: boolean) {
+  const recent = buildRecentLiveMatch(session)
+  if (recent) {
+    persistRecentLiveMatch({ ...recent, learn, checkpoint: session.checkpoint })
+  } else if (readRecentLiveMatch()?.matchId === session.matchId) {
+    clearRecentLiveMatch()
+  }
+}
+
+export function startInSlot<O extends { replaceMatchId?: string; learn?: boolean }, T extends SessionPayload>(
+  options: O,
+  create: (attempt: O) => Promise<T>,
+) {
+  return exclusive(async () => {
+    const before = readRecentLiveMatch()
+    if (before && before.matchId !== options.replaceMatchId) throw changed()
+    let session: T
+    try {
+      session = await create(options)
+    } catch (error) {
+      // An idle hosted predecessor can have disappeared before confirmation.
+      // Retry only a rejected replacement, keeping the same start request ID.
+      if (!before || !(error instanceof SessionRequestError) ||
+          !['MATCH_EXPIRED', 'MATCH_NOT_FOUND'].includes(error.code ?? '')) throw error
+      session = await create({ ...options, replaceMatchId: undefined })
+    }
+    if (before && session.publicView.winner != null) clearRecentLiveMatch()
+    publish(session, options.learn)
+    return session
+  })
+}
+
+export function withSavedPosition(
+  id: string, load: (checkpoint?: string) => Promise<SessionPayload>, readOnly = false,
+) {
+  return exclusive(async () => {
+    const before = readRecentLiveMatch()
+    if (!readOnly && (before ? before.matchId !== id : hasClosedMatchSlot())) throw changed()
+    const current = before?.matchId === id ? before : null
+    let session: SessionPayload
+    try {
+      session = await load(current?.checkpoint)
+    } catch (error) {
+      if (readOnly && current && error instanceof SessionRequestError &&
+        ['MATCH_NOT_FOUND', 'MATCH_EXPIRED', 'MATCH_FORBIDDEN'].includes(error.code ?? '')) {
+        clearRecentLiveMatch()
+      }
+      throw error
+    }
+    if (session.publicView.winner == null && !current && (before || hasClosedMatchSlot())) {
+      throw new SessionRequestError('Another match is in progress', 'MATCH_NOT_FOUND', 404)
+    }
+    publish(session, current?.learn)
+    return session
+  })
+}

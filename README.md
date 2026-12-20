@@ -88,7 +88,14 @@ the first deal. Keep the cookie secret stable across web instances. Each new
 start has a request ID. Retrying that start with the same cookie and ID
 recovers the existing match while the server still holds it.
 
-Production defaults allow five unfinished games per browser and ten successful
+The product offers one current match per browser profile. Main menu leaves
+that match saved. Browsing other modes does not replace it. A successful,
+confirmed start changes the slot, including across local, Solution and Study
+starts. Past games remain available as replays in the scorebook. The slot
+uses localStorage and coordinates updates across tabs with Web Locks where
+available. Clearing site data or blocking browser storage can lose access.
+
+The hosted service separately limits a browser to five live games and ten successful
 starts in a rolling five-minute window. At capacity, players can resume or
 replace a selected table. The server deals the new game before retiring the
 selected game. A rate-limit response instead gives the time until another start.
@@ -96,7 +103,18 @@ selected game. A rate-limit response instead gives the time until another start.
 Moves and explicit resumes renew the 30-minute idle window. Closing a tab
 leaves the match available. Background reads do not renew it. Finished games
 free their slot immediately and remain readable for 30 minutes from completion.
-All these windows depend on the in-memory server instance surviving.
+These windows govern the server's in-memory sessions.
+
+For The Solution and Learn, the browser also keeps an opaque checkpoint in
+the active slot, separate from replay data. Explicit resume posts it to the
+same match with the signed owner cookie. After expiry or eviction the server
+can restore the exact position and observed action log under its usual new
+session limits. Fresh randomness is used for future decisions and deals.
+This requires connectivity and the same browser identity. Configure the
+same dedicated `TRUCO_CHECKPOINT_KEY` on every Rust replica for recovery
+across replicas or restarts. Without it checkpoints are process-local. See
+the pinned server's README for key format and rotation. Older services and
+non-solver hosted matches retain the original in-memory limits.
 
 Roll out the server before the web app. The compatibility paths for older
 servers use a separate deal and read-only recovery. Older servers ignore
@@ -119,30 +137,30 @@ and match-scoped observations survive a reload. The launcher shows each
 opponent's record. The scorebook keeps solved 10–10 challenges separate from
 full matches and excludes custom Study Lab starts. Hosted records contain
 public plays, scores and player decision counts only. The LLM picker is
-available with development controls. Older local saves can still resume.
+available with development controls. Older saves retain their replays.
 
 The four opponents use the [Rust bridge](offline-engine/README.md)
 in a dedicated worker. See its README for rebuilding or updating the pinned
 engine and bots. Browsers lacking workers, WebAssembly or IndexedDB use the
 hosted path when connected. Enabling the development controls also selects
 the hosted path for new games so state editing works. Solver, LLM, and seeded Study Lab sessions are
-hosted. Existing hosted IDs stay on the server. Opening a new game across
-the local/hosted boundary leaves the earlier game under its original owner.
+hosted. Existing hosted IDs stay on the server. Replacing a hosted game with a local one
+retires the browser slot. The hosted session ages out under its original owner.
 
 A local match URL identifies a record in the current browser profile's
 IndexedDB. The device has the entire deal, including hidden cards. This mode
 is for casual play. Each completed operation atomically saves the engine
 checkpoint, random stream positions and a replay frame. A stale write from
-another tab fails. The history page lets players resume, review or delete
-games. Local matches have no hosted quotas or idle timeout. Clearing site
+another tab fails. The history page lets players resume the current match and review or
+delete recorded games. Local matches have no hosted quotas or idle timeout. Clearing site
 data or browser eviction can remove them, and they do not sync across devices.
 
 ## Hosted session snapshots
 
 The web API requests one snapshot from the server for each move, next hand,
 bot turn or explicit resume. The snapshot includes the board, the human
-player's view and legal actions from the same turn. A reload uses the
-server's `GET /matches/:id/session` route. While older releases are still in
+player's view and legal actions from the same turn. A reload explicitly resumes. Read-only recovery uses
+the server's `GET /matches/:id/session` route. While older releases are still in
 service, an ignored snapshot header or a missing endpoint falls back to the
 legacy reads. A failed move is never replayed to fetch its result.
 
@@ -257,7 +275,7 @@ tokens or marks back into this repository.
 ### Learn against The Solution
 
 Learn starts the hosted solver at 10 × 10 and remembers the practice match
-in this tab. Configure `NEXT_PUBLIC_STUDY_MANIFEST_URL` at build time to
+in this browser profile. Configure `NEXT_PUBLIC_STUDY_MANIFEST_URL` at build time to
 point to the same public Study release as the lab. Charts are fetched by
 score, dealer and turn-up class. Holding and action matching run locally.
 The installed offline shell and local opponents require no chart data.

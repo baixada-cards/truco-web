@@ -444,3 +444,16 @@
     flex: 1 1 auto;
   }
 }
+
+.farol-session-failure.is-stage .fsfn-note {
+  transform: none;
+  text-align: center;
+  max-height: calc(100dvh - 28px);
+  overflow-y: auto;
+}
+.is-stage .fsfn-note__title { margin-inline: auto; font: italic 500 42px/1.06 var(--ts-font-serif); }
+.is-stage .fsfn-note__stamp { position: static; transform: none; display: inline-block; margin: 12px auto; }
+.is-stage .fsfn-note__actions { justify-content: center; border-top: 3px double #89512080; }
+.fsfn-note .fsfn-button--secondary, .fsfn-note .fsfn-button--tertiary { background: none; border: none; color: #704220; }
+.fsfn-note .fsfn-button--primary { width: auto; font-size: 22px; padding: 8px; }
+.fsfn-note .paper-back { border-top: 1px solid #88552455; width: 100%; text-align: center; }

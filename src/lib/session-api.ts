@@ -1,3 +1,4 @@
+import { startInSlot, withSavedPosition } from './live-match-slot.ts'
 import { canPlayLocally, createLocal, loadLocal, isLocalMatch, updateLocal } from './offline-session.ts'
 import { recordHostedSnapshot } from './offline-store.ts'
 import { SessionRequestError } from './session-error.ts'
@@ -186,6 +187,7 @@ export type PublicHandView = {
 }
 
 export type SessionPayload = {
+  checkpoint?: string
   matchId: string
   humanPlayer: 0 | 1
   botPlayer: 0 | 1
@@ -240,6 +242,7 @@ export type LlmProviderCatalog = {
 }
 
 export type CreateBotSessionOptions = {
+  learn?: boolean
   humanPlayer?: 0 | 1
   startingDealer?: 0 | 1
   botKind?: BotKind
@@ -266,7 +269,11 @@ async function hostedSession(path: string, init: RequestInitWithJson, action?: S
   return session
 }
 
-export async function createBotSession(options?: CreateBotSessionOptions) {
+export function createBotSession(input: CreateBotSessionOptions = {}) {
+  return startInSlot(input, startBot)
+}
+
+async function startBot(options: CreateBotSessionOptions) {
   if (canPlayLocally(options?.botKind)) return createLocal(options)
   return hostedSession('', {
     method: 'POST',
@@ -321,7 +328,11 @@ export type CreateSeededBotSessionOptions = {
   signal?: AbortSignal
 }
 
-export async function createSeededBotSession(options: CreateSeededBotSessionOptions) {
+export function createSeededBotSession(input: CreateSeededBotSessionOptions) {
+  return startInSlot(input, startSeeded)
+}
+
+async function startSeeded(options: CreateSeededBotSessionOptions) {
   return engineFetch<SessionPayload & { villainSampling?: VillainSampling }>('/seeded', {
     method: 'POST',
     signal: options.signal,
@@ -354,49 +365,52 @@ export async function fetchSolverBotStatus(options?: { signal?: AbortSignal }) {
   return engineFetch<SolverBotStatus>('/solver-bot', { signal: options?.signal })
 }
 
-export async function fetchSession(matchId: string, options?: { signal?: AbortSignal }) {
-  if (isLocalMatch(matchId)) return loadLocal(matchId, options?.signal)
-  return hostedSession(`/${matchId}`, { signal: options?.signal })
-}
-
-export async function resumeSession(matchId: string, options?: { signal?: AbortSignal }) {
-  if (isLocalMatch(matchId)) return loadLocal(matchId, options?.signal)
-  return hostedSession(`/${matchId}/resume`, { method: 'POST', signal: options?.signal })
-}
-
-export async function applySessionAction(
-  matchId: string,
-  action: SessionAction,
-  options?: { signal?: AbortSignal },
-) {
-  if (isLocalMatch(matchId)) return updateLocal(matchId, 'action', options, action)
-  return hostedSession(`/${matchId}/actions`, {
-    method: 'POST',
-    signal: options?.signal,
-    json: { action },
-  }, action)
-}
-
-export async function startNextHand(
-  matchId: string,
-  options?: { deferBotEleven?: boolean; viraRank?: string; signal?: AbortSignal },
-) {
-  if (isLocalMatch(matchId)) return updateLocal(matchId, 'deal', options)
-  return hostedSession(`/${matchId}/start-hand`, {
-    method: 'POST',
-    signal: options?.signal,
-    json: {
-      deferBotEleven: options?.deferBotEleven === true,
-      // Dev-only: force the next hand's turnup rank (engine-gated).
-      viraRank: options?.viraRank,
-    },
+function hostedResume(id: string, signal?: AbortSignal, checkpoint?: string) {
+  return hostedSession(`/${id}/resume`, {
+    method: 'POST', signal, json: checkpoint ? { checkpoint } : undefined,
   })
 }
 
-export async function advanceBotTurns(matchId: string, options?: { signal?: AbortSignal }) {
-  if (isLocalMatch(matchId)) return updateLocal(matchId, 'advance', options)
-  return hostedSession(`/${matchId}/bot-turns`, {
-    method: 'POST',
-    signal: options?.signal,
+export function fetchSession(id: string, options?: { signal?: AbortSignal }) {
+  return withSavedPosition(id, () => isLocalMatch(id)
+    ? loadLocal(id, options?.signal) : hostedSession(`/${id}`, { signal: options?.signal }), true)
+}
+
+export function resumeSession(id: string, options?: { signal?: AbortSignal }) {
+  return withSavedPosition(id, checkpoint => isLocalMatch(id)
+    ? loadLocal(id, options?.signal) : hostedResume(id, options?.signal, checkpoint), true)
+}
+
+type MoveOptions = { deferBotEleven?: boolean; viraRank?: string; signal?: AbortSignal }
+
+function updateSession(id: string, op: 'action' | 'deal' | 'advance', options?: MoveOptions, action?: SessionAction) {
+  return withSavedPosition(id, async checkpoint => {
+    if (isLocalMatch(id)) return updateLocal(id, op, options, action)
+    const path = { action: 'actions', deal: 'start-hand', advance: 'bot-turns' }[op]
+    const submit = () => hostedSession(`/${id}/${path}`, {
+      method: 'POST', signal: options?.signal,
+      json: action ? { action } : op === 'deal'
+        ? { deferBotEleven: options?.deferBotEleven === true, viraRank: options?.viraRank } : undefined,
+    }, action)
+    try {
+      return await submit()
+    } catch (error) {
+      if (!checkpoint || !(error instanceof SessionRequestError) ||
+          !['MATCH_EXPIRED', 'MATCH_NOT_FOUND'].includes(error.code ?? '')) throw error
+      await hostedResume(id, options?.signal, checkpoint)
+      return submit()
+    }
   })
+}
+
+export function applySessionAction(id: string, action: SessionAction, options?: MoveOptions) {
+  return updateSession(id, 'action', options, action)
+}
+
+export function startNextHand(id: string, options?: MoveOptions) {
+  return updateSession(id, 'deal', options)
+}
+
+export function advanceBotTurns(id: string, options?: MoveOptions) {
+  return updateSession(id, 'advance', options)
 }

@@ -98,6 +98,7 @@ import {
 } from './lib/study-data'
 import { formatBlockView, parseBlockView } from './lib/block-view'
 import { buildStudyPlaySeed } from './lib/study-play'
+import { readRecentLiveMatch } from './lib/live-recent-match'
 import { createSeededBotSession, createStartRequestId, fetchSolverBotStatus, type CreateSeededBotSessionOptions } from './lib/session-api'
 import type { SessionFailureState } from './lib/live-engine-events'
 import { shouldClearBrokenMatchQuery, toLiveSessionFailure } from './lib/live-session-failures'
@@ -288,6 +289,7 @@ interface DraftEntry {
 
 export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
   const locale = useLocale()
+  const tMatch = useTranslations('Live.newMatch')
   const t = useTranslations('Study.lab')
   const tt = useTranslations('Study.terms')
   // First-visit tour: the quick four-card tour auto-opens once (localStorage-
@@ -2555,7 +2557,10 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
                     }
                     onClick={() => {
                       if (!playSeed?.ok || playBusy || playError) return
+                      const previous = readRecentLiveMatch()
+                      if (previous && !window.confirm(tMatch('studyConfirm'))) return
                       void submitPlay({
+                        replaceMatchId: previous?.matchId,
                         requestId: createStartRequestId(),
                         humanPlayer: playSeed.seed.humanPlayer,
                         score: playSeed.seed.score,

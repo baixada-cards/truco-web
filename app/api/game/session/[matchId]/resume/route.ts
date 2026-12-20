@@ -12,7 +12,10 @@ export async function POST(
     const ownerSubject = requireAnonymousSubject(request)
     const { matchId } = await params
 
-    return NextResponse.json(await mutateSession(matchId, ownerSubject, 'resume'))
+    const body = await request.json().catch(() => null)
+    const save = typeof body?.checkpoint === 'string' && body.checkpoint.length <= 65536
+      ? { checkpoint: body.checkpoint } : undefined
+    return NextResponse.json(await mutateSession(matchId, ownerSubject, 'resume', save))
   } catch (error) {
     return engineErrorResponse(error, 'Failed to resume session')
   }

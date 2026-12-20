@@ -66,6 +66,7 @@ export async function loadMatchMetadata(matchId: string, ownerSubject?: string) 
 }
 
 type EngineSnapshot = {
+  checkpoint?: string
   metadata: MatchMetadata
   state: unknown
   public_view: unknown
@@ -78,6 +79,7 @@ function sessionPayload(matchId: string, snapshot: EngineSnapshot, notice?: stri
   const humanPlayer = metadata.human_player
   return {
     matchId,
+    ...(snapshot.checkpoint ? { checkpoint: snapshot.checkpoint } : {}),
     humanPlayer,
     botPlayer: metadata.bot_player ?? (humanPlayer === 0 ? 1 : 0),
     botKind: metadata.bot_kind ?? null,

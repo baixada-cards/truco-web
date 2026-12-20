@@ -192,3 +192,33 @@
   .truco-home h1 { font-size: 58px; }
   .home-menu button { min-height: 44px; }
 }
+
+.resume-match {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 100%;
+  text-align: left;
+  font: 600 28px/1.1 var(--ts-font-serif);
+  background: none;
+  border: none;
+  color: #842e1e;
+  cursor: pointer;
+}
+
+.resume-match img { mix-blend-mode: multiply; }
+.resume-match small { display: block; color: #624120; font: 600 13px/1.55 var(--ts-font-sans); }
+.resume-match:disabled { cursor: default; color: #715945; }
+.home-menu .resume-match:first-child { padding: 9px 0; border-bottom: 3px double #88552488; }
+.home-menu .resume-match:first-child::before, .home-menu .resume-match:first-child::after { display: none; }
+.home-menu .resume-match + button { border: none; }
+.has-resume .home-menu button:not(:first-child) { min-height: clamp(44px, 6.6dvh, 54px); font-size: 26px; }
+@media (height >= 690px) {
+  .has-resume h1 { font-size: 110px; margin: 9px 0 25px; }
+  .has-resume .home-fan { height: 126px; transform: scale(.84); transform-origin: top; }
+}
+@media (height < 640px) {
+  .has-resume .home-fan { display: none; }
+}
+.roster-links span[aria-disabled] { padding: 8px; opacity: .65; }

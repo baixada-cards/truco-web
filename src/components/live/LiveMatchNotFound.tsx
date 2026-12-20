@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 
 import './LiveMatchNotFound.css'
 
@@ -80,6 +80,8 @@ export function LiveMatchNotFound({
   onRetry,
 }: LiveMatchNotFoundProps) {
   const t = useTranslations('Live.notFound')
+  const menu = useTranslations('Live.roster')
+  const locale = useLocale()
   const [isPasteOpen, setIsPasteOpen] = useState(false)
   const [pastedLink, setPastedLink] = useState('')
   const [pasteError, setPasteError] = useState<string | null>(null)
@@ -103,12 +105,6 @@ export function LiveMatchNotFound({
       data-testid="live-session-failure"
     >
       <div className="mnfa-pad" data-testid="live-match-not-found">
-        <div className="mnfa-pad-tack" />
-        <div className="mnfa-folio">
-          <span>folio · vii</span>
-          <code>{abbreviateLink(link)}</code>
-        </div>
-
         <div className="mnfa-stamp-mark">{t(`${reason}.stamp`)}</div>
 
         <div className="mnfa-verdict" id="match-not-found-title">{t(`${reason}.headline`)}</div>
@@ -199,6 +195,10 @@ export function LiveMatchNotFound({
             {pasteError && <div className="mnfa-paste-error">{pasteError}</div>}
           </form>
         )}
+        <nav className="paper-links">
+          <a href={`/${locale}`}>← {menu('mainMenu')}</a>
+          <a href={`/${locale}/history`}>{menu('book')}</a>
+        </nav>
       </div>
     </section>
   )

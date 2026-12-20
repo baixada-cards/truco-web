@@ -11,7 +11,7 @@ import styles from './LocalHistory.module.css'
 
 const copy = {
   en: {
-    title: 'Scorebook', history: 'Match history', back: 'Back to table', empty: 'No matches recorded yet.', waiting: 'Opening scorebook…',
+    title: 'Scorebook', history: 'Match history', back: 'Main menu', archived: 'Unfinished', empty: 'No matches recorded yet.', waiting: 'Opening scorebook…',
     note: 'Your scorebook stays in this browser.', resume: 'Resume', remove: 'Delete', confirm: 'Delete this match and its replay?',
     error: 'Could not access the scorebook. Reload and try again.', replay: 'Replay',
     hero: 'You', bot: 'Opponent', step: 'Step', stake: 'Stake', previous: 'Previous', next: 'Next',
@@ -24,7 +24,7 @@ const copy = {
     actions: { play_face_up: 'Played a card', play_face_down: 'Played face down', raise: 'Raised', accept_raise: 'Accepted raise', fold: 'Folded', accept_eleven: 'Played at eleven', concede_hand: 'Conceded hand', fold_eleven: 'Folded at eleven' },
   },
   'pt-BR': {
-    title: 'Caderno de placares', history: 'Histórico de partidas', back: 'Voltar à mesa', empty: 'Nenhuma partida registrada ainda.', waiting: 'Abrindo o caderno…',
+    title: 'Caderno de placares', history: 'Histórico de partidas', back: 'Menu principal', archived: 'Inacabada', empty: 'Nenhuma partida registrada ainda.', waiting: 'Abrindo o caderno…',
     note: 'Seu caderno fica neste navegador.', resume: 'Continuar', remove: 'Excluir', confirm: 'Excluir esta partida e seu replay?',
     error: 'Não foi possível acessar o caderno. Recarregue e tente novamente.', replay: 'Replay',
     hero: 'Você', bot: 'Adversário', step: 'Etapa', stake: 'Valor', previous: 'Anterior', next: 'Próxima',
@@ -37,7 +37,7 @@ const copy = {
     actions: { play_face_up: 'Jogou uma carta', play_face_down: 'Jogou coberta', raise: 'Aumentou', accept_raise: 'Aceitou aumento', fold: 'Correu', accept_eleven: 'Jogou a mão de onze', concede_hand: 'Entregou a mão', fold_eleven: 'Recusou a mão de onze' },
   },
   es: {
-    title: 'Cuaderno de resultados', history: 'Historial de partidas', back: 'Volver a la mesa', empty: 'Aún no hay partidas registradas.', waiting: 'Abriendo el cuaderno…',
+    title: 'Cuaderno de resultados', history: 'Historial de partidas', back: 'Menú principal', archived: 'Sin terminar', empty: 'Aún no hay partidas registradas.', waiting: 'Abriendo el cuaderno…',
     note: 'Tu cuaderno se guarda en este navegador.', resume: 'Continuar', remove: 'Eliminar', confirm: '¿Eliminar esta partida y su repetición?',
     error: 'No se pudo acceder al cuaderno. Recarga e inténtalo de nuevo.', replay: 'Repetición',
     hero: 'Tú', bot: 'Rival', step: 'Paso', stake: 'Valor', previous: 'Anterior', next: 'Siguiente',
@@ -151,12 +151,23 @@ type Filter = 'all' | 'other' | ScorebookOpponent
 export default function LocalHistory({ locale }: { locale: AppLocale }) {
   const t = copy[locale]
   const bot = useTranslations('Bot')
+  const [active, setActive] = useState<string>()
   const [matches, setMatches] = useState<ScorebookMatch[]>()
   const [error, setError] = useState(false)
   const [filter, setFilter] = useState<Filter>('all')
   const [replay, setReplay] = useState<{ id: string; frames: Frame[] }>()
   useEffect(() => {
-    listScorebook().then(setMatches).catch(() => setError(true))
+    const refresh = () => {
+      setActive(readRecentLiveMatch()?.matchId)
+      listScorebook().then(setMatches).catch(() => setError(true))
+    }
+    refresh()
+    window.addEventListener('storage', refresh)
+    window.addEventListener('pageshow', refresh)
+    return () => {
+      window.removeEventListener('storage', refresh)
+      window.removeEventListener('pageshow', refresh)
+    }
   }, [])
   const summary = summarizeScorebook(matches ?? [])
   const selected = filter === 'all' ? summary.overall : filter === 'other' ? summarizeMatches((matches ?? []).filter(match => !match.opponent)) : summary.opponents[filter]
@@ -227,11 +238,11 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
           {matches && !visible.length && <p className={styles.empty}>{t.empty}</p>}
           {visible.map(match => <article key={match.id} className={styles.match}>
             <div className={styles.matchEntry}>
-              <div className={styles.matchResult} data-result={match.outcome ?? 'progress'}>{match.outcome ? t[match.outcome] : t.progress}</div>
+              <div className={styles.matchResult} data-result={match.outcome ?? 'progress'}>{match.outcome ? t[match.outcome] : active === match.id ? t.progress : t.archived}</div>
               <div className={styles.matchDescription}><h2>{label(match)}</h2><time>{new Date(match.updatedAt).toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' })}</time></div>
               <div className={styles.matchScore} aria-label={`${t.hero} ${match.score[0]}, ${label(match)} ${match.score[1]}`}>{match.score[0]} <span>–</span> {match.score[1]}</div>
               <div className={styles.matchActions}>
-                {!match.outcome && <a href={`/${locale}?match=${encodeURIComponent(match.id)}`}>{t.resume}</a>}
+                {!match.outcome && active === match.id && <a href={`/${locale}?match=${encodeURIComponent(match.id)}`}>{t.resume}</a>}
                 <button aria-expanded={replay?.id === match.id} onClick={() => {
                   if (replay?.id === match.id) setReplay(undefined)
                   else readFrames(match.id).then(frames => setReplay({ id: match.id, frames })).catch(() => setError(true))

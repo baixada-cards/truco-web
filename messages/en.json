@@ -154,8 +154,8 @@
       "settingsNeeded": "settings needed",
       "studySpot": "study this spot",
       "section": {
-        "bot": "Bot & model",
-        "playback": "Playback",
+        "bot": "Next opponent",
+        "playback": "Game & sound",
         "deck": "Deck",
         "shortcuts": "Shortcuts",
         "debug": "Debug"
@@ -193,11 +193,11 @@
       "fastMode": "fast mode",
       "fastModeAriaOn": "Fast Mode On",
       "fastModeAriaOff": "Fast Mode Off",
-      "playOnHide": "play on hide",
-      "playOnHideHint": "hiding a card submits it face-down immediately",
+      "playOnHide": "Play hidden cards immediately",
+      "playOnHideHint": "Skip the extra tap to confirm a face-down play.",
       "playOnHideAriaOn": "Play On Hide On",
       "playOnHideAriaOff": "Play On Hide Off",
-      "soundFx": "sound fx",
+      "soundFx": "Sound effects",
       "soundVolumeAria": "Sound Volume",
       "muteSoundAria": "Mute Sound FX",
       "unmuteSoundAria": "Unmute Sound FX",
@@ -209,7 +209,7 @@
       "logEngineAriaOn": "Log Engine Events On",
       "logEngineAriaOff": "Log Engine Events Off",
       "gameplayHints": "gameplay hints",
-      "gameplayHintsHint": "show tips on your first raise and hand of eleven",
+      "gameplayHintsHint": "Show tips for raises and hands at eleven.",
       "gameplayHintsAriaOn": "Gameplay Hints On",
       "gameplayHintsAriaOff": "Gameplay Hints Off"
     },
@@ -350,16 +350,12 @@
     },
     "result": {
       "complete": "match complete",
-      "won": "Won.",
-      "lost": "Lost.",
+      "won": "You won",
+      "lost": "You lost",
       "finalScoreAria": "Final score you {youScore}, them {themScore}",
-      "handsAria": "Hand results",
-      "handsLabel": "hands -",
-      "handWon": "hand won",
-      "handLost": "hand lost",
-      "rematch": "rematch",
+      "rematch": "Rematch",
       "rematchAria": "Rematch",
-      "changeOpponent": "change opponent",
+      "changeOpponent": "Change opponent",
       "changeOpponentAria": "Change opponent",
       "studyLab": "Study the solutions →",
       "studyLastHand": "Study the last hand →"
@@ -373,15 +369,16 @@
     "newMatch": {
       "subtitle": "confirm",
       "title": "Quit match?",
-      "savedCopy": "You can resume this match from Match history on this device.",
-      "hostedCopy": "Your online match will stay open until it expires.",
-      "copy": "Your unfinished match will end when the new table is ready.",
+      "copy": "Starting a new match ends this one. Its replay stays in your scorebook.",
       "cancel": "keep playing",
       "confirm": "Quit match",
       "divider": "new match",
       "inProgress": "in progress",
       "against": "against",
-      "currentAria": "Current match in progress, you {youScore}, them {themScore}, against {opponent}"
+      "currentAria": "Current match in progress, you {youScore}, them {themScore}, against {opponent}",
+      "replace": "Replace match?",
+      "cancelStart": "Cancel",
+      "studyConfirm": "Start another match? Your current match will end."
     },
     "failure": {
       "retryNextHand": "Retry next hand",
@@ -595,7 +592,10 @@
       "playName": "Play {name}",
       "solution": "The Solution",
       "online": "Online from 10 × 10",
-      "offline": "This opponent needs a connection."
+      "offline": "This opponent needs a connection.",
+      "mainMenu": "Main menu",
+      "resume": "Resume",
+      "resumeLearn": "Resume practice"
     }
   },
   "Study": {

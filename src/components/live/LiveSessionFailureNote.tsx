@@ -6,6 +6,7 @@ import { isBotKind } from '../../lib/live-bot-selection'
 import './LiveSessionFailureNote.css'
 
 type LiveSessionFailureNoteProps = {
+  mainMenu?: () => void
   failure: SessionFailureState
   hasSession: boolean
   isStartDisabled?: boolean
@@ -64,6 +65,7 @@ function retryLabelKey(failure: SessionFailureState) {
 }
 
 export function LiveSessionFailureNote({
+  mainMenu,
   failure,
   hasSession,
   isStartDisabled = false,
@@ -76,6 +78,7 @@ export function LiveSessionFailureNote({
   onApiKeyChange,
   onUseApiKey,
 }: LiveSessionFailureNoteProps) {
+  const menu = useTranslations('Live.roster')
   const tCommon = useTranslations('Common')
   const t = useTranslations('Live.failure')
   const tBot = useTranslations('Bot')
@@ -256,6 +259,7 @@ export function LiveSessionFailureNote({
             </dl>
           </details>
         )}
+        {mainMenu && <button type="button" className="paper-back" onClick={mainMenu}>← {menu('mainMenu')}</button>}
       </div>
     </section>
   )

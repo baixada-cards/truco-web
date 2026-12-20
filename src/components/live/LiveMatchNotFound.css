@@ -1,9 +1,7 @@
-/* Match-not-found empty state: returned-to-sender folio handoff. */
-
 .mnf-stage {
   position: relative;
   width: 100%;
-  min-height: max(520px, calc(100vh - 16px));
+  min-height: calc(100dvh - 16px);
   overflow: hidden;
   background-color: var(--ts-stage-base);
   background-image:
@@ -34,136 +32,31 @@
     0 24px 60px rgba(0, 0, 0, 0.6);
   font-family: var(--font-sans);
   color: var(--ink-0);
-  text-align: left;
-  transform: rotate(-1.1deg);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  text-align: center;
   padding: 32px 30px 28px;
 }
 
-.mnfa-pad::before {
-  content: "";
-  position: absolute;
-  left: 42px;
-  top: 14px;
-  bottom: 14px;
-  width: 1px;
-  background: rgba(160, 50, 40, 0.35);
+.mnfa-pad .mnfa-stamp-mark {
+  color: #842e1e;
+  font: 600 12px/1.3 var(--ts-font-sans);
+  letter-spacing: .22em;
+  text-align: center;
 }
-
-.mnfa-pad-tack {
-  position: absolute;
-  top: -7px;
-  left: 50%;
-  width: 12px;
-  height: 12px;
-  margin-left: -6px;
-  background: radial-gradient(
-    circle at 35% 30%,
-    var(--brass-hi),
-    var(--brass-1) 60%,
-    var(--brass-0)
-  );
-  border-radius: 50%;
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.5),
-    inset 0 -1px 1px rgba(0, 0, 0, 0.3);
+.mnfa-pad .paper-links { margin-top: 12px; }
+.mnfa-pad .mnfa-cta-row {
+  border-top: 3px double #89512099;
+  justify-content: center;
 }
-
-.mnfa-folio {
-  font-family: var(--font-sans);
-  font-style: normal;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  color: var(--ink-2);
-  text-transform: uppercase;
-  margin-bottom: 4px;
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.mnfa-folio code {
-  font-family: "JetBrains Mono", ui-monospace, monospace;
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  color: var(--ink-1);
-  text-transform: none;
-  font-style: normal;
-  white-space: nowrap;
-}
-
-.mnfa-stamp-mark {
-  position: absolute;
-  top: 78px;
-  left: 50%;
-  transform: translateX(-50%) rotate(-7deg);
-  padding: 10px 22px 8px;
-  border: 3px solid #b03828;
-  border-radius: 4px;
-  font-family: var(--font-serif);
-  font-weight: 700;
-  font-size: 22px;
-  letter-spacing: 0.32em;
-  text-transform: uppercase;
-  color: #b03828;
-  background: transparent;
-  box-shadow: inset 0 0 0 1px rgba(176, 56, 40, 0.4);
-  filter: contrast(1.05);
-  opacity: 0.88;
-  pointer-events: none;
-  white-space: nowrap;
-  animation: mnfa-stamp-press 220ms cubic-bezier(0.18, 0.82, 0.24, 1) both;
-}
-
-.mnfa-stamp-mark::before,
-.mnfa-stamp-mark::after {
-  content: "";
-  position: absolute;
-  background: rgba(176, 56, 40, 0.22);
-  border-radius: 50%;
-  pointer-events: none;
-}
-
-.mnfa-stamp-mark::before {
-  width: 14px;
-  height: 4px;
-  top: -2px;
-  left: 30%;
-  transform: rotate(8deg);
-}
-
-.mnfa-stamp-mark::after {
-  width: 18px;
-  height: 3px;
-  bottom: -1px;
-  right: 22%;
-  transform: rotate(-4deg);
-}
-
-@keyframes mnfa-stamp-press {
-  0% {
-    opacity: 0;
-    transform: translateX(-50%) rotate(-9deg) scale(1.4);
-  }
-
-  82% {
-    opacity: 0.9;
-    transform: translateX(-50%) rotate(-6.4deg) scale(0.98);
-  }
-
-  100% {
-    opacity: 0.88;
-    transform: translateX(-50%) rotate(-7deg) scale(1);
-  }
-}
+.mnfa-pad .mnfa-cta::first-letter { text-transform: uppercase; }
+.mnfa-pad .mnfa-cta { font-size: 26px; }
+.mnfa-pad .mnfa-tertiary-row { text-align: center; }
 
 .mnfa-verdict {
-  font-family: var(--font-serif);
-  font-size: 30px;
-  line-height: 1.05;
   color: var(--ink-0);
-  font-weight: 700;
-  margin: 96px 0 6px;
+  font: italic 500 42px/1.05 var(--ts-font-serif);
+  margin: 12px 0 14px;
   letter-spacing: 0;
 }
 
