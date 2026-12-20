@@ -80,3 +80,14 @@ test('action timings stay request-local and only include known numeric engine me
   assert.match(header, /rust;dur=1.200, bot;dur=0.050$/)
   assert.match(new MoveTiming().header(), /^web;dur=\d+\.\d{3}$/)
 })
+
+test('resume forwards the owner-bound save in the request body and returns a fresh checkpoint', async () => {
+  globalThis.fetch = async (input, init) => {
+    assert.equal(new URL(String(input)).pathname, '/matches/fixture/resume')
+    assert.equal(new Headers(init?.headers).get('x-truco-anonymous-subject'), 'owner')
+    assert.deepEqual(JSON.parse(String(init?.body)), { checkpoint: 'before' })
+    return Response.json({ ...snapshot, metadata: { ...snapshot.metadata, bot_kind: 'solver' }, checkpoint: 'after' })
+  }
+  const restored = await mutateSession('fixture', 'owner', 'resume', { checkpoint: 'before' })
+  assert.equal(restored.checkpoint, 'after')
+})

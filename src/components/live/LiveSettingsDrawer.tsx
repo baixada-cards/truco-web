@@ -1,27 +1,18 @@
 'use client'
 
-import { useEffect, useState, type Dispatch, type MutableRefObject, type ReactNode, type SetStateAction } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import type { BotKind, BotProfile, LlmProviderCatalog } from '../../lib/session-api'
 import type { DealerChoice } from '../../lib/live-bot-selection'
-import { isLlmBotKind } from '../../lib/live-bot-selection'
+import { isLlmBotKind, opponentOptions } from '../../lib/live-bot-selection'
 import type { LiveGamePreferences } from '../../lib/live-game-preferences'
 import type { LiveSoundSettings } from '../../lib/live-sound-settings'
-import type { SettingsDrawerSection } from '../../lib/use-live-panel-layout'
 import type { OverlayMenuId } from '../../lib/use-live-panel-layout'
 import type { DeckSystem } from '../../lib/deck-system'
 import {
   setHintsEnabled,
   type GameplayHintsState,
 } from '../../lib/live-gameplay-hints'
-import {
-  persistLiveSettingsSectionOpenState,
-  readLiveSettingsSectionOpenState,
-  type LiveSettingsSectionId,
-  type LiveSettingsSectionOpenState,
-} from '../../lib/live-settings-ui'
-import type { AppLocale } from '../../i18n/locales'
-
 import './LiveSettingsDrawer.css'
 import {
   LIVE_SHORTCUT_ACTIONS,
@@ -31,48 +22,6 @@ import {
 import { MatchSetupFields } from './MatchSetupFields'
 import { DeckSettings } from '../farol/DeckSettings'
 import { LanguagePicker } from './LanguagePicker'
-
-function SettingsSection({
-  marker,
-  title,
-  summary,
-  testId,
-  isOpen,
-  onToggle,
-  children,
-}: {
-  marker: string
-  title: string
-  summary: string
-  testId?: string
-  isOpen: boolean
-  onToggle: () => void
-  children: ReactNode
-}) {
-  return (
-    <section className={`live-settings-drawer__section sp-section ${isOpen ? 'is-open' : ''}`}>
-      <button
-        type="button"
-        className="live-settings-drawer__section-toggle sp-section-head"
-        data-testid={testId}
-        aria-expanded={isOpen}
-        onClick={onToggle}
-      >
-        <span className="sp-section-marker">{marker}</span>
-        <span className="live-settings-drawer__section-title sp-section-title">{title}</span>
-        <span className="live-settings-drawer__section-summary sp-section-summary">
-          {isOpen ? '' : summary}
-        </span>
-        <span className="live-settings-drawer__section-icon sp-section-chevron" aria-hidden="true" />
-      </button>
-      {isOpen && (
-        <div className="live-settings-drawer__section-body sp-section-body">
-          {children}
-        </div>
-      )}
-    </section>
-  )
-}
 
 function SettingsToggle({
   pressed,
@@ -88,7 +37,7 @@ function SettingsToggle({
   return (
     <button
       type="button"
-      className={`live-settings-drawer__toggle sp-toggle ${pressed ? 'is-on is-active' : ''}`}
+      className={`sp-toggle ${pressed ? 'is-on is-active' : ''}`}
       data-testid={testId}
       aria-label={ariaLabel}
       aria-pressed={pressed}
@@ -108,9 +57,8 @@ function shortcutDisplayValue(value: string | null | undefined) {
 // ---------------------------------------------------------------------------
 
 export function LiveSettingsDrawer({
-  // Close / nav
+  mainMenu,
   closeUtilitySurface,
-  openSettingsDrawer,
   // Match actions
   requestStartNewGame,
   newMatchDealerChoice,
@@ -119,9 +67,6 @@ export function LiveSettingsDrawer({
   matchStartBlocked,
   providerLoadIssue,
   providerStatusCopy,
-  // Section accordion
-  expandedSettingsSection,
-  toggleSettingsSection,
   // Playback toggles
   fastModeEnabled,
   gamePreferences,
@@ -163,8 +108,8 @@ export function LiveSettingsDrawer({
   // Study lab link (null when the lab is disabled or the spot has no solve)
   studySpotText,
 }: {
+  mainMenu: () => void
   closeUtilitySurface: () => void
-  openSettingsDrawer: (section?: SettingsDrawerSection) => void
   requestStartNewGame: (dealerChoice: DealerChoice) => void
   newMatchDealerChoice: DealerChoice
   showBotProviderStatus: boolean
@@ -172,8 +117,6 @@ export function LiveSettingsDrawer({
   matchStartBlocked: boolean
   providerLoadIssue: string | null
   providerStatusCopy: string | null
-  expandedSettingsSection: SettingsDrawerSection | null
-  toggleSettingsSection: (section: SettingsDrawerSection) => void
   fastModeEnabled: boolean
   gamePreferences: LiveGamePreferences
   updateGamePreferences: (updater: (previous: LiveGamePreferences) => LiveGamePreferences) => void
@@ -209,114 +152,38 @@ export function LiveSettingsDrawer({
   updateGameplayHints: (updater: (previous: GameplayHintsState) => GameplayHintsState) => void
   studySpotText: string | null
 }) {
-  const locale = useLocale() as AppLocale
+  const locale = useLocale()
   const tCommon = useTranslations('Common')
-  const tLanguage = useTranslations('Language')
+  const menu = useTranslations('Live.roster')
   const tSettings = useTranslations('Live.settings')
   const tBot = useTranslations('Bot')
   const tDeck = useTranslations('Live.deck')
-  const [openSections, setOpenSections] = useState<LiveSettingsSectionOpenState>(readLiveSettingsSectionOpenState)
-
-  useEffect(() => {
-    persistLiveSettingsSectionOpenState(openSections)
-  }, [openSections])
-
-  useEffect(() => {
-    if (!expandedSettingsSection) return
-    setOpenSections((previous) => ({
-      ...previous,
-      [expandedSettingsSection]: true,
-    }))
-  }, [expandedSettingsSection, setOpenSections])
+  type Panel = 'match' | 'deck' | 'shortcuts'
+  const [panel, setPanel] = useState<Panel | null>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const previous = useRef<HTMLButtonElement | null>(null)
+  useLayoutEffect(() => {
+    const element = dialog.current!
+    element.showModal()
+    return () => element.close()
+  }, [])
+  useLayoutEffect(() => {
+    if (panel) dialog.current?.querySelector<HTMLButtonElement>('.settings-back')?.focus()
+    else if (previous.current) {
+      dialog.current?.querySelector<HTMLButtonElement>(`[data-testid="${previous.current.dataset.testid}"]`)?.focus()
+    }
+    dialog.current?.scrollTo(0, 0)
+  }, [panel])
 
   useEffect(() => {
     if (!compactViewportActive || !shortcutCaptureAction) return
     setShortcutCaptureAction(null)
   }, [compactViewportActive, shortcutCaptureAction, setShortcutCaptureAction])
 
-  const beginClose = (afterClose?: () => void) => {
-    closeUtilitySurface()
-    afterClose?.()
-  }
-
-  const toggleLocalSection = (section: LiveSettingsSectionId) => {
-    const nextIsOpen = !openSections[section]
-
-    setOpenSections((previous) => ({
-      ...previous,
-      [section]: !previous[section],
-    }))
-
-    if (section !== 'deck' && section !== 'language') {
-      if (nextIsOpen && expandedSettingsSection !== section) {
-        toggleSettingsSection(section)
-      } else if (!nextIsOpen && expandedSettingsSection === section) {
-        toggleSettingsSection(section)
-      }
-    }
-  }
-
-  const botKindText = (kind: BotKind | null | undefined) => {
-    switch (kind) {
-      case 'bento':
-      case 'zeca':
-      case 'lucia':
-      case 'helena':
-      case 'solver':
-      case 'random':
-      case 'simple':
-      case 'heuristic':
-      case 'openai':
-      case 'anthropic':
-      case 'openrouter':
-        return tBot(`kind.${kind}.label`)
-      default:
-        return tBot('kind.unknown.label')
-    }
-  }
-  const botProfileText = (profile: BotProfile | null | undefined) => {
-    switch (profile) {
-      case 'conservative':
-      case 'balanced':
-      case 'aggressive':
-      case 'tricky':
-        return tBot(`profile.${profile}.label`)
-      default:
-        return tBot('profile.balanced.label')
-    }
-  }
-  const botKindDescriptionText = (kind: BotKind) => {
-    switch (kind) {
-      case 'bento':
-      case 'zeca':
-      case 'lucia':
-      case 'helena':
-      case 'solver':
-      case 'random':
-      case 'simple':
-      case 'heuristic':
-      case 'openai':
-      case 'anthropic':
-      case 'openrouter':
-        return tBot(`kind.${kind}.description`)
-      default:
-        return tBot('kind.unknown.description')
-    }
-  }
-  const currentBotSummary = selectedBotKind === 'heuristic'
-    ? `${botKindText(selectedBotKind)} · ${botProfileText(selectedBotProfile)}`
-    : selectedBotModel
-      ? `${botKindText(selectedBotKind)} · ${selectedBotModel}`
-      : botKindText(selectedBotKind)
-  const playbackSummary = tSettings('playbackSummary', {
-    speed: tSettings(`speed.${fastModeEnabled ? 'fast' : 'normal'}`),
-    volume: Math.round(soundSettings.soundVolume * 100),
-  })
   const shortcutsSummary = gamePreferences.shortcutsEnabled
     ? tSettings('shortcuts.enabled')
     : tSettings('shortcuts.disabled')
   const deckSummary = tDeck(`summary.${gamePreferences.deckSystem}`)
-  const languageSummary = tLanguage(locale)
   const soundPercent = Math.round(soundSettings.soundVolume * 100)
   const showShortcutsSection = !compactViewportActive
   const changeDeckSystem = (deckSystem: DeckSystem) => {
@@ -326,379 +193,280 @@ export function LiveSettingsDrawer({
       deckSystem,
     }))
   }
+  const toPanel = (key: Panel, summary: string) => (
+    <button type="button" className="settings-index" data-testid={`live-settings-section-${key}-toggle`}
+      onClick={event => { previous.current = event.currentTarget; setPanel(key) }}>
+      <span>{tSettings(`section.${key === 'match' ? 'bot' : key}`)}</span>
+      <small>{summary}</small><span aria-hidden="true">›</span>
+    </button>
+  )
   return (
-    <>
-      <div
-        className="live-settings-drawer-scrim sp-folio-overlay"
-        aria-hidden="true"
-        onClick={() => { beginClose() }}
-      />
-      <aside
-        className="live-settings-drawer sp-folio"
-        role="dialog"
-        aria-modal="true"
-        aria-label={tSettings('ariaLabel')}
-        data-testid="live-settings-drawer"
-      >
-        <div className="sp-folio-pin" aria-hidden="true" />
-        <header className="live-settings-drawer__header sp-folio-head">
-          <div>
-            <div className="live-settings-drawer__kicker sp-folio-eyebrow">{tSettings('kicker')}</div>
-            <h2 className="live-settings-drawer__title sp-folio-title">{tSettings('title')}</h2>
-          </div>
-          <button
-            type="button"
-            className="live-settings-drawer__close sp-folio-close"
-            aria-label={tSettings('closeAria')}
-            onClick={() => { beginClose() }}
-          >
-            <span className="sp-folio-close-x" aria-hidden="true">×</span>
-            <span>{tCommon('close')}</span>
-          </button>
-        </header>
-
-        <div className="live-settings-drawer__body">
-          <div className="sp-group">
-
-            <div className="sp-match-strip">
-              <button
-                type="button"
-                className="live-settings-drawer__new-match sp-match-strip-button"
-                data-testid="live-game-new-match-button"
+    <dialog ref={dialog} className="live-settings-drawer ts-atlas-paper"
+      aria-label={tSettings('ariaLabel')} data-testid="live-settings-drawer"
+      onCancel={closeUtilitySurface}
+      onClick={event => {
+        if (event.target !== event.currentTarget) return
+        const rect = event.currentTarget.getBoundingClientRect()
+        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeUtilitySurface()
+      }}>
+      <header className="settings-title">
+        {panel && <button type="button" className="settings-back" aria-label={tSettings('title')}
+          onClick={() => { setShortcutCaptureAction(null); setOverlayMenuOpen(null); setPanel(null) }}>←</button>}
+        <h2>{panel ? tSettings(`section.${panel === 'match' ? 'bot' : panel}`) : tSettings('title')}</h2>
+        <button type="button" className="settings-close" aria-label={tSettings('closeAria')} onClick={closeUtilitySurface}>×</button>
+      </header>
+      {panel === null && (
+        <>
+          <div className="settings-options" data-testid="live-game-settings-playback-panel">
+            <div className="sp-field">
+              <span className="sp-field-label">{tSettings('fastMode')}</span>
+              <SettingsToggle
+                pressed={fastModeEnabled}
+                ariaLabel={fastModeEnabled ? tSettings('fastModeAriaOn') : tSettings('fastModeAriaOff')}
                 onClick={() => {
-                  beginClose(() => {
-                    requestStartNewGame(newMatchDealerChoice)
-                  })
+                  updateGamePreferences((previous) => ({
+                    ...previous,
+                    fastMode: !previous.fastMode,
+                  }))
                 }}
-              >
-                {tCommon('newMatch')}
-              </button>
+              />
             </div>
 
-            {studySpotText && (
-              <div className="live-settings-drawer__action-row live-settings-drawer__study-spot-row">
-                <a
-                  className="sp-stamp"
-                  data-testid="live-game-study-spot-link"
-                  href={`/${locale}/lab/study?s=${encodeURIComponent(studySpotText)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {tSettings('studySpot')}
-                </a>
+            <div className="sp-field">
+              <div>
+                <div className="sp-field-label">{tSettings('playOnHide')}</div>
+                <span className="sp-field-hint">{tSettings('playOnHideHint')}</span>
               </div>
-            )}
+              <SettingsToggle
+                pressed={gamePreferences.hideCardPlaysImmediately}
+                testId="live-hide-card-plays-immediately-toggle"
+                ariaLabel={gamePreferences.hideCardPlaysImmediately ? tSettings('playOnHideAriaOn') : tSettings('playOnHideAriaOff')}
+                onClick={() => {
+                  updateGamePreferences((previous) => ({
+                    ...previous,
+                    hideCardPlaysImmediately: !previous.hideCardPlaysImmediately,
+                  }))
+                }}
+              />
+            </div>
 
-            {showBotProviderStatus && (matchStartBlocked || providerLoadIssue) && providerStatusCopy && (
+            <div className="sp-field">
+              <div>
+                <div className="sp-field-label">{tSettings('gameplayHints')}</div>
+                <span className="sp-field-hint">{tSettings('gameplayHintsHint')}</span>
+              </div>
+              <SettingsToggle
+                pressed={gameplayHints.hintsEnabled}
+                testId="live-gameplay-hints-toggle"
+                ariaLabel={gameplayHints.hintsEnabled ? tSettings('gameplayHintsAriaOn') : tSettings('gameplayHintsAriaOff')}
+                onClick={() => {
+                  updateGameplayHints((previous) => setHintsEnabled(previous, !previous.hintsEnabled))
+                }}
+              />
+            </div>
+
+            <div className="sp-field live-settings-drawer__volume-row">
+              <span className="sp-field-label">{tSettings('soundFx')}</span>
+              <div
+                className={`live-settings-drawer__volume sp-slider-row ${!soundSettings.soundEnabled ? 'is-muted' : ''}`}
+                style={{ ['--volume-pct' as string]: `${soundPercent}%` }}
+              >
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value={soundPercent}
+                  onPointerDown={beginSoundSliderGesture}
+                  onPointerUp={endSoundSliderGesture}
+                  onPointerCancel={endSoundSliderGesture}
+                  onBlur={endSoundSliderGesture}
+                  onChange={(event) => {
+                    const nextVolume = Number(event.target.value) / 100
+                    const preservedSoundVolume = soundSliderStartVolumeRef.current
+                    updateSoundSettings((previous) => ({
+                      ...previous,
+                      soundEnabled: nextVolume > 0,
+                      soundVolume: nextVolume,
+                      soundLastAudibleVolume:
+                        nextVolume > 0
+                          ? nextVolume
+                          : preservedSoundVolume && preservedSoundVolume > 0
+                            ? preservedSoundVolume
+                            : previous.soundLastAudibleVolume,
+                    }))
+                  }}
+                  aria-label={tSettings('soundVolumeAria')}
+                />
+                <button
+                  type="button"
+                  className={`live-settings-drawer__mute sp-slider-value ${!soundSettings.soundEnabled ? 'is-muted' : ''}`}
+                  aria-label={soundSettings.soundEnabled ? tSettings('muteSoundAria') : tSettings('unmuteSoundAria')}
+                  aria-pressed={!soundSettings.soundEnabled}
+                  onClick={() => {
+                    if (!soundSettings.soundEnabled) {
+                      primeSound()
+                    }
+
+                    updateSoundSettings((previous) => ({
+                      ...previous,
+                      soundEnabled: !previous.soundEnabled,
+                      soundVolume: previous.soundEnabled
+                        ? 0
+                        : previous.soundLastAudibleVolume,
+                      soundLastAudibleVolume:
+                        previous.soundEnabled && previous.soundVolume > 0
+                          ? previous.soundVolume
+                          : previous.soundLastAudibleVolume,
+                    }))
+                  }}
+                >
+                  {soundPercent}%
+                </button>
+              </div>
+            </div>
+          </div>
+          <div className="settings-index-list">
+            {toPanel('deck', deckSummary)}
+            <div data-testid="live-game-settings-language-panel"><LanguagePicker variant="settings" /></div>
+            {showShortcutsSection && toPanel('shortcuts', shortcutsSummary)}
+            {!opponentOptions().includes('bento') && toPanel('match', tBot(`kind.${selectedBotKind}.label`))}
+          </div>
+          <nav className="paper-links">
+            <button type="button" onClick={mainMenu} disabled={isPending || isAutoStartingHand}
+              data-testid="table-main-menu">← {menu('mainMenu')}</button>
+            <a href={`/${locale}/history`}>{menu('book')}</a>
+            <button type="button" data-testid="live-game-new-match-button"
+              onClick={() => { closeUtilitySurface(); requestStartNewGame(newMatchDealerChoice) }}>
+              {tCommon('newMatch')}
+            </button>
+          </nav>
+          {studySpotText && (
+            <a className="settings-study" data-testid="live-game-study-spot-link"
+              href={`/${locale}/lab/study?s=${encodeURIComponent(studySpotText)}`}
+              target="_blank" rel="noreferrer">{tSettings('studySpot')} ↗</a>
+          )}
+        </>
+      )}
+      {panel === 'deck' && <DeckSettings value={gamePreferences.deckSystem} onChange={changeDeckSystem} />}
+      {panel === 'match' && (
+        <div className="settings-opponent">
+          <MatchSetupFields
+            isBrowserOnline={isBrowserOnline}
+            scope="settings"
+            selectedBotKind={selectedBotKind}
+            selectedBotProfile={selectedBotProfile}
+            selectedBotModel={selectedBotModel}
+            llmProviders={llmProviders}
+            solverAvailable={solverAvailable}
+            isLoadingProviders={isLoadingProviders}
+            selectedProvider={selectedProvider}
+            showBotProviderStatus={showBotProviderStatus}
+            providerStatusCopy={providerStatusCopy}
+            matchStartBlocked={matchStartBlocked}
+            providerLoadIssue={providerLoadIssue}
+            onBotKindChange={onBotKindChange}
+            onBotProfileChange={onBotProfileChange}
+            onBotModelChange={onBotModelChange}
+            apiKeyValue={apiKeyValue}
+            onApiKeyChange={onApiKeyChange}
+            overlayMenuOpen={overlayMenuOpen}
+            setOverlayMenuOpen={setOverlayMenuOpen}
+            setOverlayMenuRef={setOverlayMenuRef}
+          />
+
+          {(selectedBotKind === 'random' || selectedBotKind === 'simple') && (
+            <div className="live-settings-drawer__note">
+              {tSettings('simpleBotNote')}
+            </div>
+          )}
+
+          {showBotProviderStatus && providerStatusCopy && (
+            <div
+              className={`live-settings-drawer__note ${matchStartBlocked || providerLoadIssue ? 'is-warning' : ''}`}
+              data-testid="live-match-connection-note"
+              role={matchStartBlocked || providerLoadIssue ? 'alert' : undefined}
+            >
+              {providerStatusCopy}
+            </div>
+          )}
+
+          {showBotProviderStatus && isLlmBotKind(selectedBotKind) && (
+            <div className="live-settings-drawer__action-row">
               <button
                 type="button"
-                className="live-settings-drawer__alert"
-                data-testid="live-game-provider-alert"
-                onClick={() => { openSettingsDrawer('match') }}
+                className="sp-stamp"
+                disabled={!isBrowserOnline || isLoadingProviders || isPending || isAutoStartingHand}
+                onClick={() => { void refreshProviderCatalogs() }}
               >
-                <span className="live-settings-drawer__alert-title">{tSettings('settingsNeeded')}</span>
-                <span className="live-settings-drawer__alert-copy">{providerStatusCopy}</span>
+                {tSettings('reloadLlm')}
               </button>
-            )}
-
-            <SettingsSection
-              marker="i."
-              title={tSettings('section.bot')}
-              summary={currentBotSummary.toLowerCase()}
-              testId="live-settings-section-match-toggle"
-              isOpen={openSections.match}
-              onToggle={() => { toggleLocalSection('match') }}
-            >
-              <div className="sp-current">
-                <div className="sp-current-eyebrow">{tSettings('currentlyPlaying')}</div>
-                <div className="sp-current-name">
-                  {selectedBotKind === 'heuristic'
-                    ? `${botKindText(selectedBotKind)} · ${botProfileText(selectedBotProfile)}`
-                    : currentBotSummary}
-                </div>
-                <div className="sp-current-meta">{botKindDescriptionText(selectedBotKind)}</div>
-              </div>
-
-              <MatchSetupFields
-                isBrowserOnline={isBrowserOnline}
-                scope="settings"
-                selectedBotKind={selectedBotKind}
-                selectedBotProfile={selectedBotProfile}
-                selectedBotModel={selectedBotModel}
-                llmProviders={llmProviders}
-                solverAvailable={solverAvailable}
-                isLoadingProviders={isLoadingProviders}
-                selectedProvider={selectedProvider}
-                showBotProviderStatus={showBotProviderStatus}
-                providerStatusCopy={providerStatusCopy}
-                matchStartBlocked={matchStartBlocked}
-                providerLoadIssue={providerLoadIssue}
-                onBotKindChange={onBotKindChange}
-                onBotProfileChange={onBotProfileChange}
-                onBotModelChange={onBotModelChange}
-                apiKeyValue={apiKeyValue}
-                onApiKeyChange={onApiKeyChange}
-                overlayMenuOpen={overlayMenuOpen}
-                setOverlayMenuOpen={setOverlayMenuOpen}
-                setOverlayMenuRef={setOverlayMenuRef}
+              <button
+                type="button"
+                className="sp-stamp"
+                disabled={isPending || isAutoStartingHand}
+                onClick={switchBackToHeuristic}
+              >
+                {tSettings('useHeuristic')}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {panel === 'shortcuts' && (
+          <div className="settings-options" data-testid="live-game-shortcuts-panel">
+            <div className="sp-field">
+              <span className="sp-field-label">{tSettings('shortcuts.enable')}</span>
+              <SettingsToggle
+                pressed={gamePreferences.shortcutsEnabled}
+                testId="live-shortcuts-enabled-toggle"
+                ariaLabel={gamePreferences.shortcutsEnabled ? tSettings('shortcuts.ariaOn') : tSettings('shortcuts.ariaOff')}
+                onClick={() => {
+                  updateGamePreferences((previous) => ({
+                    ...previous,
+                    shortcutsEnabled: !previous.shortcutsEnabled,
+                  }))
+                }}
               />
+            </div>
 
-              {(selectedBotKind === 'random' || selectedBotKind === 'simple') && (
-                <div className="live-settings-drawer__note">
-                  {tSettings('simpleBotNote')}
-                </div>
-              )}
-
-              {showBotProviderStatus && providerStatusCopy && (
-                <div
-                  className={`live-settings-drawer__note ${matchStartBlocked || providerLoadIssue ? 'is-warning' : ''}`}
-                  data-testid="live-match-connection-note"
-                  role={matchStartBlocked || providerLoadIssue ? 'alert' : undefined}
-                >
-                  {providerStatusCopy}
-                </div>
-              )}
-
-              {showBotProviderStatus && isLlmBotKind(selectedBotKind) && (
-                <div className="live-settings-drawer__action-row">
-                  <button
-                    type="button"
-                    className="sp-stamp"
-                    disabled={!isBrowserOnline || isLoadingProviders || isPending || isAutoStartingHand}
-                    onClick={() => { void refreshProviderCatalogs() }}
-                  >
-                    {tSettings('reloadLlm')}
-                  </button>
-                  <button
-                    type="button"
-                    className="sp-stamp"
-                    disabled={isPending || isAutoStartingHand}
-                    onClick={switchBackToHeuristic}
-                  >
-                    {tSettings('useHeuristic')}
-                  </button>
-                </div>
-              )}
-            </SettingsSection>
-          </div>
-
-          <div className="sp-group">
-
-            <SettingsSection
-              marker="ii."
-              title={tLanguage('title')}
-              summary={languageSummary}
-              testId="live-settings-section-language-toggle"
-              isOpen={openSections.language}
-              onToggle={() => { toggleLocalSection('language') }}
-            >
-              <div className="settings-panel" data-testid="live-game-settings-language-panel">
-                <LanguagePicker variant="settings" />
-              </div>
-            </SettingsSection>
-
-            <SettingsSection
-              marker="iii."
-              title={tSettings('section.playback')}
-              summary={playbackSummary}
-              testId="live-settings-section-experience-toggle"
-              isOpen={openSections.experience}
-              onToggle={() => { toggleLocalSection('experience') }}
-            >
-              <div className="settings-panel" data-testid="live-game-settings-playback-panel">
-                <div className="sp-field settings-panel__toggle-row">
-                  <span className="sp-field-label settings-panel__toggle-label">{tSettings('fastMode')}</span>
-                  <SettingsToggle
-                    pressed={fastModeEnabled}
-                    ariaLabel={fastModeEnabled ? tSettings('fastModeAriaOn') : tSettings('fastModeAriaOff')}
-                    onClick={() => {
-                      updateGamePreferences((previous) => ({
-                        ...previous,
-                        fastMode: !previous.fastMode,
-                      }))
-                    }}
-                  />
-                </div>
-
-                <div className="sp-field settings-panel__toggle-row">
-                  <div>
-                    <div className="sp-field-label settings-panel__toggle-label">{tSettings('playOnHide')}</div>
-                    <span className="sp-field-hint">{tSettings('playOnHideHint')}</span>
-                  </div>
-                  <SettingsToggle
-                    pressed={gamePreferences.hideCardPlaysImmediately}
-                    testId="live-hide-card-plays-immediately-toggle"
-                    ariaLabel={gamePreferences.hideCardPlaysImmediately ? tSettings('playOnHideAriaOn') : tSettings('playOnHideAriaOff')}
-                    onClick={() => {
-                      updateGamePreferences((previous) => ({
-                        ...previous,
-                        hideCardPlaysImmediately: !previous.hideCardPlaysImmediately,
-                      }))
-                    }}
-                  />
-                </div>
-
-                <div className="sp-field settings-panel__toggle-row">
-                  <div>
-                    <div className="sp-field-label settings-panel__toggle-label">{tSettings('gameplayHints')}</div>
-                    <span className="sp-field-hint">{tSettings('gameplayHintsHint')}</span>
-                  </div>
-                  <SettingsToggle
-                    pressed={gameplayHints.hintsEnabled}
-                    testId="live-gameplay-hints-toggle"
-                    ariaLabel={gameplayHints.hintsEnabled ? tSettings('gameplayHintsAriaOn') : tSettings('gameplayHintsAriaOff')}
-                    onClick={() => {
-                      updateGameplayHints((previous) => setHintsEnabled(previous, !previous.hintsEnabled))
-                    }}
-                  />
-                </div>
-
-                <div className="sp-field live-settings-drawer__volume-row">
-                  <span className="sp-field-label settings-panel__toggle-label">{tSettings('soundFx')}</span>
-                  <div
-                    className={`live-settings-drawer__volume sp-slider-row ${!soundSettings.soundEnabled ? 'is-muted' : ''}`}
-                    style={{ ['--volume-pct' as string]: `${soundPercent}%` }}
-                  >
-                    <input
-                      type="range"
-                      min="0"
-                      max="100"
-                      step="1"
-                      value={soundPercent}
-                      onPointerDown={beginSoundSliderGesture}
-                      onPointerUp={endSoundSliderGesture}
-                      onPointerCancel={endSoundSliderGesture}
-                      onBlur={endSoundSliderGesture}
-                      onChange={(event) => {
-                        const nextVolume = Number(event.target.value) / 100
-                        const preservedSoundVolume = soundSliderStartVolumeRef.current
-                        updateSoundSettings((previous) => ({
-                          ...previous,
-                          soundEnabled: nextVolume > 0,
-                          soundVolume: nextVolume,
-                          soundLastAudibleVolume:
-                            nextVolume > 0
-                              ? nextVolume
-                              : preservedSoundVolume && preservedSoundVolume > 0
-                                ? preservedSoundVolume
-                                : previous.soundLastAudibleVolume,
-                        }))
-                      }}
-                      aria-label={tSettings('soundVolumeAria')}
-                    />
+            {gamePreferences.shortcutsEnabled && (
+              <div className="sp-shortcuts">
+                {LIVE_SHORTCUT_ACTIONS.map((action) => (
+                  <div className="sp-shortcut-row" key={action}>
+                    <span className="sp-shortcut-label">{tSettings(`shortcuts.action.${action}`)}</span>
                     <button
                       type="button"
-                      className={`live-settings-drawer__mute sp-slider-value ${!soundSettings.soundEnabled ? 'is-muted' : ''}`}
-                      aria-label={soundSettings.soundEnabled ? tSettings('muteSoundAria') : tSettings('unmuteSoundAria')}
-                      aria-pressed={!soundSettings.soundEnabled}
+                      className={`sp-keycap shortcut-key ${shortcutCaptureAction === action ? 'is-listening' : ''}`}
+                      data-testid={`live-shortcut-${action}`}
                       onClick={() => {
-                        if (!soundSettings.soundEnabled) {
-                          primeSound()
-                        }
-
-                        updateSoundSettings((previous) => ({
-                          ...previous,
-                          soundEnabled: !previous.soundEnabled,
-                          soundVolume: previous.soundEnabled
-                            ? 0
-                            : previous.soundLastAudibleVolume,
-                          soundLastAudibleVolume:
-                            previous.soundEnabled && previous.soundVolume > 0
-                              ? previous.soundVolume
-                              : previous.soundLastAudibleVolume,
-                        }))
+                        setShortcutCaptureAction((current) => (current === action ? null : action))
                       }}
                     >
-                      {soundPercent}%
+                      {shortcutCaptureAction === action
+                        ? tSettings('shortcuts.pressKey')
+                        : shortcutDisplayValue(gamePreferences.shortcuts[action])}
                     </button>
                   </div>
-                </div>
+                ))}
+                <button
+                  type="button"
+                  className="sp-stamp sp-shortcuts-reset"
+                  onClick={() => {
+                    setShortcutCaptureAction(null)
+                    updateGamePreferences((previous) => ({
+                      ...previous,
+                      shortcutsEnabled: true,
+                      shortcuts: buildDefaultLiveShortcutMap(),
+                    }))
+                  }}
+                >
+                  {tSettings('shortcuts.reset')}
+                </button>
               </div>
-            </SettingsSection>
-
-            <SettingsSection
-              marker="iv."
-              title={tSettings('section.deck')}
-              summary={deckSummary}
-              testId="live-settings-section-deck-toggle"
-              isOpen={openSections.deck}
-              onToggle={() => { toggleLocalSection('deck') }}
-            >
-              <DeckSettings
-                value={gamePreferences.deckSystem}
-                onChange={changeDeckSystem}
-              />
-            </SettingsSection>
-
-            {showShortcutsSection && (
-              <SettingsSection
-                marker="v."
-                title={tSettings('section.shortcuts')}
-                summary={shortcutsSummary}
-                testId="live-settings-section-shortcuts-toggle"
-                isOpen={openSections.shortcuts}
-                onToggle={() => { toggleLocalSection('shortcuts') }}
-              >
-                <div className="settings-panel" data-testid="live-game-shortcuts-panel">
-                  <div className="sp-field settings-panel__toggle-row">
-                    <span className="sp-field-label settings-panel__toggle-label">{tSettings('shortcuts.enable')}</span>
-                    <SettingsToggle
-                      pressed={gamePreferences.shortcutsEnabled}
-                      testId="live-shortcuts-enabled-toggle"
-                      ariaLabel={gamePreferences.shortcutsEnabled ? tSettings('shortcuts.ariaOn') : tSettings('shortcuts.ariaOff')}
-                      onClick={() => {
-                        updateGamePreferences((previous) => ({
-                          ...previous,
-                          shortcutsEnabled: !previous.shortcutsEnabled,
-                        }))
-                      }}
-                    />
-                  </div>
-
-                  {gamePreferences.shortcutsEnabled && (
-                    <div className="sp-shortcuts">
-                      {LIVE_SHORTCUT_ACTIONS.map((action) => (
-                        <div className="sp-shortcut-row" key={action}>
-                          <span className="sp-shortcut-label">{tSettings(`shortcuts.action.${action}`)}</span>
-                          <button
-                            type="button"
-                            className={`sp-keycap shortcut-key ${shortcutCaptureAction === action ? 'is-listening' : ''}`}
-                            data-testid={`live-shortcut-${action}`}
-                            onClick={() => {
-                              setShortcutCaptureAction((current) => (current === action ? null : action))
-                            }}
-                          >
-                            {shortcutCaptureAction === action
-                              ? tSettings('shortcuts.pressKey')
-                              : shortcutDisplayValue(gamePreferences.shortcuts[action])}
-                          </button>
-                        </div>
-                      ))}
-                      <button
-                        type="button"
-                        className="sp-stamp sp-shortcuts-reset"
-                        onClick={() => {
-                          setShortcutCaptureAction(null)
-                          updateGamePreferences((previous) => ({
-                            ...previous,
-                            shortcutsEnabled: true,
-                            shortcuts: buildDefaultLiveShortcutMap(),
-                          }))
-                        }}
-                      >
-                        {tSettings('shortcuts.reset')}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </SettingsSection>
             )}
-
           </div>
-        </div>
-
-        <div className="sp-folio-corner" aria-hidden="true" />
-      </aside>
-    </>
+      )}
+    </dialog>
   )
 }

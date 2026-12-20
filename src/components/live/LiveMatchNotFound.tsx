@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 
 import './LiveMatchNotFound.css'
 
@@ -62,8 +62,8 @@ function RecentMatchLine({ recent }: { recent: MatchNotFoundRecent }) {
 
   return (
     <>
-      <strong>{recent.opponent}</strong> · {tCommon('you').toLowerCase()} {recent.youScore} ·{' '}
-      {tCommon('them').toLowerCase()} {recent.themScore} · <em>{recent.when}</em>
+      {tCommon('you')} {recent.youScore} – {recent.themScore} <strong>{recent.opponent}</strong>
+      <em>{recent.when}</em>
     </>
   )
 }
@@ -80,10 +80,11 @@ export function LiveMatchNotFound({
   onRetry,
 }: LiveMatchNotFoundProps) {
   const t = useTranslations('Live.notFound')
+  const menu = useTranslations('Live.roster')
+  const locale = useLocale()
   const [isPasteOpen, setIsPasteOpen] = useState(false)
   const [pastedLink, setPastedLink] = useState('')
   const [pasteError, setPasteError] = useState<string | null>(null)
-  const hasRecent = Boolean(recent && onRejoinLocal)
 
   const submitPastedLink = () => {
     const didAccept = onPasteLink?.(pastedLink) ?? false
@@ -103,12 +104,6 @@ export function LiveMatchNotFound({
       data-testid="live-session-failure"
     >
       <div className="mnfa-pad" data-testid="live-match-not-found">
-        <div className="mnfa-pad-tack" />
-        <div className="mnfa-folio">
-          <span>folio · vii</span>
-          <code>{abbreviateLink(link)}</code>
-        </div>
-
         <div className="mnfa-stamp-mark">{t(`${reason}.stamp`)}</div>
 
         <div className="mnfa-verdict" id="match-not-found-title">{t(`${reason}.headline`)}</div>
@@ -116,24 +111,13 @@ export function LiveMatchNotFound({
           <MatchExplanation reason={reason} link={link} />
         </div>
 
-        {hasRecent && (
-          <>
-            <div className="mnfa-rule" />
-
-            <button
-              type="button"
-              className="mnfa-recent"
-              onClick={() => { onRejoinLocal?.(recent!.matchId) }}
-            >
-              <span className="mnfa-recent-label">{t('lastEntry')}</span>
-              <span className="mnfa-recent-line">
-                <RecentMatchLine recent={recent!} />
-              </span>
-            </button>
-          </>
-        )}
-
         <div className="mnfa-cta-row">
+          {recent && onRejoinLocal && (
+            <button className="mnfa-cta" type="button" onClick={() => onRejoinLocal(recent.matchId)}>
+              <span className="mnfa-return">{t('rejoinLast')}</span>
+              <span className="mnfa-recent-line"><RecentMatchLine recent={recent} /></span>
+            </button>
+          )}
           <button
             className="mnfa-cta"
             type="button"
@@ -142,15 +126,6 @@ export function LiveMatchNotFound({
           >
             {reason === 'offline' ? t('startLocal') : t('startFresh')}
           </button>
-          {hasRecent && (
-            <button
-              className="mnfa-cta-secondary"
-              type="button"
-              onClick={() => { onRejoinLocal?.(recent!.matchId) }}
-            >
-              {t('rejoinLast')}
-            </button>
-          )}
         </div>
 
         <div className="mnfa-tertiary-row">
@@ -199,6 +174,10 @@ export function LiveMatchNotFound({
             {pasteError && <div className="mnfa-paste-error">{pasteError}</div>}
           </form>
         )}
+        <nav className="paper-links">
+          <a href={`/${locale}`}>← {menu('mainMenu')}</a>
+          <a href={`/${locale}/history`}>{menu('book')}</a>
+        </nav>
       </div>
     </section>
   )

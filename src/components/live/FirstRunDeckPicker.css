@@ -145,7 +145,6 @@
 
 @media (max-width: 560px) {
   .frp-overlay {
-    place-items: start center;
     padding:
       max(10px, env(safe-area-inset-top, 0px))
       10px
@@ -199,3 +198,10 @@
     height: calc(100dvh - max(10px, env(safe-area-inset-top, 0px)) - max(10px, env(safe-area-inset-bottom, 0px)));
   }
 }
+
+.frp-card .frp-title { font: italic 500 clamp(30px, 8vw, 46px)/1.1 var(--ts-font-serif); }
+.frp-card .frp-grid { border-block: 3px double #89512080; padding-block: 12px; }
+.frp-card .frp-pick { background: none; border-radius: 0; border-color: transparent; box-shadow: none; }
+.frp-card .frp-pick:is(:hover, :focus-visible) { background: #93542c12; border-color: #842e1e; }
+.frp-card .frp-pick-name { font: 600 24px/1.1 var(--ts-font-serif); color: #842e1e; }
+.frp-card .frp-skip { min-height: 44px; color: #704220; }

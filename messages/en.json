@@ -154,8 +154,8 @@
       "settingsNeeded": "settings needed",
       "studySpot": "study this spot",
       "section": {
-        "bot": "Bot & model",
-        "playback": "Playback",
+        "bot": "Next opponent",
+        "playback": "Game & sound",
         "deck": "Deck",
         "shortcuts": "Shortcuts",
         "debug": "Debug"
@@ -193,11 +193,11 @@
       "fastMode": "fast mode",
       "fastModeAriaOn": "Fast Mode On",
       "fastModeAriaOff": "Fast Mode Off",
-      "playOnHide": "play on hide",
-      "playOnHideHint": "hiding a card submits it face-down immediately",
+      "playOnHide": "Play hidden cards immediately",
+      "playOnHideHint": "Skip the extra tap to confirm a face-down play.",
       "playOnHideAriaOn": "Play On Hide On",
       "playOnHideAriaOff": "Play On Hide Off",
-      "soundFx": "sound fx",
+      "soundFx": "Sound effects",
       "soundVolumeAria": "Sound Volume",
       "muteSoundAria": "Mute Sound FX",
       "unmuteSoundAria": "Unmute Sound FX",
@@ -209,7 +209,7 @@
       "logEngineAriaOn": "Log Engine Events On",
       "logEngineAriaOff": "Log Engine Events Off",
       "gameplayHints": "gameplay hints",
-      "gameplayHintsHint": "show tips on your first raise and hand of eleven",
+      "gameplayHintsHint": "Show tips for raises and hands at eleven.",
       "gameplayHintsAriaOn": "Gameplay Hints On",
       "gameplayHintsAriaOff": "Gameplay Hints Off"
     },
@@ -250,9 +250,9 @@
       "undo": "undo"
     },
     "firstRunDeck": {
-      "eyebrow": "Welcome to Farol",
+      "eyebrow": "Baixada Truco",
       "title": "Pick your deck.",
-      "subtitle": "You can change this anytime in settings, or by clicking the deck during a match.",
+      "subtitle": "To switch decks later, open settings or hold the deck during a match.",
       "decideLater": "Decide later"
     },
     "status": {
@@ -350,16 +350,12 @@
     },
     "result": {
       "complete": "match complete",
-      "won": "Won.",
-      "lost": "Lost.",
+      "won": "You won",
+      "lost": "You lost",
       "finalScoreAria": "Final score you {youScore}, them {themScore}",
-      "handsAria": "Hand results",
-      "handsLabel": "hands -",
-      "handWon": "hand won",
-      "handLost": "hand lost",
-      "rematch": "rematch",
+      "rematch": "Rematch",
       "rematchAria": "Rematch",
-      "changeOpponent": "change opponent",
+      "changeOpponent": "Change opponent",
       "changeOpponentAria": "Change opponent",
       "studyLab": "Study the solutions →",
       "studyLastHand": "Study the last hand →"
@@ -373,15 +369,16 @@
     "newMatch": {
       "subtitle": "confirm",
       "title": "Quit match?",
-      "savedCopy": "You can resume this match from Match history on this device.",
-      "hostedCopy": "Your online match will stay open until it expires.",
-      "copy": "Your unfinished match will end when the new table is ready.",
+      "copy": "Your current match ends when the new one starts. Saved replays stay in the scorebook.",
       "cancel": "keep playing",
       "confirm": "Quit match",
       "divider": "new match",
       "inProgress": "in progress",
       "against": "against",
-      "currentAria": "Current match in progress, you {youScore}, them {themScore}, against {opponent}"
+      "currentAria": "Current match in progress, you {youScore}, them {themScore}, against {opponent}",
+      "replace": "Replace match?",
+      "cancelStart": "Cancel",
+      "studyConfirm": "Start another match? Your current match will end."
     },
     "failure": {
       "retryNextHand": "Retry next hand",
@@ -529,12 +526,12 @@
       "notfound": {
         "stamp": "NOT FOUND",
         "headline": "No match by that name.",
-        "explanation": "The link <link></link> does not match any table on Farol - it may be mistyped, or it is a private invite that was not sent to you."
+        "explanation": "We couldn’t open <link></link>. Check the link and try again."
       },
       "offline": {
         "stamp": "OFFLINE",
         "headline": "We cannot reach the table.",
-        "explanation": "This online match needs an internet connection. You can return when connected, or start a separate match on this device."
+        "explanation": "Reconnect to resume this match. You can also return to the main menu and play offline."
       },
       "lastEntry": "LAST ENTRY",
       "recentLine": "{opponent} - you {youScore} - them {themScore} - {when}",
@@ -546,7 +543,7 @@
       "matchLinkAria": "Match link",
       "placeholder": "/?match=...",
       "try": "try",
-      "pasteError": "Write a Farol match link or match id."
+      "pasteError": "Enter a match link or match ID."
     },
     "strengthGuide": {
       "closeAria": "Close card strength guide",
@@ -595,7 +592,10 @@
       "playName": "Play {name}",
       "solution": "The Solution",
       "online": "Online from 10 × 10",
-      "offline": "This opponent needs a connection."
+      "offline": "This opponent needs a connection.",
+      "mainMenu": "Main menu",
+      "resume": "Resume",
+      "resumeLearn": "Resume practice"
     }
   },
   "Study": {

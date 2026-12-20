@@ -154,8 +154,8 @@
       "settingsNeeded": "configurações necessárias",
       "studySpot": "estudar este lance",
       "section": {
-        "bot": "Bot e modelo",
-        "playback": "Ritmo",
+        "bot": "Próximo oponente",
+        "playback": "Jogo e som",
         "deck": "Baralho",
         "shortcuts": "Atalhos",
         "debug": "Debug"
@@ -193,11 +193,11 @@
       "fastMode": "modo rápido",
       "fastModeAriaOn": "Modo rápido ligado",
       "fastModeAriaOff": "Modo rápido desligado",
-      "playOnHide": "jogar ao esconder",
-      "playOnHideHint": "esconder uma carta joga ela virada para baixo imediatamente",
+      "playOnHide": "Jogar ao esconder",
+      "playOnHideHint": "Jogue a carta virada para baixo sem confirmar.",
       "playOnHideAriaOn": "Jogar ao esconder ligado",
       "playOnHideAriaOff": "Jogar ao esconder desligado",
-      "soundFx": "efeitos sonoros",
+      "soundFx": "Efeitos sonoros",
       "soundVolumeAria": "Volume do som",
       "muteSoundAria": "Silenciar efeitos sonoros",
       "unmuteSoundAria": "Ativar efeitos sonoros",
@@ -209,7 +209,7 @@
       "logEngineAriaOn": "Registro de eventos ligado",
       "logEngineAriaOff": "Registro de eventos desligado",
       "gameplayHints": "dicas de jogo",
-      "gameplayHintsHint": "mostra dicas no seu primeiro truco e mão de onze",
+      "gameplayHintsHint": "Dicas ao pedir truco e na mão de onze.",
       "gameplayHintsAriaOn": "Dicas de jogo ligadas",
       "gameplayHintsAriaOff": "Dicas de jogo desligadas"
     },
@@ -250,9 +250,9 @@
       "undo": "desfazer"
     },
     "firstRunDeck": {
-      "eyebrow": "Bem-vindo ao Farol",
+      "eyebrow": "Baixada Truco",
       "title": "Escolha seu baralho.",
-      "subtitle": "Você pode mudar isso a qualquer momento nas configurações ou clicando no baralho durante a partida.",
+      "subtitle": "Para trocar depois, abra as configurações ou segure o baralho durante a partida.",
       "decideLater": "Decidir depois"
     },
     "status": {
@@ -350,16 +350,12 @@
     },
     "result": {
       "complete": "partida concluída",
-      "won": "Você venceu.",
-      "lost": "Você perdeu.",
+      "won": "Você ganhou",
+      "lost": "Você perdeu",
       "finalScoreAria": "Placar final você {youScore}, ele {themScore}",
-      "handsAria": "Resultados das mãos",
-      "handsLabel": "mãos -",
-      "handWon": "mão vencida",
-      "handLost": "mão perdida",
-      "rematch": "revanche",
+      "rematch": "Revanche",
       "rematchAria": "Revanche",
-      "changeOpponent": "trocar oponente",
+      "changeOpponent": "Trocar oponente",
       "changeOpponentAria": "Trocar oponente",
       "studyLab": "Estudar as soluções →",
       "studyLastHand": "Estudar a última mão →"
@@ -373,15 +369,16 @@
     "newMatch": {
       "subtitle": "confirmar",
       "title": "Sair da partida?",
-      "savedCopy": "Você pode continuar esta partida pelo histórico neste dispositivo.",
-      "hostedCopy": "Sua partida online continuará aberta até expirar.",
-      "copy": "Sua partida em andamento será encerrada quando a nova mesa estiver pronta.",
+      "copy": "A partida atual termina quando a nova começar. Os replays salvos ficam no caderno.",
       "cancel": "continuar jogando",
       "confirm": "Sair da partida",
       "divider": "nova partida",
       "inProgress": "em andamento",
       "against": "contra",
-      "currentAria": "Partida atual em andamento, você {youScore}, ele {themScore}, contra {opponent}"
+      "currentAria": "Partida atual em andamento, você {youScore}, ele {themScore}, contra {opponent}",
+      "replace": "Trocar de partida?",
+      "cancelStart": "Cancelar",
+      "studyConfirm": "Começar outra partida? A partida atual vai terminar."
     },
     "failure": {
       "retryNextHand": "Tentar próxima mão de novo",
@@ -529,12 +526,12 @@
       "notfound": {
         "stamp": "NÃO ACHADA",
         "headline": "Não há partida com esse nome.",
-        "explanation": "O link <link></link> não corresponde a nenhuma mesa no Farol - pode ter sido digitado errado ou ser um convite privado que não foi enviado para você."
+        "explanation": "Não foi possível abrir <link></link>. Confira o link e tente de novo."
       },
       "offline": {
         "stamp": "OFFLINE",
         "headline": "Não conseguimos alcançar a mesa.",
-        "explanation": "Esta partida online precisa de conexão à internet. Você pode voltar quando estiver conectado ou iniciar outra partida neste dispositivo."
+        "explanation": "Reconecte-se para retomar a partida. Você também pode voltar ao menu principal e jogar offline."
       },
       "lastEntry": "ÚLTIMA ENTRADA",
       "recentLine": "{opponent} - você {youScore} - ele {themScore} - {when}",
@@ -546,7 +543,7 @@
       "matchLinkAria": "Link da partida",
       "placeholder": "/?match=...",
       "try": "tentar",
-      "pasteError": "Escreva um link de partida do Farol ou um id de partida."
+      "pasteError": "Digite o link ou o ID da partida."
     },
     "strengthGuide": {
       "closeAria": "Fechar guia de força das cartas",
@@ -595,7 +592,10 @@
       "playName": "Jogar contra {name}",
       "solution": "A solução",
       "online": "Online a partir de 10 × 10",
-      "offline": "Este adversário precisa de conexão."
+      "offline": "Este adversário precisa de conexão.",
+      "mainMenu": "Menu principal",
+      "resume": "Continuar",
+      "resumeLearn": "Continuar treino"
     }
   },
   "Study": {

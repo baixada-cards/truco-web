@@ -14,7 +14,7 @@ import {
   isLocalOpponent,
   resolvePreferredLlmModel,
 } from '../../lib/live-bot-selection'
-import OpponentRoster from './OpponentRoster'
+import OpponentRoster, { ResumeButton, type ResumeProps } from './OpponentRoster'
 import { isPersona } from '../../lib/live-bot-selection'
 import { LanguagePicker } from './LanguagePicker'
 
@@ -27,32 +27,6 @@ import './LiveMatchOverlays.css'
 function loserDealsChoice(winner: Seat): DealerChoice {
   return winner === 0 ? 1 : 0
 }
-
-function fallbackHistoryFromScore(youScore: number, themScore: number): MatchHistoryResult[] {
-  const totalScore = youScore + themScore
-  if (totalScore <= 0) return []
-
-  const pipCount = Math.max(1, Math.min(12, Math.round(totalScore / 2)))
-  const winPips = Math.max(0, Math.min(pipCount, Math.round((pipCount * youScore) / totalScore)))
-  const losePips = pipCount - winPips
-  const history: MatchHistoryResult[] = []
-
-  for (let index = 0; index < pipCount; index += 1) {
-    const winsSoFar = history.filter((result) => result === 'W').length
-    const lossesSoFar = history.length - winsSoFar
-    const shouldAddWin = winPips === 0
-      ? false
-      : losePips === 0
-        ? true
-        : (winsSoFar + 1) / winPips <= (lossesSoFar + 1) / losePips
-
-    history.push(shouldAddWin ? 'W' : 'L')
-  }
-
-  return history
-}
-
-export type MatchHistoryResult = 'W' | 'L'
 
 // ---------------------------------------------------------------------------
 // Shared bot / setup prop group
@@ -405,11 +379,14 @@ function CarvedLauncherSetupFields({
 // ---------------------------------------------------------------------------
 
 export function LiveLauncherOverlay({
+  recent, onResume, chooseOpponent, confirming,
   matchStartDisabled,
   startLauncherMatch,
   showStudyLabLink,
   ...setup
-}: MatchSetupSharedProps & {
+}: MatchSetupSharedProps & Omit<ResumeProps, 'online'> & {
+  chooseOpponent: boolean
+  confirming: boolean
   matchStartDisabled: boolean
   startLauncherMatch: (learn?: boolean) => void | Promise<void>
   showStudyLabLink: boolean
@@ -424,9 +401,10 @@ export function LiveLauncherOverlay({
       aria-modal="true"
       aria-label={t('ariaLabel')}
       data-testid="live-game-launcher-screen"
+      aria-hidden={confirming}
     >
       {isPersona(setup.selectedBotKind) || (setup.selectedBotKind === 'solver' && opponentOptions().includes('bento')) ?
-        <OpponentRoster selected={setup.selectedBotKind} choose={setup.handleBotKindChange}
+        <OpponentRoster recent={recent} onResume={onResume} chooseOpponent={chooseOpponent} selected={setup.selectedBotKind} choose={setup.handleBotKindChange}
           dealer={setup.dealerChoice} setDealer={setup.selectNewMatchDealerChoice}
           start={startLauncherMatch} disabled={matchStartDisabled} study={showStudyLabLink}
           online={setup.isBrowserOnline} status={setup.providerStatusCopy} /> :
@@ -437,6 +415,7 @@ export function LiveLauncherOverlay({
 
         <LanguagePicker variant="launcher" />
 
+        <ResumeButton recent={recent} onResume={onResume} online={setup.isBrowserOnline} />
         <CarvedLauncherSetupFields {...setup} />
 
         <div className="mmc-cta-row">
@@ -487,10 +466,10 @@ export function LiveMatchCompleteOverlay({
   humanPlayer,
   heroScore,
   villainScore,
-  handHistory,
+  mainMenu,
   matchEndActionsDisabled,
   matchStartBlocked,
-  requestStartNewGame,
+  requestRematch,
   requestChangeOpponent,
   dismissMatchCompleteOverlay,
 }: {
@@ -501,10 +480,10 @@ export function LiveMatchCompleteOverlay({
   humanPlayer: Seat
   heroScore: number
   villainScore: number
-  handHistory: MatchHistoryResult[]
+  mainMenu: () => void
   matchEndActionsDisabled: boolean
   matchStartBlocked: boolean
-  requestStartNewGame: (dealerChoice: DealerChoice, options?: { confirm?: boolean }) => void
+  requestRematch: (dealerChoice: DealerChoice) => void
   requestChangeOpponent: (dealerChoice: DealerChoice) => void
   dismissMatchCompleteOverlay: () => void
 }) {
@@ -516,9 +495,7 @@ export function LiveMatchCompleteOverlay({
   // heroScore/villainScore are already mapped from the human's perspective.
   const youScore = heroScore
   const themScore = villainScore
-  const visibleHistory = handHistory.length > 0
-    ? handHistory
-    : fallbackHistoryFromScore(youScore, themScore)
+  const menu = useTranslations('Live.roster')
   const nextDealerChoice = loserDealsChoice(visibleMatchWinner)
 
   return (
@@ -531,7 +508,7 @@ export function LiveMatchCompleteOverlay({
       onClick={dismissMatchCompleteOverlay}
     >
       <div
-        className="mmc-slab ts-atlas-paper match-result-slab"
+        className="ts-atlas-paper match-result-slab"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mmc-eyebrow">{t('complete')}</div>
@@ -541,7 +518,7 @@ export function LiveMatchCompleteOverlay({
         >
           {isVictory ? t('won') : t('lost')}
         </div>
-        <div className="ts-atlas-rule mmc-section-rule" aria-hidden="true" />
+        <div className="ts-atlas-rule" aria-hidden="true" />
 
         <div
           className="mmc-tally"
@@ -555,39 +532,27 @@ export function LiveMatchCompleteOverlay({
           </div>
           {isPersona(botKind) ? <Portrait kind={botKind} /> : <div className="mmc-tally-rule" aria-hidden="true" />}
           <div className="mmc-tally-side">
-            <div className="mmc-tally-name">{isPersona(botKind) ? tBot(`kind.${botKind}.label`) : tCommon('them').toLowerCase()}</div>
+            <div className="mmc-tally-name">{isPersona(botKind) || botKind === 'solver' ? tBot(`kind.${botKind}.label`) : tCommon('them').toLowerCase()}</div>
             <div className={`mmc-tally-num ${isVictory ? 'is-loser' : 'is-winner'}`}>
               {themScore}
             </div>
           </div>
         </div>
 
-        {visibleHistory.length > 0 && (
-          <div className="mmc-history" aria-label={t('handsAria')}>
-            <span className="mmc-history-label">{t('handsLabel')}</span>
-            {visibleHistory.map((result, index) => (
-              <span
-                key={`${result}-${index}`}
-                className={`mmc-history-pip ${result === 'W' ? 'is-win' : 'is-loss'}`}
-                aria-label={result === 'W' ? t('handWon') : t('handLost')}
-              />
-            ))}
-          </div>
-        )}
-
-        <div className="mmc-cta-row">
+        <div className="ts-atlas-rule" aria-hidden="true" />
+        <div className="result-actions">
           <button
-            className="mmc-cta"
+            className="paper-action"
             type="button"
             aria-label={t('rematchAria')}
             disabled={matchEndActionsDisabled || matchStartBlocked}
-            onClick={() => { requestStartNewGame(nextDealerChoice, { confirm: false }) }}
+            onClick={() => { requestRematch(nextDealerChoice) }}
           >
             {t('rematch')}
           </button>
 
           <button
-            className="mmc-cta-secondary"
+            className="paper-action secondary"
             type="button"
             aria-label={t('changeOpponentAria')}
             disabled={matchEndActionsDisabled}
@@ -597,16 +562,14 @@ export function LiveMatchCompleteOverlay({
           </button>
         </div>
 
-        {showStudyLabLink && (
-          <a
-            className="mmc-lab-link"
-            href={studySpotHref ?? `/${locale}/lab/study`}
-            data-testid="match-complete-lab-link"
-            onClick={(event) => { event.stopPropagation() }}
-          >
-            {studySpotHref ? t('studyLastHand') : t('studyLab')}
-          </a>
-        )}
+        <nav className="paper-links">
+          <button type="button" onClick={mainMenu}>← {menu('mainMenu')}</button>
+          <a href={`/${locale}/history`}>{menu('book')}</a>
+          {showStudyLabLink && (
+            <a href={studySpotHref ?? `/${locale}/lab/study`} data-testid="match-complete-lab-link"
+              title={studySpotHref ? t('studyLastHand') : t('studyLab')}>{menu('study')} ↗</a>
+          )}
+        </nav>
       </div>
     </div>
   )
@@ -617,6 +580,7 @@ export function LiveMatchCompleteOverlay({
 // ---------------------------------------------------------------------------
 
 export function LiveNewMatchConfirmDialog({
+  fromMenu,
   pendingNewMatchSubtitle,
   pendingNewMatchTitle,
   pendingNewMatchCopy,
@@ -628,6 +592,7 @@ export function LiveNewMatchConfirmDialog({
   confirmPendingNewMatch,
   ...setup
 }: MatchSetupSharedProps & {
+  fromMenu: boolean
   pendingNewMatchSubtitle: string
   pendingNewMatchTitle: string
   pendingNewMatchCopy: string | null
@@ -667,13 +632,15 @@ export function LiveNewMatchConfirmDialog({
 
         {liveMatchStatus && <ReplaceLiveMatchStatus status={liveMatchStatus} />}
 
-        <div className="rm-divider"><span>{t('divider')}</span></div>
-
-        <ReplaceMatchSetupFields {...setup} />
+        {!fromMenu && <>
+          <div className="rm-divider"><span>{t('divider')}</span></div>
+          <ReplaceMatchSetupFields {...setup} />
+        </>}
 
         <div className="rm-cta-row">
           <button
             type="button"
+            autoFocus
             className="rm-cta-secondary"
             onClick={cancelPendingNewMatch}
           >

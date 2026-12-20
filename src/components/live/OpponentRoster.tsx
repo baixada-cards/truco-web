@@ -4,25 +4,52 @@ import { useSearchParams } from 'next/navigation'
 import { FrenchCard } from '../farol/FrenchCard'
 import { useEffect, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { PERSONAS, NEW_MATCH_DEALER_OPTIONS, type DealerChoice } from '../../lib/live-bot-selection'
+import type { RecentLiveMatch } from '../../lib/live-recent-match'
+import { isLocalMatch } from '../../lib/offline-session'
+import { isPersona, PERSONAS, NEW_MATCH_DEALER_OPTIONS, type DealerChoice } from '../../lib/live-bot-selection'
 import { listScorebook } from '../../lib/offline-store'
 import { summarizeScorebook, type ScorebookOpponent, type ScorebookSummary } from '../../lib/scorebook'
 import { LanguagePicker } from './LanguagePicker'
 import './OpponentRoster.css'
 
-interface Props {
+export interface ResumeProps {
+  recent: RecentLiveMatch | null
+  onResume: (id: string) => void
+  online: boolean
+}
+
+export function ResumeButton({ recent, onResume, online }: ResumeProps) {
+  const t = useTranslations('Live.roster')
+  const common = useTranslations('Common')
+  const bot = useTranslations('Bot')
+  if (!recent) return null
+  const { matchId, botKind, youScore, themScore, learn } = recent
+  const offline = !online && !isLocalMatch(matchId)
+  return (
+    <button type="button" className="resume-match" data-testid="launcher-resume"
+      disabled={offline} onClick={() => onResume(matchId)}>
+      {isPersona(botKind) && <img alt="" src={`/portraits/${botKind}.png`} width="58" height="58" />}
+      <span>{learn ? t('resumeLearn') : t('resume')}
+        <small>{common('you')} {youScore} – {themScore} {bot(`kind.${botKind}.label`)}</small>
+        {offline && <small>{t('offline')}</small>}
+      </span>
+    </button>
+  )
+}
+
+interface Props extends ResumeProps {
+  chooseOpponent: boolean
   selected: ScorebookOpponent
   choose: (id: ScorebookOpponent) => void
   dealer: DealerChoice
   setDealer: (value: DealerChoice) => void
   start: (learn: boolean) => void | Promise<void>
   disabled: boolean
-  online: boolean
   study: boolean
   status: string | null
 }
 
-export default function OpponentRoster({ selected, choose, dealer, setDealer, start, disabled, online, study, status }: Props) {
+export default function OpponentRoster({ chooseOpponent, recent, onResume, selected, choose, dealer, setDealer, start, disabled, online, study, status }: Props) {
   const t = useTranslations('Live.roster')
   const bot = useTranslations('Bot')
   const launcher = useTranslations('Live.launcher')
@@ -31,7 +58,7 @@ export default function OpponentRoster({ selected, choose, dealer, setDealer, st
   const [summary, setSummary] = useState<ScorebookSummary>()
   const params = useSearchParams()
   const [mode, setMode] = useState<'play' | 'solution' | 'learn' | null>(() =>
-    params.get('bot') === 'solver' ? 'solution' : null)
+    chooseOpponent ? 'play' : params.get('bot') === 'solver' ? 'solution' : null)
   const [last, setLast] = useState<ScorebookOpponent>('bento')
   useEffect(() => {
     if (!mode || summary) return
@@ -44,7 +71,7 @@ export default function OpponentRoster({ selected, choose, dealer, setDealer, st
   useEffect(() => {
     if (!mode) return
     const back = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) setMode(null)
+      if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('[role=alertdialog]')) setMode(null)
     }
     window.addEventListener('keydown', back)
     return () => window.removeEventListener('keydown', back)
@@ -64,7 +91,7 @@ export default function OpponentRoster({ selected, choose, dealer, setDealer, st
   }
 
   if (!mode) return (
-    <div className="truco-home" data-testid="truco-home">
+    <div className={recent ? 'truco-home has-resume' : 'truco-home'} data-testid="truco-home">
       <LanguagePicker variant="launcher" />
       <div className="home-fan" aria-hidden="true">
         <FrenchCard rank={7} suit="copas" />
@@ -73,6 +100,7 @@ export default function OpponentRoster({ selected, choose, dealer, setDealer, st
       </div>
       <h1><span>Baixada</span>Truco</h1>
       <nav className="home-menu ts-atlas-paper" aria-label={launcher('ariaLabel')}>
+        <ResumeButton recent={recent} onResume={onResume} online={online} />
         <button type="button" aria-label={t('play')} data-testid="launcher-play" onClick={() => openMode('play')}>{t('play')}</button>
         <button type="button" data-testid="live-game-launcher-bot-option-solver" onClick={() => openMode('solution')}>{bot('kind.solver.label')}</button>
         <button type="button" data-testid="launcher-learn" onClick={() => openMode('learn')}>{t('learn')}</button>
@@ -116,7 +144,7 @@ export default function OpponentRoster({ selected, choose, dealer, setDealer, st
         </select>
       </label>
       <div className="roster-start">
-        <button type="button" className="mmc-cta" aria-label={learning ? t('practice') : launcher('startAria')} data-testid="live-game-launcher-start-button" disabled={disabled || solved !== (selected === 'solver')} onClick={() => void start(learning)}>
+        <button type="button" className="paper-action" aria-label={learning ? t('practice') : launcher('startAria')} data-testid="live-game-launcher-start-button" disabled={disabled || solved !== (selected === 'solver')} onClick={() => void start(learning)}>
           {learning ? t('practice') : solved ? launcher('start') : t('playName', { name: label })}
         </button>
       </div>

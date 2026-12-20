@@ -297,7 +297,11 @@ async function setStoredScoreDisplayStyle(page: Page, style: string) {
   )
 }
 
-async function startMockedMatch(page: Page) {
+async function confirmHeuristicReplacement(page: Page) {
+  await page.getByRole('alertdialog', { name: 'Replace match?' }).getByRole('button', { name: 'Play Heuristic' }).click()
+}
+
+async function startMockedMatch(page: Page, replace = false) {
   await page.goto(LIVE_GAME_TEST_URL)
   const board = page.locator('.live-arena__board')
   if (await board.isVisible({ timeout: 1_500 }).catch(() => false)) {
@@ -307,6 +311,7 @@ async function startMockedMatch(page: Page) {
   }
   await ensureLauncherReady(page)
   await page.getByRole('button', { name: 'Start Match' }).click()
+  if (replace) await confirmHeuristicReplacement(page)
   await expectLiveMatchReady(page)
   await dismissFirstRunDeckPickerIfVisible(page)
 }
@@ -3476,12 +3481,14 @@ test('finished match overlay celebrates a win and keeps dealer override actions 
 
   await expect(overlay).toBeVisible()
   await expect(overlay).toContainText('match complete')
-  await expect(overlay).toContainText('Won.')
+  await expect(overlay).toContainText('You won')
   await expect(overlay).toContainText('you')
   await expect(overlay).toContainText('12')
   await expect(overlay).toContainText('them')
   await expect(overlay).toContainText('8')
-  await expect(overlay).toContainText('hands -')
+  await expect(overlay.locator('.mmc-history')).toHaveCount(0)
+  await expect(overlay.getByRole('button', { name: /main menu/i })).toBeVisible()
+  await expect(overlay.getByRole('link', { name: 'Scorebook' })).toHaveAttribute('href', '/en/history')
   await expect(overlay).not.toContainText('Final Score')
   await expect(overlay).not.toContainText('point edge')
   await expect(page.getByRole('button', { name: /rematch/i })).toBeVisible()
@@ -3503,6 +3510,15 @@ test('finished match overlay celebrates a win and keeps dealer override actions 
   await loserDealerRequest
 })
 
+test('rematch follows the completed opponent even when the picker has a different choice', async ({ page }) => {
+  const result = buildFinishedMatchSession({ winner: 0, heroScore: 12, villainScore: 8 })
+  await mockStaticSession(page, { ...result, botKind: 'random', botProfile: null })
+  await startMockedMatch(page)
+  const rematch = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/api/game/session'))
+  await page.getByRole('button', { name: /rematch/i }).click()
+  expect((await rematch).postDataJSON()).toMatchObject({ startingDealer: 1, botKind: 'random' })
+})
+
 test('finished match overlay switches to defeat copy for a loss', async ({ page }) => {
   await mockFinishedMatch(page, { winner: 1, heroScore: 9, villainScore: 12 })
   await page.goto('/')
@@ -3519,7 +3535,7 @@ test('finished match overlay switches to defeat copy for a loss', async ({ page 
   const overlay = page.getByTestId('match-complete-overlay')
   await expect(overlay).toBeVisible()
   await expect(overlay).toContainText('match complete')
-  await expect(overlay).toContainText('Lost.')
+  await expect(overlay).toContainText('You lost')
   await expect(overlay).not.toContainText('The villain got over the line first this time.')
   await expect(overlay).not.toContainText('Final Score')
   await expect(overlay).not.toContainText('point edge')
@@ -4506,6 +4522,7 @@ test('desktop screenshot coverage captures the reskinned arena states', async ({
   await page.goto(LIVE_GAME_TEST_URL, { waitUntil: 'domcontentloaded' })
   await ensureLauncherReady(page)
   await page.getByRole('button', { name: 'Start Match' }).click()
+  await confirmHeuristicReplacement(page)
   await waitForHeroTurn(page)
   await waitForMotionOverlaysToSettle(page)
   await waitForFarolIntroToSettle(page)
@@ -4543,6 +4560,7 @@ test('desktop screenshot coverage captures the reskinned arena states', async ({
   await page.goto(LIVE_GAME_TEST_URL, { waitUntil: 'domcontentloaded' })
   await ensureLauncherReady(page)
   await page.getByRole('button', { name: 'Start Match' }).click()
+  await confirmHeuristicReplacement(page)
   const responseFocusBoard = page.locator('.live-arena__board.is-response-focus')
   await expect(responseFocusBoard).toBeVisible()
   await waitForMotionOverlaysToSettle(page)
@@ -4920,6 +4938,7 @@ test('topbar bot selection applies before match start', async ({ page }) => {
   await expectLiveMatchReady(page)
 
   const settingsDrawer = await openSettingsDrawer(page)
+  await settingsDrawer.getByTestId('live-settings-section-match-toggle').click()
   const botPickerTrigger = settingsDrawer.getByTestId('live-game-bot-picker-trigger')
   await expect(botPickerTrigger).toContainText('Random')
   await expect(botPickerTrigger).toContainText('Chooses each move without a plan.')
@@ -4944,10 +4963,10 @@ test('settings drawer groups the relocated bot, playback, provider, and shortcut
   await expect(languageMenu).toBeVisible()
   await expect(drawer.getByTestId('language-picker-option-pt-BR')).toContainText('Português (Brasil)')
   const languageMenuBox = await languageMenu.boundingBox()
-  const playbackToggleBox = await drawer.getByTestId('live-settings-section-experience-toggle').boundingBox()
+  const drawerBox = await drawer.boundingBox()
   expect(languageMenuBox).not.toBeNull()
-  expect(playbackToggleBox).not.toBeNull()
-  expect(languageMenuBox!.y + languageMenuBox!.height).toBeGreaterThan(playbackToggleBox!.y)
+  expect(languageMenuBox!.y).toBeGreaterThanOrEqual(drawerBox!.y)
+  expect(languageMenuBox!.y + languageMenuBox!.height).toBeLessThanOrEqual(drawerBox!.y + drawerBox!.height)
   await expect(languageMenu).toHaveCSS('position', 'absolute')
   await languageTrigger.click()
   await expect(languageMenu).toHaveCount(0)
@@ -4956,14 +4975,8 @@ test('settings drawer groups the relocated bot, playback, provider, and shortcut
   await expect(shortcutsPanel).toHaveCount(0)
   await expect(drawer).not.toContainText('Debug')
 
-  const playbackToggle = drawer.getByTestId('live-settings-section-experience-toggle')
-  await playbackToggle.click()
-  await expect(playbackToggle).toHaveAttribute('aria-expanded', 'false')
-  await expect(playbackPanel).toHaveCount(0)
-
-  await playbackToggle.click()
-  await expect(playbackToggle).toHaveAttribute('aria-expanded', 'true')
-  await expect(playbackPanel).toBeVisible()
+  await expect(drawer.getByTestId('table-main-menu')).toBeInViewport()
+  await expect(drawer.getByRole('link', { name: 'Scorebook' })).toBeInViewport()
 
   if (await botPanel.count() === 0) {
     await drawer.getByTestId('live-settings-section-match-toggle').click()
@@ -4980,8 +4993,9 @@ test('settings drawer groups the relocated bot, playback, provider, and shortcut
   await expect(drawer.getByRole('button', { name: 'Reload LLM Options' })).toHaveCount(0)
   await settingsBotPickerTrigger.click()
 
+  await drawer.getByRole('button', { name: 'Settings', exact: true }).click()
   await drawer.getByTestId('live-settings-section-shortcuts-toggle').click()
-  await expect(playbackPanel).toBeVisible()
+  await expect(playbackPanel).toHaveCount(0)
   await expect(shortcutsPanel).toBeVisible()
   await expect(drawer.getByTestId('live-shortcuts-enabled-toggle')).toBeVisible()
 })
@@ -5007,6 +5021,7 @@ test('deck picker defaults to French and settings plus deck hold can switch deck
   await expect(page.locator('.hand.player-hand .fcard')).toHaveCount(3)
 
   const drawer = await openSettingsDrawer(page)
+  await drawer.getByTestId('live-settings-section-deck-toggle').click()
   await expect(drawer.getByTestId('live-game-settings-deck-panel')).toBeVisible()
   await expect(drawer.getByTestId('deck-settings-french')).toHaveAttribute('aria-pressed', 'true')
   await drawer.getByTestId('deck-settings-spanish').click()
@@ -5659,6 +5674,7 @@ test('Farol scorepad stays stable when the dealer changes', async ({ page }) => 
   await page.goto('/')
   await ensureLauncherReady(page)
   await page.getByRole('button', { name: 'Start Match' }).click()
+  await confirmHeuristicReplacement(page)
 
   await expect(page.locator('.live-arena__board')).toBeVisible()
   const villainDealerScorepadBox = await page.getByTestId('farol-scorepad').boundingBox()
@@ -6205,7 +6221,7 @@ test('Farol scorepad ignores retired score display variants', async ({ page }) =
   for (const style of ['track', 'medallion', 'bars', 'chips']) {
     await page.goto(LIVE_GAME_TEST_URL, { waitUntil: 'domcontentloaded' })
     await setStoredScoreDisplayStyle(page, style)
-    await startMockedMatch(page)
+    await startMockedMatch(page, style !== 'track')
 
     const heroRow = page.getByTestId('score-row-hero')
     await expect(heroRow.locator('.score-number')).toHaveAttribute('data-score-display-style', 'farol')
@@ -6380,8 +6396,10 @@ for (const recoverFromTimeout of [false, true]) {
     await page.goto(`/?match=${staleMatchId}`)
 
     const failure = await expectSessionFailureCopy(page, 'No match by that name.')
-    await expect(failure).toContainText('LAST ENTRY')
-    await expect(failure).toContainText('Heuristic · Balanced')
+    const saved = failure.getByRole('button', { name: /rejoin last match/i })
+    await expect(saved).toContainText('Heuristic · Balanced')
+    await expect(saved).toContainText('12 – 9')
+    await expect(saved).toContainText('3 min ago')
     await expect(failure.getByRole('button', { name: /rejoin last match/i })).toBeVisible()
 
     await failure.getByRole('button', { name: /rejoin last match/i }).click()
@@ -7210,5 +7228,12 @@ test('finished match shows the opponent from the completed deal', async ({ page 
   const overlay = page.getByTestId('match-complete-overlay')
   await expect(overlay.locator('.mmc-tally')).toContainText('Helena')
   await expect(overlay.locator('img')).toHaveAttribute('src', '/portraits/helena.png')
-  await page.screenshot({ animations: 'disabled', path: info.outputPath('helena.png') })
+  for (const [width, height] of [[390, 844], [1280, 820]]) {
+    await page.setViewportSize({ width, height })
+    await expect(overlay.getByRole('link', { name: 'Scorebook' })).toBeInViewport()
+    await page.screenshot({ animations: 'disabled', path: info.outputPath(`result-${width}.png`) })
+  }
+  await overlay.getByRole('button', { name: /main menu/i }).click()
+  await expect(page.getByTestId('live-game-launcher-screen')).toBeVisible()
+  await expect(page.getByTestId('launcher-resume')).toHaveCount(0)
 })

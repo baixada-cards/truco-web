@@ -102,7 +102,6 @@ import {
   LiveMatchCompleteOverlay,
   LiveNewMatchConfirmDialog,
 } from './components/live/LiveMatchOverlays'
-import type { MatchHistoryResult } from './components/live/LiveMatchOverlays'
 import { FirstRunDeckPicker } from './components/live/FirstRunDeckPicker'
 import { LiveSettingsDrawer } from './components/live/LiveSettingsDrawer'
 import { FarolTable } from './components/farol/FarolTable'
@@ -126,9 +125,7 @@ import {
   toLiveSessionFailure,
 } from './lib/live-session-failures'
 import {
-  buildRecentLiveMatch,
-  clearRecentLiveMatch,
-  persistRecentLiveMatch,
+  RECENT_LIVE_MATCH_STORAGE_KEY,
   readRecentLiveMatch,
   type RecentLiveMatch,
 } from './lib/live-recent-match'
@@ -192,6 +189,8 @@ import {
 } from './lib/live-gameplay-hints'
 
 type PendingNewMatchRequest = {
+  fromMenu?: RecentLiveMatch
+  learn?: boolean
   dealerChoice: DealerChoice
 }
 
@@ -1123,10 +1122,7 @@ export default function LiveGame() {
     closeOverlayMenus,
     activeUtilitySurface,
     setActiveUtilitySurface,
-    openSettingsDrawer,
     toggleSettingsDrawer,
-    expandedSettingsSection,
-    toggleSettingsSection,
     launcherTransitioningOut,
     setLauncherTransitioningOut,
     compactViewport,
@@ -1324,7 +1320,7 @@ export default function LiveGame() {
   const [stakeFx, setStakeFx] = useState<StakeFx | null>(null)
   const [readyMatchCompleteResultKey, setReadyMatchCompleteResultKey] = useState<string | null>(null)
   const [visibleMatchWinner, setVisibleMatchWinner] = useState<Seat | null>(null)
-  const [matchHandHistory, setMatchHandHistory] = useState<MatchHistoryResult[]>([])
+  const [chooseOpponent, setChooseOpponent] = useState(false)
   const [dismissedMatchResultKey, setDismissedMatchResultKey] = useState<string | null>(null)
   const [usePostPayoffNextHandDelay, setUsePostPayoffNextHandDelay] = useState(false)
   const [stagedFaceDownCardIds, setStagedFaceDownCardIds] = useState<Set<string>>(() => new Set<string>())
@@ -1434,7 +1430,17 @@ export default function LiveGame() {
   const previousElevenFocusSoundRef = useRef<string | null>(null)
 
   useEffect(() => {
-    setRecentLiveMatch(readRecentLiveMatch())
+    const refresh = () => setRecentLiveMatch(readRecentLiveMatch())
+    const sync = (event: StorageEvent) => {
+      if (!event.key || event.key === RECENT_LIVE_MATCH_STORAGE_KEY) refresh()
+    }
+    refresh()
+    window.addEventListener('storage', sync)
+    window.addEventListener('pageshow', refresh)
+    return () => {
+      window.removeEventListener('storage', sync)
+      window.removeEventListener('pageshow', refresh)
+    }
   }, [])
 
   useEffect(() => {
@@ -2329,24 +2335,6 @@ export default function LiveGame() {
     startQueuedOpponentRevealAfterHeroPlay(delayMs)
   }, [startQueuedOpponentRevealAfterHeroPlay])
 
-  const rememberRecentLiveMatch = useCallback((nextSession: SessionPayload) => {
-    const nextRecent = buildRecentLiveMatch(nextSession)
-
-    setRecentLiveMatch((current) => {
-      if (nextRecent) {
-        persistRecentLiveMatch(nextRecent)
-        return nextRecent
-      }
-
-      if (current?.matchId === nextSession.matchId) {
-        clearRecentLiveMatch()
-        return null
-      }
-
-      return current
-    })
-  }, [])
-
   const handleHeroTableCardLayoutStart = useCallback(() => {
     // The optimistic card overlay already animated this play. Do not reset its
     // timeline when the authoritative table card replaces it.
@@ -2390,7 +2378,7 @@ export default function LiveGame() {
       completedRoundCount: nextSession.state.current_hand?.state.completed_rounds.length ?? 0,
       handInProgress: nextSession.publicView.hand_in_progress,
     })
-    rememberRecentLiveMatch(nextSession)
+    setRecentLiveMatch(readRecentLiveMatch())
     const handEndPayoff = deriveHandEndPayoff(previousSession, nextSession)
     const resolvedRoundTransition = deriveResolvedRoundPreview(previousSession, nextSession)
     const lastHandSummary = previousSession ? buildHandSummary(previousSession, nextSession) : null
@@ -2639,13 +2627,6 @@ export default function LiveGame() {
       nextLastHandReview = null
     } else if (!previousSession || switchedMatches) {
       nextLastHandReview = readStoredLastHandReview(nextSession.matchId)
-    }
-
-    if (lastHandSummary?.winner != null && previousSession && !switchedMatches) {
-      const nextHistoryResult: MatchHistoryResult = lastHandSummary.winner === nextSession.humanPlayer ? 'W' : 'L'
-      setMatchHandHistory((current) => [...current, nextHistoryResult].slice(-24))
-    } else if (source === 'create' || looksLikeFreshMatch || switchedMatches || !previousSession) {
-      setMatchHandHistory([])
     }
 
     const nextScoreKeys = heroVillainScoreKeys(nextSession.humanPlayer)
@@ -2978,7 +2959,6 @@ export default function LiveGame() {
     pendingAction,
     playSound,
     playPayoffScoreSoundAndGather,
-    rememberRecentLiveMatch,
     handEndFxRunIdRef,
     resetHandEndPayoffState,
     roundResultPreviewMs,
@@ -3456,12 +3436,13 @@ export default function LiveGame() {
   )
   const canReplayLastPayoffFx = Boolean(lastHandEndPayoffRef.current) && !devControlsBusy && !isHandEndSequenceRunning
   const pendingNewMatchSubtitle = tNewMatch('subtitle')
-  const pendingNewMatchTitle = tNewMatch('title')
-  const pendingNewMatchCopy = tNewMatch(isLocalMatch(activeMatchId)
-    ? 'savedCopy' : localSelection ? 'hostedCopy' : 'copy')
-  const pendingNewMatchCancelLabel = tNewMatch('cancel')
-  const pendingNewMatchConfirmLabel = tNewMatch('confirm')
-  const pendingNewMatchLiveStatus = pendingNewMatchRequest && session
+  const pendingNewMatchTitle = tNewMatch(pendingNewMatchRequest?.fromMenu ? 'replace' : 'title')
+  const pendingNewMatchCopy = tNewMatch('copy')
+  const pendingNewMatchCancelLabel = tNewMatch(pendingNewMatchRequest?.fromMenu ? 'cancelStart' : 'cancel')
+  const pendingNewMatchConfirmLabel = pendingNewMatchRequest?.fromMenu
+    ? pendingNewMatchRequest.learn ? tLearn('practice') : tLearn('playName', { name: tBot(`kind.${selectedBotKind}.label`) })
+    : tNewMatch('confirm')
+  const pendingNewMatchLiveStatus = pendingNewMatchRequest?.fromMenu ?? (pendingNewMatchRequest && session
     ? {
         youScore: heroScore,
         themScore: villainScore,
@@ -3469,7 +3450,7 @@ export default function LiveGame() {
         botProfile: session.botProfile,
         botModel: session.botModel,
       }
-    : null
+    : null)
 
   const syncSessionUrl = useCallback((matchId: string) => {
     setBootMatchId(matchId)
@@ -3487,6 +3468,7 @@ export default function LiveGame() {
     setBootMatchId(null)
     const nextUrl = new URL(window.location.href)
     nextUrl.searchParams.delete('match')
+    nextUrl.searchParams.delete('bot')
     window.history.replaceState(window.history.state, '', nextUrl)
   }, [setBootMatchId])
 
@@ -3528,7 +3510,7 @@ export default function LiveGame() {
     setActiveUtilitySurface(null)
     setOverlayMenuOpen(null)
     setLauncherTransitioningOut(false)
-    setMatchHandHistory([])
+    setChooseOpponent(false)
     setDevScoreHero(0)
     setDevScoreVillain(0)
     setDevVillainCards(null)
@@ -3538,6 +3520,11 @@ export default function LiveGame() {
       clearSessionUrl()
     }
   }, [clearBetweenHandsDeck, clearBotElevenDecisionTimeout, clearDevElevenFocus, clearHeroFlipTimeouts, clearHeroPlayOverlay, clearHeroPlayMotionTimeout, clearOpeningVillainActionDelayTimeout, clearQueuedOpponentRevealAfterHeroPlay, clearQueuedSoundTimeouts, clearResolvedRoundPreview, clearScorePulseTimeout, clearSessionUrl, clearStakeFxTimeout, clearStakeResponseRevealTimeout, dispatchEngineEvent, handEndFxRunIdRef, setActiveUtilitySurface, setDevScoreHero, setDevScoreVillain, setDevVillainCards, setDevVillainCardsStale, setLauncherTransitioningOut, setOverlayMenuOpen, actionLockRef, lastHandEndPayoffRef, previousSessionRef])
+
+  const mainMenu = useCallback(() => {
+    resetToLauncher({ clearUrl: true })
+    setRecentLiveMatch(readRecentLiveMatch())
+  }, [resetToLauncher])
 
   const presentSessionFailure = useCallback((
     error: unknown,
@@ -3701,7 +3688,6 @@ export default function LiveGame() {
       clearResolvedRoundPreview()
       setStagedFaceDownCardIds(new Set<string>())
       setUsePostPayoffNextHandDelay(false)
-      setMatchHandHistory([])
       startLearning(attempt.learn ? nextSession.matchId : null)
       applySessionSnapshot(nextSession, 'create')
       syncSessionUrl(nextSession.matchId)
@@ -3796,6 +3782,11 @@ export default function LiveGame() {
   const startLauncherMatch = useCallback(async (learn = false) => {
     if (launcherTransitioningOut || matchStartDisabled) return
     closeOverlayMenus()
+    const saved = readRecentLiveMatch()
+    if (saved) {
+      setPendingNewMatchRequest({ dealerChoice: newMatchDealerChoice, fromMenu: saved, learn })
+      return
+    }
     setLauncherTransitioningOut(true)
     await nextFrame()
     await nextFrame()
@@ -3811,8 +3802,9 @@ export default function LiveGame() {
     if (!pendingNewMatchRequest) return
     closeOverlayMenus()
     setPendingNewMatchRequest(null)
-    const replaceMatchId = session?.publicView.winner == null ? session?.matchId : undefined
-    void startNewGame(pendingNewMatchRequest.dealerChoice, replaceMatchId)
+    const replaceMatchId = pendingNewMatchRequest.fromMenu?.matchId ??
+      (session?.publicView.winner == null ? session?.matchId : undefined)
+    void startNewGame(pendingNewMatchRequest.dealerChoice, replaceMatchId, pendingNewMatchRequest.learn)
   }, [closeOverlayMenus, pendingNewMatchRequest, session, startNewGame])
 
   useEffect(() => {
@@ -3838,10 +3830,36 @@ export default function LiveGame() {
     setDismissedMatchResultKey(matchResultKey)
   }, [clearMatchResultOverlayTimeout, matchResultKey])
 
+  // A canceled change can leave a different opponent selected in the picker.
+  const rematchKind = session?.botKind ?? selectedBotKind
+  const rematchBlocked = (!isBrowserOnline && !(isLocalOpponent(rematchKind) && offlineShellState !== 'hosted'))
+    || (rematchKind === 'solver' && !solverAvailable)
+    || (isLlmBotKind(rematchKind) && rematchKind === selectedBotKind && Boolean(llmSelectionIssue))
+  const requestRematch = (dealer: DealerChoice) => {
+    if (rematchBlocked) return
+    void submitStartMatch({
+      requestId: createStartRequestId(),
+      learn: learning && rematchKind === 'solver',
+      humanPlayer: 0,
+      startingDealer: dealer === 'random' ? undefined : dealer,
+      botKind: rematchKind,
+      botProfile: session?.botProfile ?? undefined,
+      botModel: session?.botModel ?? undefined,
+      apiKey: isLlmBotKind(rematchKind) && rematchKind === selectedBotKind ? selectedApiKey.trim() || undefined : undefined,
+    })
+  }
+
   const requestChangeOpponentFromMatchResult = useCallback((dealerChoice: DealerChoice) => {
     dismissMatchCompleteOverlay()
-    requestStartNewGame(dealerChoice, { confirm: true })
-  }, [dismissMatchCompleteOverlay, requestStartNewGame])
+    if (opponentOptions().includes('bento')) {
+      mainMenu()
+      setNewMatchDealerChoice(dealerChoice)
+      if (selectedBotKind === 'solver') setSelectedBotKind('bento')
+      setChooseOpponent(true)
+    } else {
+      requestStartNewGame(dealerChoice, { confirm: true })
+    }
+  }, [dismissMatchCompleteOverlay, mainMenu, requestStartNewGame, selectedBotKind])
 
   const dismissDevMatchCompleteScreen = useCallback(() => {
     clearDevMatchCompletePreview()
@@ -3943,6 +3961,13 @@ export default function LiveGame() {
         'Loading that match took too long.',
         loadAbort,
       )
+      if (nextSession.botKind) {
+        setSelectedBotKind(nextSession.botKind)
+        setSelectedBotProfile(nextSession.botProfile ?? 'balanced')
+        setSelectedBotModel(nextSession.botModel ?? '')
+      }
+      const saved = readRecentLiveMatch()
+      startLearning(saved?.learn && saved.matchId === nextSession.matchId ? saved.matchId : null)
       applySessionSnapshot(nextSession, 'load')
       syncSessionUrl(nextSession.matchId)
     } catch (nextError) {
@@ -3958,7 +3983,7 @@ export default function LiveGame() {
       actionLockRef.current = false
       dispatchEngineEvent({ type: 'action-settled', actionKind: 'load-match' })
     }
-  }, [applySessionSnapshot, clearBetweenHandsDeck, clearResolvedRoundPreview, dispatchEngineEvent, presentSessionFailure, recoverTimedOutMatch, resetHandEndPayoffState, syncSessionUrl, actionLockRef])
+  }, [applySessionSnapshot, clearBetweenHandsDeck, clearResolvedRoundPreview, dispatchEngineEvent, presentSessionFailure, recoverTimedOutMatch, resetHandEndPayoffState, syncSessionUrl, actionLockRef, startLearning])
 
   const rejoinRecentLocalMatch = useCallback((matchId: string) => {
     setSessionFailure(null)
@@ -4971,6 +4996,7 @@ export default function LiveGame() {
 
         {sessionFailure && !matchNotFoundReason && (
           <LiveSessionFailureNote
+            mainMenu={mainMenu}
             failure={sessionFailure}
             hasSession={Boolean(session)}
             isStartDisabled={sessionFailure.startFailure && startAttemptRef.current ? isPending || isAutoStartingHand || isDealingCards : matchStartDisabled}
@@ -5126,8 +5152,8 @@ export default function LiveGame() {
 
         {settingsDrawerOpen && (
           <LiveSettingsDrawer
+            mainMenu={mainMenu}
             closeUtilitySurface={closeUtilitySurface}
-            openSettingsDrawer={openSettingsDrawer}
             requestStartNewGame={requestStartNewGame}
             newMatchDealerChoice={newMatchDealerChoice}
             showBotProviderStatus={showBotProviderStatus}
@@ -5135,8 +5161,6 @@ export default function LiveGame() {
             providerLoadIssue={selectedProviderLoadIssue}
             isBrowserOnline={isBrowserOnline}
             providerStatusCopy={providerStatusCopy}
-            expandedSettingsSection={expandedSettingsSection}
-            toggleSettingsSection={toggleSettingsSection}
             fastModeEnabled={fastModeEnabled}
             gamePreferences={gamePreferences}
             updateGamePreferences={updateGamePreferences}
@@ -5288,6 +5312,10 @@ export default function LiveGame() {
 
         {showLauncherOverlay && (
           <LiveLauncherOverlay
+            chooseOpponent={chooseOpponent}
+            confirming={Boolean(pendingNewMatchRequest)}
+            recent={recentLiveMatch}
+            onResume={rejoinRecentLocalMatch}
             showStudyLabLink={STUDY_LAB_LINKS_ENABLED}
             selectedBotKind={selectedBotKind}
             selectedBotProfile={selectedBotProfile}
@@ -5330,12 +5358,10 @@ export default function LiveGame() {
             humanPlayer={session?.humanPlayer ?? 0}
             heroScore={matchCompleteOverlayHeroScore}
             villainScore={matchCompleteOverlayVillainScore}
-            handHistory={matchHandHistory}
+            mainMenu={mainMenu}
             matchEndActionsDisabled={isDevMatchCompleteScreen ? false : matchEndActionsDisabled}
-            matchStartBlocked={isDevMatchCompleteScreen ? false : matchStartBlocked}
-            requestStartNewGame={isDevMatchCompleteScreen
-              ? dismissDevMatchCompleteScreen
-              : requestStartNewGame}
+            matchStartBlocked={isDevMatchCompleteScreen ? false : rematchBlocked}
+            requestRematch={isDevMatchCompleteScreen ? dismissDevMatchCompleteScreen : requestRematch}
             requestChangeOpponent={isDevMatchCompleteScreen
               ? dismissDevMatchCompleteScreen
               : requestChangeOpponentFromMatchResult}
@@ -5368,6 +5394,7 @@ export default function LiveGame() {
           overlayMenuOpen={overlayMenuOpen}
           setOverlayMenuOpen={setOverlayMenuOpen}
           setOverlayMenuRef={setOverlayMenuRef}
+          fromMenu={Boolean(pendingNewMatchRequest.fromMenu)}
           pendingNewMatchSubtitle={pendingNewMatchSubtitle}
           pendingNewMatchTitle={pendingNewMatchTitle}
           pendingNewMatchCopy={pendingNewMatchCopy}

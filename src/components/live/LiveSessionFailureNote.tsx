@@ -6,6 +6,7 @@ import { isBotKind } from '../../lib/live-bot-selection'
 import './LiveSessionFailureNote.css'
 
 type LiveSessionFailureNoteProps = {
+  mainMenu?: () => void
   failure: SessionFailureState
   hasSession: boolean
   isStartDisabled?: boolean
@@ -64,6 +65,7 @@ function retryLabelKey(failure: SessionFailureState) {
 }
 
 export function LiveSessionFailureNote({
+  mainMenu,
   failure,
   hasSession,
   isStartDisabled = false,
@@ -76,6 +78,7 @@ export function LiveSessionFailureNote({
   onApiKeyChange,
   onUseApiKey,
 }: LiveSessionFailureNoteProps) {
+  const menu = useTranslations('Live.roster')
   const tCommon = useTranslations('Common')
   const t = useTranslations('Live.failure')
   const tBot = useTranslations('Bot')
@@ -127,7 +130,6 @@ export function LiveSessionFailureNote({
       data-testid="live-session-failure"
     >
       <div className="fsfn-note paper">
-        <div className="fsfn-note__pin" aria-hidden="true" />
         <div className="fsfn-note__folio">
           <span>{label}</span>
           <span>{failure.status ? t('note.statusFolio', { status: failure.status }) : t('note.serviceFolio')}</span>
@@ -216,7 +218,7 @@ export function LiveSessionFailureNote({
                 : t(retryLabelKey(failure))}
             </button>
           )}
-          {!hasSession && !capacity && !rateLimited && (
+          {!hasSession && !mainMenu && !capacity && !rateLimited && (
             <button
               type="button"
               className="fsfn-button fsfn-button--secondary"
@@ -226,13 +228,11 @@ export function LiveSessionFailureNote({
               {t('startFresh')}
             </button>
           )}
-          <button
-            type="button"
-            className="fsfn-button fsfn-button--tertiary"
-            onClick={onDismiss}
-          >
-            {tCommon('dismiss')}
-          </button>
+          {(hasSession || !mainMenu) && (
+            <button type="button" className="fsfn-button fsfn-button--tertiary" onClick={onDismiss}>
+              {tCommon('dismiss')}
+            </button>
+          )}
         </div>
 
         {hasTechnicalDetails && (
@@ -256,6 +256,7 @@ export function LiveSessionFailureNote({
             </dl>
           </details>
         )}
+        {mainMenu && <button type="button" className="paper-back" onClick={mainMenu}>← {menu('mainMenu')}</button>}
       </div>
     </section>
   )

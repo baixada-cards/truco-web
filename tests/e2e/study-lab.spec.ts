@@ -78,6 +78,37 @@ test('Study Lab route loads a deterministic solution fixture', async ({ page }) 
   await expect(playHand).toBeEnabled()
 })
 
+test('starting a study hand asks before replacing the saved match', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('truco-study-tour-v3', '1')
+    localStorage.setItem('truco-live-recent-match-v1', JSON.stringify({
+      matchId: 'local-saved', opponent: 'Dante', botKind: 'zeca', youScore: 2, themScore: 3, updatedAt: Date.now(),
+    }))
+  })
+  await mockStudyFixture(page)
+  const attempts: Record<string, unknown>[] = []
+  await page.route('**/api/game/session/seeded', route => {
+    attempts.push(route.request().postDataJSON())
+    return route.fulfill({ status: 503, json: { code: 'ENGINE_UNAVAILABLE' } })
+  })
+  await page.goto(STUDY_LAB_TEST_URL)
+  await page.getByRole('button', { name: 'Help: tour & guide' }).click()
+  const play = page.getByTestId('study-lab-play-hand-button')
+  await play.click()
+  const confirmation = page.getByRole('dialog', { name: /start another match/i })
+  await expect(confirmation.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(confirmation).toHaveCount(0)
+  expect(attempts).toHaveLength(0)
+  if (!await play.isVisible()) await page.getByRole('button', { name: 'Help: tour & guide' }).click()
+  await play.click()
+  await confirmation.getByRole('button', { name: /play/i }).click()
+  await expect(page.getByTestId('live-session-failure')).toBeVisible()
+  expect(attempts).toHaveLength(1)
+  expect(attempts[0]?.replaceMatchId).toBeUndefined()
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('truco-live-recent-match-v1')!).matchId)).toBe('local-saved')
+})
+
 test('seeded match capacity picker replaces only the chosen table and keeps the study position', async ({ page }, testInfo) => {
   await page.addInitScript(() => { window.localStorage.setItem('truco-study-tour-v3', '1') })
   await mockStudyFixture(page)

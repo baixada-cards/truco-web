@@ -17,7 +17,6 @@ import {
 type Seat = 0 | 1
 type DealerChoice = Seat | 'random'
 type UtilitySurface = 'settings' | 'coach'
-type SettingsDrawerSection = 'match' | 'experience' | 'shortcuts'
 type OverlayMenuId =
   | 'launcher-bot'
   | 'launcher-profile'
@@ -35,7 +34,6 @@ type OverlayMenuId =
 export type {
   DealerChoice,
   OverlayMenuId,
-  SettingsDrawerSection,
   UtilitySurface,
 }
 
@@ -55,13 +53,7 @@ export type LivePanelLayoutState = {
   activeUtilitySurface: UtilitySurface | null
   setActiveUtilitySurface: Dispatch<SetStateAction<UtilitySurface | null>>
   toggleUtilitySurface: (surface: UtilitySurface) => void
-  openSettingsDrawer: (section?: SettingsDrawerSection) => void
   toggleSettingsDrawer: () => void
-
-  // Settings drawer section accordion
-  expandedSettingsSection: SettingsDrawerSection | null
-  setExpandedSettingsSection: Dispatch<SetStateAction<SettingsDrawerSection | null>>
-  toggleSettingsSection: (section: SettingsDrawerSection) => void
 
   // Launcher animation
   launcherTransitioningOut: boolean
@@ -111,7 +103,6 @@ export function useLivePanelLayout(): LivePanelLayoutState {
 
   const [overlayMenuOpen, setOverlayMenuOpen] = useState<OverlayMenuId | null>(null)
   const [activeUtilitySurface, setActiveUtilitySurface] = useState<UtilitySurface | null>(null)
-  const [expandedSettingsSection, setExpandedSettingsSection] = useState<SettingsDrawerSection | null>(null)
   const [launcherTransitioningOut, setLauncherTransitioningOut] = useState(false)
   const [compactViewport, setCompactViewport] = useState(() => readCompactLiveViewport())
   const [compactFooterOpen, setCompactFooterOpen] = useState(false)
@@ -139,12 +130,6 @@ export function useLivePanelLayout(): LivePanelLayoutState {
     setActiveUtilitySurface((current) => current === surface ? null : surface)
   }, [])
 
-  const openSettingsDrawer = useCallback((section: SettingsDrawerSection = 'match') => {
-    setOverlayMenuOpen(null)
-    setExpandedSettingsSection(section)
-    setActiveUtilitySurface('settings')
-  }, [])
-
   const toggleSettingsDrawer = useCallback(() => {
     setOverlayMenuOpen(null)
     if (activeUtilitySurface === 'settings') {
@@ -153,10 +138,6 @@ export function useLivePanelLayout(): LivePanelLayoutState {
     }
     setActiveUtilitySurface('settings')
   }, [activeUtilitySurface])
-
-  const toggleSettingsSection = useCallback((section: SettingsDrawerSection) => {
-    setExpandedSettingsSection((current) => current === section ? null : section)
-  }, [])
 
   // -------------------------------------------------------------------------
   // Effects
@@ -249,12 +230,8 @@ export function useLivePanelLayout(): LivePanelLayoutState {
     activeUtilitySurface,
     setActiveUtilitySurface,
     toggleUtilitySurface,
-    openSettingsDrawer,
     toggleSettingsDrawer,
 
-    expandedSettingsSection,
-    setExpandedSettingsSection,
-    toggleSettingsSection,
 
     launcherTransitioningOut,
     setLauncherTransitioningOut,
