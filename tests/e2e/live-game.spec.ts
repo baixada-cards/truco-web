@@ -4834,8 +4834,67 @@ test('decision strip at twelve warns of a match-losing fold and offers no furthe
   await page.goto('/en?match=answer-twelve')
   const strip = page.getByTestId('decision-strip')
   await expect(strip.getByRole('button')).toHaveCount(2)
+  await expect(strip.locator('kbd:visible')).toHaveText(['W', 'E'])
   await expect(strip.getByRole('button', { name: 'Accept 12' })).toHaveAccessibleDescription('Decides the match')
   await expect(strip.getByRole('button', { name: 'Fold' })).toHaveAccessibleDescription('They win the match')
+})
+
+test('decision keys follow button order, current bindings and the shortcuts switch', async ({ page }, info) => {
+  const initialSession = buildStakeFxScenarioSession({
+    matchId: 'decision-keys', handValue: 1, currentPlayer: 0,
+    pendingRaise: { raised_by: 1, to: 3, previous_value: 1 },
+    legalActions: [{ type: 'accept_raise' }, { type: 'fold' }, { type: 'raise', to: 6 }],
+  })
+  await mockStakeFxScenario(page, { initialSession, nextSessionsByAction: {} })
+  await page.goto('/en?match=decision-keys')
+  const rail = page.getByTestId('live-decision-panel')
+  const strip = page.getByTestId('decision-strip')
+  const help = rail.getByRole('button', { name: 'Keyboard shortcuts' })
+  await expect(help).toHaveText('?')
+  await page.evaluate(() => document.fonts.ready)
+  await rail.screenshot({ path: info.outputPath('keys-desktop.png'), animations: 'disabled' })
+  await strip.screenshot({ path: info.outputPath('keys-desktop-strip.png'), animations: 'disabled' })
+  await help.click()
+  const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+  await expect(sheet).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+  await info.attach('decisions', { body: await strip.ariaSnapshot(), contentType: 'text/plain' })
+  const buttons = strip.getByRole('button')
+  for (const [index, key, label, action] of [
+    [0, 'Q', 'Raise to 6', 'raise'],
+    [1, 'W', 'Accept', 'accept_raise'],
+    [2, 'E', 'Fold', 'fold'],
+  ] as const) {
+    const button = buttons.nth(index)
+    await expect(button).toHaveAccessibleName(label)
+    await expect(button.locator('kbd:visible')).toHaveText(key)
+    await expect(button).toBeEnabled()
+    const request = page.waitForRequest('**/decision-keys/actions')
+    await page.keyboard.press(key.toLowerCase())
+    expect((await request).postDataJSON().action.type).toBe(action)
+  }
+
+  await page.addInitScript(() => {
+    window.localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({
+      shortcuts: { raise_stake: 'R', accept_raise: 'Shift+P', decline_raise: '', toggle_shortcuts: 'H' },
+    }))
+  })
+  await page.reload()
+  await expect(strip.locator('kbd:visible')).toHaveText(['R', 'Shift+P'])
+  await expect(buttons.nth(2)).not.toHaveAttribute('aria-keyshortcuts')
+  await expect(help).toHaveText('H')
+  await rail.screenshot({ path: info.outputPath('keys-remapped.png'), animations: 'disabled' })
+  const remapped = page.waitForRequest('**/decision-keys/actions')
+  await page.keyboard.press('Shift+KeyP')
+  expect((await remapped).postDataJSON().action.type).toBe('accept_raise')
+  await openSettingsDrawer(page)
+  await openSettingsSection(page, 'shortcuts')
+  await page.getByTestId('live-shortcuts-enabled-toggle').click()
+  await closeSettingsDrawer(page)
+  await expect(strip).toBeVisible()
+  await expect(rail.locator('kbd')).toHaveCount(0)
+  await expect(help).toBeHidden()
 })
 
 for (const locale of ['en', 'pt-BR', 'es']) {
@@ -7284,6 +7343,8 @@ test('short windows keep the response, player cards and stake in reach', async (
   for (const [width, height] of [[1280, 720], [1366, 768], [844, 390], [740, 360], [568, 320], [430, 900], [390, 844]]) {
     await page.setViewportSize({ width, height })
     await expect(strip).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('.td-rail kbd:visible')).toHaveText(width >= 1280 ? ['Q', 'W', 'E', '?'] : [])
+    if (width === 390) await strip.screenshot({ path: info.outputPath('keys-phone-strip.png'), animations: 'disabled' })
     await expect(page.locator('.ft-portrait[data-persona="zeca"]:visible').first()).toBeInViewport()
     const peg = page.getByTestId('live-stake-indicator')
     await expect(peg).toBeInViewport({ ratio: 1 })
@@ -7336,6 +7397,7 @@ test('shortcut sheet follows keyboard assignments and blocks play underneath', a
   const observer = observeSessionActionRequests(page)
   const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
   try {
+    await page.getByTestId('live-decision-panel').screenshot({ path: info.outputPath('keys-play.png') })
     await page.keyboard.press('Shift+Slash')
     await expect(sheet).toBeVisible()
     await expect(sheet.locator('kbd')).toHaveText(['1', '2', '3', 'A', 'S', 'D', 'Q', 'W', 'E', 'Tab', '?', 'Esc'])
