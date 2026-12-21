@@ -74,6 +74,9 @@ export function ShortcutSheet({ shortcuts, immediate, onClose }: {
           {row('toggle_shortcuts')}
           <div className="sheet-row"><dt>{common('close')}</dt><dd><kbd>Esc</kbd></dd></div>
         </dl>
+        <dl>
+          <div className="sheet-row"><dt>{live('result.rematch')}</dt><dd><kbd>{live('result.space')}</kbd></dd></div>
+        </dl>
         <footer>{t('customize')}</footer>
       </div>
     </dialog>

@@ -107,6 +107,46 @@ test('reopens a saved game in an offline browser after restart', async ({ baseUR
   }
 })
 
+test('play through a local match and start the next deal entirely by keyboard', async ({ page, context }, info) => {
+  await install(page, 'zeca')
+  await context.setOffline(true)
+  for (const name of ['Play', 'Start Match']) {
+    const button = page.getByRole('button', { name, exact: true })
+    await expect(button).toBeEnabled()
+    for (let step = 0; step < 20 && !await button.evaluate(el => el === document.activeElement); step++) {
+      await page.keyboard.press('Tab')
+    }
+    await expect(button).toBeFocused()
+    await page.keyboard.press('Enter')
+  }
+  await expect(page).toHaveURL(/match=local-/)
+  const first = page.url()
+  const keys: string[] = []
+  const result = page.getByTestId('match-complete-overlay')
+  for (let move = 0; move < 100; move++) {
+    const key = await page.waitForFunction(() => {
+      if (document.querySelector('[data-testid="match-complete-overlay"]')) return 'done'
+      if (document.querySelector('.td-decision button:enabled[aria-keyshortcuts="W"]')) return 'w'
+      for (let slot = 0; slot < 3; slot++) {
+        if (document.querySelector(`[data-testid="hero-hand-slot-${slot}"] .card.is-playable`)) return String(slot + 1)
+      }
+      return null
+    }, undefined, { timeout: 6000 }).then(handle => handle.jsonValue())
+    if (!key || key === 'done') break
+    keys.push(key)
+    await page.keyboard.press(key)
+  }
+  await expect(result.getByRole('button', { name: 'Rematch' })).toBeFocused()
+  await info.attach('keys played', { body: keys.join(' '), contentType: 'text/plain' })
+  await page.screenshot({ path: info.outputPath('offline-result.png'), animations: 'disabled' })
+  await page.keyboard.press('Space')
+  await expect(page).not.toHaveURL(first)
+  await expect(page).toHaveURL(/match=local-/)
+  await expect(result).toHaveCount(0)
+  await expect(page.locator('.player-hand .card')).toHaveCount(3)
+  await expect.poll(() => revision(page)).toBe(1)
+})
+
 async function revision(page: Page) {
   return page.evaluate(() => new Promise<number>((resolve, reject) => {
     const db = indexedDB.open('truco-local')

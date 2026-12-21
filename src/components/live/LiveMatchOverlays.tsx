@@ -1,6 +1,6 @@
 'use client'
 
-import type { Dispatch, ReactNode, SetStateAction } from 'react'
+import { useLayoutEffect, useRef, type Dispatch, type KeyboardEvent, type ReactNode, type SetStateAction } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import type { DeckSystem } from '../../lib/deck-system'
 import type { BotKind, BotProfile, LlmProviderCatalog } from '../../lib/session-api'
@@ -502,15 +502,58 @@ export function LiveMatchCompleteOverlay({
   const themScore = villainScore
   const menu = useTranslations('Live.roster')
   const nextDealerChoice = loserDealsChoice(visibleMatchWinner)
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const rematchRef = useRef<HTMLButtonElement>(null)
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current!
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current!
+    const rematch = rematchRef.current!
+    // A blocked rematch must never turn Space into a change of opponent.
+    if (rematch.disabled) dialog.focus()
+    else if (document.activeElement === dialog) rematch.focus()
+  }, [matchEndActionsDisabled, matchStartBlocked])
+
+  function navigateResult(event: KeyboardEvent<HTMLDialogElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return
+    if (event.key === 'Enter' || event.key === ' ') {
+      if (event.repeat || matchEndActionsDisabled) {
+        event.preventDefault()
+      } else if (event.key === ' ' && event.target instanceof HTMLAnchorElement) {
+        // Let Tab and Space reach every choice without leaving the left-hand keys.
+        event.preventDefault()
+        event.target.click()
+      }
+      return
+    }
+    const back = event.key === 'ArrowUp' || event.key === 'ArrowLeft' || (event.key === 'Tab' && event.shiftKey)
+    if (!back && event.key !== 'ArrowDown' && event.key !== 'ArrowRight' && event.key !== 'Tab') return
+    event.preventDefault()
+    const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:enabled, a[href]'))
+    if (!items.length || matchEndActionsDisabled) return
+    const current = items.findIndex(item => item === document.activeElement)
+    const next = back ? (current <= 0 ? items.length - 1 : current - 1) : (current + 1) % items.length
+    items[next].focus()
+  }
 
   return (
-    <div
+    <dialog
+      ref={dialogRef}
       className={`win-overlay match-carved-overlay match-result-overlay ts-chestnut ${isVictory ? 'is-victory' : 'is-defeat'}`}
-      role="dialog"
-      aria-modal="true"
       aria-labelledby="match-complete-title"
+      aria-describedby="match-complete-score"
       data-testid="match-complete-overlay"
-      onClick={dismissMatchCompleteOverlay}
+      onKeyDown={navigateResult}
+      onCancel={event => {
+        event.preventDefault()
+        if (!matchEndActionsDisabled) dismissMatchCompleteOverlay()
+      }}
+      onClick={() => { if (!matchEndActionsDisabled) dismissMatchCompleteOverlay() }}
     >
       <div
         className="ts-atlas-paper match-result-slab"
@@ -527,6 +570,8 @@ export function LiveMatchCompleteOverlay({
 
         <div
           className="mmc-tally"
+          id="match-complete-score"
+          role="group"
           aria-label={t('finalScoreAria', { youScore, themScore })}
         >
           <div className="mmc-tally-side">
@@ -547,6 +592,7 @@ export function LiveMatchCompleteOverlay({
         <div className="ts-atlas-rule" aria-hidden="true" />
         <div className="result-actions">
           <button
+            ref={rematchRef}
             className="paper-action"
             type="button"
             aria-label={t('rematchAria')}
@@ -554,6 +600,7 @@ export function LiveMatchCompleteOverlay({
             onClick={() => { requestRematch(nextDealerChoice) }}
           >
             {t('rematch')}
+            <kbd aria-hidden="true">{t('space')}</kbd>
           </button>
 
           <button
@@ -575,8 +622,13 @@ export function LiveMatchCompleteOverlay({
               title={studySpotHref ? t('studyLastHand') : t('studyLab')}>{menu('study')} ↗</a>
           )}
         </nav>
+        <div className="result-keys" aria-hidden="true">
+          <span><kbd>Tab</kbd><kbd>↑</kbd><kbd>↓</kbd> {t('move')}</span>
+          <span><kbd>Enter</kbd> {t('select')}</span>
+          <span><kbd>Esc</kbd> {t('viewTable')}</span>
+        </div>
       </div>
-    </div>
+    </dialog>
   )
 }
 
