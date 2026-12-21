@@ -49,6 +49,27 @@ jobs:
           install -m 0755 "$RUNNER_TEMP/sfw" "$RUNNER_TEMP/bin/sfw"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
+      - name: Test and rebuild the offline engine
+        working-directory: offline-engine
+        env:
+          RUSTUP_TOOLCHAIN: 1.94.0
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target wasm32-wasip1
+          sfw cargo fetch --locked
+          cargo test --release --locked --offline
+          cargo build --target wasm32-wasip1 --release --locked --offline
+
+      - name: Save rebuilt engine for updates
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: offline-engine
+          path: offline-engine/target/wasm32-wasip1/release/truco_offline_engine.wasm
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Verify the shipped offline engine
+        run: cmp public/offline/engine.wasm offline-engine/target/wasm32-wasip1/release/truco_offline_engine.wasm
+
       - name: Install pnpm
         run: sfw npm install --global pnpm@10.26.2
 

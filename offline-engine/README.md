@@ -14,7 +14,7 @@ cp offline-engine/target/wasm32-wasip1/release/truco_offline_engine.wasm public/
 node offline-engine/smoke.mjs
 ```
 
-The tracked `Cargo.lock` and the pinned Git revisions define the build's dependency graph. Keep the checked-in WASM rebuilt when changing the bridge or either revision.
+The tracked `Cargo.lock` and the pinned Git revisions define the build's dependency graph. CI tests the bridge and compares the shipped WASM byte for byte with a clean Ubuntu build. If your host produces different bytes, use the `offline-engine` artifact from the Check job for your exact commit. Copy `truco_offline_engine.wasm` to `public/offline/engine.wasm`, run the worker smoke test and commit the result.
 
 ## ABI
 
