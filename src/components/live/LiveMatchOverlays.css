@@ -2077,7 +2077,20 @@
 }
 
 .match-result-overlay.match-carved-overlay.win-overlay.ts-chestnut {
+  box-sizing: border-box;
+  border: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding-block: 12px;
   animation: matchResultVeilIn 220ms cubic-bezier(0.18, 0.72, 0.18, 1) both;
+}
+
+.is-fast-mode .match-result-overlay.match-carved-overlay.win-overlay.ts-chestnut,
+.is-fast-mode .match-result-overlay .match-result-slab.ts-atlas-paper {
+  animation: none;
 }
 
 .match-carved-overlay .mmc-slab.ts-atlas-paper,
@@ -2757,6 +2770,72 @@
   background: #93542c12;
 }
 .paper-action:disabled { color: #867867; cursor: default; }
+
+.match-result-slab :is(button, a):focus-visible {
+  outline: 2px solid #873a21;
+  outline-offset: 1px;
+  background: #93542c12;
+}
+
+.result-actions kbd, .result-keys { display: none; }
+
+@media (min-width: 900px) and (min-height: 530px) and (hover: hover) and (pointer: fine) {
+  .result-actions .paper-action {
+    position: relative;
+  }
+
+  /* Move the printed diamonds with the selection, keeping the label centered. */
+  .result-actions .paper-action:focus-visible {
+    outline-color: transparent;
+    box-shadow: inset 0 1px #9a472961, inset 0 -1px #9a472961;
+  }
+
+  .result-actions .paper-action:not(:focus)::before,
+  .result-actions .paper-action:not(:focus)::after { content: none; }
+
+  .result-actions .paper-action:enabled:not(:focus, :hover) { color: var(--ts-ink); }
+
+  .result-actions .secondary:focus-visible::before,
+  .result-actions .secondary:focus-visible::after {
+    content: "♦";
+    font-size: 16px;
+    vertical-align: middle;
+    margin-inline: 17px;
+  }
+
+  .result-keys {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid #88552455;
+    color: #674528;
+    padding: 13px 0 8px;
+    font: 500 13px/1.2 var(--ts-font-sans);
+  }
+
+  .result-keys kbd, .result-actions .paper-action:enabled:focus kbd {
+    display: inline-block;
+    box-sizing: border-box;
+    min-width: 20px;
+    padding: 3px 5px;
+    border-radius: 4px;
+    border: 1px solid #855e398c;
+    box-shadow: 0 1px 0 #855e3966;
+    color: #744a27;
+    text-align: center;
+    font: 600 12px/1.15 var(--ts-font-sans);
+  }
+
+  .result-keys kbd { margin-right: 3px; }
+
+  .result-actions kbd {
+    position: absolute;
+    top: 50%;
+    right: 12px;
+    transform: translateY(-50%);
+  }
+}
+
 .paper-links {
   border-top: 1px solid #88552455;
   font: 600 13px/1.35 var(--ts-font-sans);

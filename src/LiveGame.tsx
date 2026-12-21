@@ -3775,7 +3775,7 @@ export default function LiveGame() {
     matchResultOverlayTimeoutRef.current = window.setTimeout(() => {
       matchResultOverlayTimeoutRef.current = null
       setVisibleMatchWinner(matchWinner)
-    }, MATCH_COMPLETE_OVERLAY_DELAY_MS)
+    }, withFastMode(MATCH_COMPLETE_OVERLAY_DELAY_MS))
 
     return () => {
       clearMatchResultOverlayTimeout()
@@ -3787,6 +3787,7 @@ export default function LiveGame() {
     matchResultKey,
     matchWinner,
     visibleMatchWinner,
+    withFastMode,
   ])
 
   useEffect(() => {
@@ -3794,23 +3795,6 @@ export default function LiveGame() {
     soundedResult.current = matchResultKey
     playSound(visibleMatchWinner === session.humanPlayer ? 'match_win' : 'match_lose')
   }, [visibleMatchWinner, session, playSound, matchResultKey])
-
-  useEffect(() => {
-    if (visibleMatchWinner == null) return
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        dismissMatchCompleteOverlay()
-      }
-    }
-
-    document.addEventListener('keydown', handleKeyDown)
-
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [dismissMatchCompleteOverlay, visibleMatchWinner])
-
 
   useEffect(() => {
     if (!compactViewportActive || !session || !playerView) {
@@ -4713,6 +4697,7 @@ export default function LiveGame() {
       !session ||
       sessionFailure ||
       pendingNewMatchRequest ||
+      matchWinner != null ||
       displayedMatchCompleteWinner != null ||
       settingsDrawerOpen ||
       showLauncherOverlay,

@@ -174,7 +174,7 @@ export function FarolActionRail({
         {finished ? (
           <div className="td-finished">
             <button type="button" onClick={finished.mainMenu}><span aria-hidden="true">← </span>{menu('mainMenu')}</button>
-            <button type="button" onClick={finished.viewResult}>{result('view')}</button>
+            <button type="button" autoFocus onClick={finished.viewResult}>{result('view')}</button>
           </div>
         ) : responses ? (
           <DecisionStrip choices={responses} shortcuts={shortcuts} disabled={disabled} onAct={onAct} />
