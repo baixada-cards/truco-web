@@ -542,6 +542,12 @@ function optimisticStakeSoundFromAction(
   }
 }
 
+function endedOnEmptyTable(session: SessionPayload) {
+  const hand = session.state.current_hand?.state
+  return !session.publicView.hand_in_progress && session.publicView.winner == null &&
+    !hand?.completed_rounds.length && !hand?.current_round.plays.length
+}
+
 function isFreshHandSnapshot(session: SessionPayload | null) {
   if (!session?.publicView.hand_in_progress || !session.state.current_hand || !session.playerView.hand) {
     return false
@@ -2317,7 +2323,10 @@ export default function LiveGame() {
       handInProgress: nextSession.publicView.hand_in_progress,
     })
     setRecentLiveMatch(readRecentLiveMatch())
-    const handEndPayoff = deriveHandEndPayoff(previousSession, nextSession)
+    // With no plays to review, let the score and sound advance alongside the deal.
+    const handEndPayoff = endedOnEmptyTable(nextSession)
+      ? null
+      : deriveHandEndPayoff(previousSession, nextSession)
     const resolvedRoundTransition = deriveResolvedRoundPreview(previousSession, nextSession)
     const lastHandSummary = previousSession ? buildHandSummary(previousSession, nextSession) : null
     const nextMatchResultKey = nextSession.publicView.winner != null
@@ -3066,7 +3075,9 @@ export default function LiveGame() {
   const matchEndActionsDisabled = isPending || isAutoStartingHand || isDealingCards
   const showLauncherOverlay = didHydrateStoredUiSettings && !session && !isPending && !sessionFailure && !remoteMatchOffline && !launcherTransitioningOut
   const displayedStake = activeHandEndPayoff?.points ?? displayedPendingRaise?.to ?? currentStake
-  const autoStartDelayMs = usePostPayoffNextHandDelay ? nextHandAfterPayoffDelayMs : nextHandDelayMs
+  const autoStartDelayMs = session && endedOnEmptyTable(session)
+    ? 0
+    : usePostPayoffNextHandDelay ? nextHandAfterPayoffDelayMs : nextHandDelayMs
   const scoreSideLabelText = (side: ScoreSide) => (
     side === 'hero' ? tCommon('you') : tCommon('them')
   )
@@ -4302,7 +4313,7 @@ export default function LiveGame() {
         }
       }
       const delayedStakeResponseFx = pendingStakeResponseFxRef.current
-      if (delayedStakeResponseFx && optimisticStakeFx && isRaiseStakeAction(optimisticStakeFx.action) && !fastModeEnabled) {
+      if (delayedStakeResponseFx && optimisticStakeFx && isRaiseStakeAction(optimisticStakeFx.action) && !fastModeEnabled && !endedOnEmptyTable(nextSession)) {
         const stakeResponseAnchor = optimisticStakeSoundRef.current ?? {
           action: optimisticStakeFx.action,
           stake: optimisticStakeFx.stake,
