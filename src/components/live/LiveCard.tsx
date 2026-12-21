@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 
 import { DEFAULT_DECK_SYSTEM, type DeckSystem } from '../../lib/deck-system.ts'
@@ -16,6 +16,7 @@ export type { CardDisplay }
 // ---------------------------------------------------------------------------
 
 const LAYOUT_MOVE_DURATION_S = 0.15
+const PULL_TO_FLIP_PX = 42
 const CARD_LAYOUT_TRANSITION = {
   duration: LAYOUT_MOVE_DURATION_S,
   ease: [0.2, 0.8, 0.2, 1] as const,
@@ -67,20 +68,23 @@ export function Card({
   onLayoutAnimationComplete?: () => void
 }) {
   const isRef = variant === 'reference'
-  const isHidden = faceDown || (card?.hidden ?? false)
+  const [pull, setPull] = useState(0)
+  const armed = pull >= PULL_TO_FLIP_PX
+  const isHidden = armed ? !faceDown : faceDown || (card?.hidden ?? false)
   const showTraceHiddenHeroReveal = isRef && isHeroCard && Boolean(card?.hidden)
   // manilhaRank is the actual manilha rank (next after the vira), pre-computed by callers
   const isManilha = !isRef && !isHidden && card != null && manilhaRank != null && card.rank === manilhaRank
   const manilhaSuitStrength: 0 | 1 | 2 | 3 | null = isManilha ? (MANILHA_SUIT_STRENGTH[card!.suit] ?? null) : null
-  const pointerStartRef = useRef<{ x: number; y: number } | null>(null)
-  const pressSourceRef = useRef<'pointer' | 'mouse' | null>(null)
-  const clearWindowReleaseListenersRef = useRef<(() => void) | null>(null)
+  const press = useRef<{
+    id: number; x: number; y: number; moved: boolean; cancelled: boolean; label?: string
+  } | null>(null)
   const baseClass = isRef ? 'card-ref' : 'card'
   const isRed = card ? (card.suit === 'HEARTS' || card.suit === 'DIAMONDS' || card.suit === '♥' || card.suit === '♦') : false
   const farolSuit = card ? toFarolSuit(card.suit) : 'oros'
   const farolRank = card ? toFarolRank(card.rank) : 1
   const classes = [
     baseClass,
+    armed ? 'is-hide-armed' : '',
     isHidden ? 'is-face-down' : 'is-face-up',
     isHeroCard && card?.hidden ? 'hero-hidden' : '',
     handAffordance === 'playable' ? 'is-playable' : '',
@@ -92,95 +96,52 @@ export function Card({
     extraClassName ?? '',
   ].filter(Boolean).join(' ').trim()
 
-  const clearWindowReleaseListeners = () => {
-    clearWindowReleaseListenersRef.current?.()
-    clearWindowReleaseListenersRef.current = null
+  const cancelPress = () => {
+    press.current = null
+    setPull(0)
   }
 
-  useEffect(() => () => {
-    clearWindowReleaseListenersRef.current?.()
-  }, [])
+  useEffect(() => {
+    if (press.current && (!onClick || press.current.label !== playLabel)) cancelPress()
+  }, [onClick, playLabel])
 
-  const beginPrimaryPress = (source: 'pointer' | 'mouse', clientX: number, clientY: number) => {
-    if (source === 'mouse' && pressSourceRef.current === 'pointer') {
-      return
-    }
-
-    if (!onClick) return
-    clearWindowReleaseListeners()
-    pressSourceRef.current = source
-    pointerStartRef.current = { x: clientX, y: clientY }
-    // Crossing the movement threshold cancels the press even if it ends
-    // back on the card. A drag must never turn into a play on release.
-    const trackMovement = (event: MouseEvent) => {
-      const start = pointerStartRef.current
-      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) {
-        pointerStartRef.current = null
-      }
-    }
-    const moveEvent = source === 'pointer' ? 'pointermove' : 'mousemove'
-    window.addEventListener(moveEvent, trackMovement)
-    const handleWindowPointerUp = (event: PointerEvent) => {
-      if (!event.isPrimary) return
-      handlePrimaryRelease('pointer', event.clientX, event.clientY)
-    }
-
-    const handleWindowMouseUp = (event: MouseEvent) => {
-      handlePrimaryRelease('mouse', event.clientX, event.clientY)
-    }
-
-    window.addEventListener('pointerup', handleWindowPointerUp)
-    window.addEventListener('mouseup', handleWindowMouseUp)
-    clearWindowReleaseListenersRef.current = () => {
-      window.removeEventListener(moveEvent, trackMovement)
-      window.removeEventListener('pointerup', handleWindowPointerUp)
-      window.removeEventListener('mouseup', handleWindowMouseUp)
-    }
-  }
-
-  const handlePrimaryRelease = (source: 'pointer' | 'mouse', clientX: number, clientY: number) => {
-    if (pressSourceRef.current && pressSourceRef.current !== source) {
-      return
-    }
-
-    const start = pointerStartRef.current
-    pointerStartRef.current = null
-    pressSourceRef.current = null
-    clearWindowReleaseListeners()
-
-    if (start && Math.hypot(clientX - start.x, clientY - start.y) <= 8) onClick?.()
-  }
-
-  const handlePointerDown = (e: React.PointerEvent) => {
-    if (!e.isPrimary) return
-    if (e.button === 2) {
-      e.preventDefault()
+  const handlePointerDown = (event: React.PointerEvent) => {
+    if (!event.isPrimary) return
+    if (event.button === 2) {
+      event.preventDefault()
       onHide?.()
       return
     }
-    if (e.button !== 0) return
-    beginPrimaryPress('pointer', e.clientX, e.clientY)
+    if (!onClick || event.button !== 0) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    press.current = {
+      id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, cancelled: false, label: playLabel,
+    }
   }
 
-  const handlePointerUp = (e: React.PointerEvent) => {
-    if (!e.isPrimary) return
-    handlePrimaryRelease('pointer', e.clientX, e.clientY)
-  }
-
-  const handleMouseDown = (e: React.MouseEvent) => {
-    if (typeof window.PointerEvent !== 'undefined') return
-    if (e.button === 2) {
-      e.preventDefault()
-      onHide?.()
+  // Once the card moves, returning to the start can only cancel, never play it face up.
+  const trackPress = (event: React.PointerEvent) => {
+    const start = press.current
+    if (!start || start.id !== event.pointerId || start.cancelled) return
+    const dx = Math.abs(event.clientX - start.x)
+    const dy = event.clientY - start.y
+    if (Math.hypot(dx, dy) > 8) start.moved = true
+    if (!start.moved) return 'tap'
+    if (!onHide || dy < -8 || dx > Math.max(20, dy * .8)) {
+      start.cancelled = true
+      setPull(0)
       return
     }
-    if (e.button !== 0) return
-    beginPrimaryPress('mouse', e.clientX, e.clientY)
+    setPull(Math.max(0, Math.min(dy, 64)))
+    return dy >= PULL_TO_FLIP_PX ? 'hide' : undefined
   }
 
-  const handleMouseUp = (e: React.MouseEvent) => {
-    if (typeof window.PointerEvent !== 'undefined') return
-    handlePrimaryRelease('mouse', e.clientX, e.clientY)
+  const handlePointerUp = (event: React.PointerEvent) => {
+    if (press.current?.id !== event.pointerId) return
+    const choice = trackPress(event)
+    cancelPress()
+    if (choice === 'tap') onClick?.()
+    if (choice === 'hide') onHide?.()
   }
 
   return (
@@ -206,21 +167,16 @@ export function Card({
         }}
         onClick={event => { if (event.detail === 0) onClick?.() }}
         onPointerDown={handlePointerDown}
+        onPointerMove={trackPress}
         onPointerUp={handlePointerUp}
-        onMouseDown={handleMouseDown}
-        onMouseUp={handleMouseUp}
-        onPointerCancel={(event) => {
-          if (!event.isPrimary) return
-          pointerStartRef.current = null
-          pressSourceRef.current = null
-          clearWindowReleaseListeners()
-        }}
+        onPointerCancel={cancelPress}
+        onLostPointerCapture={cancelPress}
         draggable={false}
         data-card-id={card?.id}
         style={{ touchAction: onClick ? 'none' : undefined }}
       >
         {card && (
-          <div className="card-inner">
+          <div className="card-inner" style={pull ? { transform: `translateY(${pull * .6}px)` } : undefined}>
             {isRef ? (
               <>
                 <div className="card-face" style={{ color: isRed ? 'red' : 'black' }}>

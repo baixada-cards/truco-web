@@ -568,3 +568,30 @@
   height: 96px;
   border-radius: 6px;
 }
+
+.hand-row[data-face-down-mode] .card.is-playable .card-inner {
+  outline: 2px solid #ffe3ad;
+  outline-offset: 3px;
+  border-radius: 6% / 4%;
+  box-shadow: 0 0 20px #f6bc6366;
+}
+
+.hand-row[data-face-down-mode] .card.is-playable:not(.is-face-down)::after {
+  content: '◇';
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  transform: translateX(-50%) rotate(-6deg);
+  display: grid;
+  place-items: center;
+  width: 22%;
+  aspect-ratio: 2 / 3;
+  color: #efd098;
+  border: 1px solid #efcf97;
+  outline: 1px solid #cc915269;
+  outline-offset: -4px;
+  border-radius: 3px;
+  box-shadow: 0 1px 4px #301108a1;
+  background: #672823;
+  pointer-events: none;
+}

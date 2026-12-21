@@ -9,7 +9,7 @@ import type {
 } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 
 import type { DeckSystem } from '../../lib/deck-system'
 import type { Persona, StateCompletedRound, StatePlay } from '../../lib/session-api'
@@ -144,10 +144,29 @@ function ScoreRailTally({ score }: { score: number }) {
   )
 }
 
+function ScorebookLink() {
+  const locale = useLocale()
+  const menu = useTranslations('Live.roster')
+  return (
+    <a className="ft-scorebook-link" aria-label={menu('book')} title={menu('book')}
+      href={`/${locale}/history`} />
+  )
+}
+
+function TableMenu({ onClick }: { onClick?: () => void }) {
+  const menu = useTranslations('Live.roster')
+  return (
+    <button type="button" className="ft-return-menu" aria-label={menu('mainMenu')}
+      data-testid="return-to-menu" disabled={!onClick} onClick={onClick}>
+      <span aria-hidden="true">←</span> {menu('menu')}
+    </button>
+  )
+}
+
 function ScoreRail({
   active,
   opponentName,
-  opponentMark,
+  onMainMenu,
   connectionStatus,
   heroScore,
   villainScore,
@@ -166,7 +185,7 @@ function ScoreRail({
 }: {
   active: boolean
   opponentName?: string
-  opponentMark?: ReactNode
+  onMainMenu?: () => void
   connectionStatus?: string | null
   heroScore: number
   villainScore: number
@@ -193,6 +212,7 @@ function ScoreRail({
       aria-hidden={!active}
     >
       <div className="ft-score-rail-left">
+        {active && <TableMenu onClick={onMainMenu} />}
         {canUnroll && (
           <button
             type="button"
@@ -210,6 +230,7 @@ function ScoreRail({
       </div>
 
       <div className="ft-score-rail-score" aria-label={tTable('scoreAria', { heroScore, villainScore, to })}>
+        {active && <ScorebookLink />}
         <div
           className="ft-score-rail-side ft-score-rail-side-hero"
           data-testid={active ? 'score-row-hero' : undefined}
@@ -257,7 +278,6 @@ function ScoreRail({
           >
             {villainScore}
           </span>
-          {opponentMark}
           <span className="ft-score-rail-name">{opponentName ?? tCommon('them')}</span>
         </div>
 
@@ -349,6 +369,9 @@ export function FarolTable({
   settingsOpen,
   settingsAlert,
   opponentName,
+  onMainMenu,
+  faceDownMode,
+  playOnHide,
   opponent,
   connectionStatus,
   devControlsButton,
@@ -414,6 +437,9 @@ export function FarolTable({
   settingsOpen: boolean
   settingsAlert: boolean
   opponentName?: string
+  onMainMenu?: () => void
+  faceDownMode: boolean
+  playOnHide: boolean
   opponent?: Persona | null
   connectionStatus?: string | null
   devControlsButton?: FarolDockButton | null
@@ -531,7 +557,13 @@ export function FarolTable({
         state={displayedStake > 1 ? (stakeActionable ? 'pending' : 'accept') : 'idle'}
         size={60}
       />
-      {(stakeCaption || stakeSubcaption) && (
+      {faceDownMode && (
+        <div className="ft-stake-caption-group ft-hide-prompt" role="status">
+          <strong>{tActions('faceDown')}</strong>
+          <span>{tActions(playOnHide ? 'chooseHidden' : 'chooseFlip')}</span>
+        </div>
+      )}
+      {!faceDownMode && (stakeCaption || stakeSubcaption) && (
         <div className="ft-stake-caption-group">
           {stakeCaption && <div className="ft-stake-caption">{stakeCaption}</div>}
           {stakeSubcaption && <div className="ft-stake-whose">{stakeSubcaption}</div>}
@@ -858,7 +890,7 @@ export function FarolTable({
       <ScoreRail
         active={scorepadRailVisible}
         opponentName={opponentName}
-        opponentMark={scorepadRailVisible && opponentMark}
+        onMainMenu={onMainMenu}
         connectionStatus={connectionStatus}
         heroScore={heroScore}
         villainScore={villainScore}
@@ -876,9 +908,14 @@ export function FarolTable({
         scoreCelebration={scoreCelebration}
       />
 
-      {!scorepadRailVisible && connectionStatus && (
-        <span className="ft-connection-status ft-connection-status--table" role="status" data-testid="live-connection-status">{connectionStatus}</span>
+      {!scorepadRailVisible && (
+        <div className="ft-table-tools">
+          {connectionStatus && <span className="ft-connection-status" role="status" data-testid="live-connection-status">{connectionStatus}</span>}
+          <TableMenu onClick={onMainMenu} />
+          <FarolSettingsButton isOpen={settingsOpen} hasAlert={settingsAlert} onClick={onSettingsClick} />
+        </div>
       )}
+      {opponentMark}
 
       {/* ScorePad */}
       {scorepadCanUsePaper && (
@@ -889,9 +926,9 @@ export function FarolTable({
           ].filter(Boolean).join(' ')}
           aria-hidden={scorepadRailVisible}
         >
+          {!scorepadRailVisible && <ScorebookLink />}
           <ScorePad
             opponentName={opponentName}
-            opponentMark={!scorepadRailVisible && opponentMark}
             hero={heroScore}
             villain={villainScore}
             dealerSide={dealerSide}

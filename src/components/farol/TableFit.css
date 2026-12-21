@@ -138,3 +138,19 @@
   }
   .ft-root .ft-stake-caption-group { left: 90%; max-width: 60px; }
 }
+
+/* Leave the ranks readable while choosing which real card to cover. */
+.ft-root .ft-stake .ft-hide-prompt {
+  color: #ffe7bf;
+  text-shadow: 0 1px 4px #140600;
+  font: 500 12px/1.2 var(--font-sans);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.ft-hide-prompt strong { font: 600 25px/1 var(--font-serif); }
+
+@media (max-width: 370px), (max-height: 529px) {
+  .ft-root .ft-stake .ft-hide-prompt { font-size: 11px; }
+  .ft-hide-prompt strong { font-size: 19px; }
+}
