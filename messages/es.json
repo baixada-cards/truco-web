@@ -173,6 +173,13 @@
         "enabled": "activos",
         "disabled": "desactivados",
         "enable": "activar atajos",
+        "title": "Atajos de teclado",
+        "card": "Carta",
+        "play": "Jugar",
+        "down": "Boca abajo",
+        "flip": "Voltear",
+        "unassigned": "Sin asignar",
+        "customize": "Cambia las teclas en Ajustes, en Atajos.",
         "pressKey": "Pulsa una tecla",
         "reset": "restaurar valores",
         "ariaOn": "Atajos activados",
@@ -187,7 +194,8 @@
           "raise_stake": "subir apuesta",
           "accept_raise": "aceptar",
           "decline_raise": "retirarse / rechazar",
-          "toggle_strength_guide": "alternar guía de manilhas"
+          "toggle_strength_guide": "alternar guía de manilhas",
+          "toggle_shortcuts": "mostrar atajos"
         }
       },
       "fastMode": "modo rápido",
@@ -296,6 +304,11 @@
       "nextEleven": "Próxima mano en 11–11",
       "fold": "retirarse",
       "foldTitle": "Retirarse",
+      "pullFold": "Tira para retirarte",
+      "rightFold": "Clic derecho para retirarte",
+      "releaseFold": "Suelta para retirarte",
+      "releaseCancel": "Suelta para cancelar",
+      "pegHelp": "Toca para aceptar. Arrastra hacia abajo o haz clic derecho para retirarte.",
       "faceDown": "Tapar",
       "cancelHide": "Cancelar",
       "playHidden": "Jugar {card} boca abajo",
@@ -359,6 +372,7 @@
     },
     "result": {
       "complete": "partida completa",
+      "view": "Ver resultado",
       "won": "Ganaste",
       "lost": "Perdiste",
       "finalScoreAria": "Marcador final tú {youScore}, él {themScore}",

@@ -173,6 +173,13 @@
         "enabled": "ativos",
         "disabled": "desativados",
         "enable": "ativar atalhos",
+        "title": "Atalhos de teclado",
+        "card": "Carta",
+        "play": "Jogar",
+        "down": "Coberta",
+        "flip": "Virar carta",
+        "unassigned": "Sem tecla",
+        "customize": "Altere as teclas em Configurações, em Atalhos.",
         "pressKey": "Pressione a tecla",
         "reset": "restaurar padrões",
         "ariaOn": "Atalhos ligados",
@@ -187,7 +194,8 @@
           "raise_stake": "aumentar aposta",
           "accept_raise": "aceitar",
           "decline_raise": "correr / recusar",
-          "toggle_strength_guide": "alternar guia de manilhas"
+          "toggle_strength_guide": "alternar guia de manilhas",
+          "toggle_shortcuts": "mostrar atalhos"
         }
       },
       "fastMode": "modo rápido",
@@ -296,6 +304,11 @@
       "nextEleven": "Próxima mão em 11–11",
       "fold": "correr",
       "foldTitle": "Correr",
+      "pullFold": "Puxe para correr",
+      "rightFold": "Botão direito para correr",
+      "releaseFold": "Solte para correr",
+      "releaseCancel": "Solte para cancelar",
+      "pegHelp": "Toque para aceitar. Puxe para baixo ou clique com o botão direito para correr.",
       "faceDown": "Cobrir",
       "cancelHide": "Cancelar",
       "playHidden": "Jogar {card} coberta",
@@ -359,6 +372,7 @@
     },
     "result": {
       "complete": "partida concluída",
+      "view": "Ver resultado",
       "won": "Você ganhou",
       "lost": "Você perdeu",
       "finalScoreAria": "Placar final você {youScore}, ele {themScore}",

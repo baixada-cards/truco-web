@@ -173,6 +173,13 @@
         "enabled": "enabled",
         "disabled": "disabled",
         "enable": "enable shortcuts",
+        "title": "Keyboard shortcuts",
+        "card": "Card",
+        "play": "Play",
+        "down": "Face down",
+        "flip": "Flip card",
+        "unassigned": "Unassigned",
+        "customize": "Change keys in Settings under Shortcuts.",
         "pressKey": "Press Key",
         "reset": "reset defaults",
         "ariaOn": "Shortcuts On",
@@ -187,7 +194,8 @@
           "raise_stake": "raise stake",
           "accept_raise": "accept",
           "decline_raise": "fold / decline",
-          "toggle_strength_guide": "toggle manilhas guide"
+          "toggle_strength_guide": "toggle manilhas guide",
+          "toggle_shortcuts": "show shortcuts"
         }
       },
       "fastMode": "fast mode",
@@ -296,6 +304,11 @@
       "nextEleven": "Next hand at 11–11",
       "fold": "fold",
       "foldTitle": "Fold",
+      "pullFold": "Pull to fold",
+      "rightFold": "Right-click to fold",
+      "releaseFold": "Release to fold",
+      "releaseCancel": "Release to cancel",
+      "pegHelp": "Tap to accept. Pull down or right-click to fold.",
       "faceDown": "Face down",
       "cancelHide": "Cancel",
       "playHidden": "Play {card} face down",
@@ -359,6 +372,7 @@
     },
     "result": {
       "complete": "match complete",
+      "view": "View result",
       "won": "You won",
       "lost": "You lost",
       "finalScoreAria": "Final score you {youScore}, them {themScore}",

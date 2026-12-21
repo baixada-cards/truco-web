@@ -586,6 +586,7 @@ export function LiveMatchCompleteOverlay({
 
 export function LiveNewMatchConfirmDialog({
   fromMenu,
+  setupAfterResult,
   pendingNewMatchSubtitle,
   pendingNewMatchTitle,
   pendingNewMatchCopy,
@@ -598,6 +599,7 @@ export function LiveNewMatchConfirmDialog({
   ...setup
 }: MatchSetupSharedProps & {
   fromMenu: boolean
+  setupAfterResult: boolean
   pendingNewMatchSubtitle: string
   pendingNewMatchTitle: string
   pendingNewMatchCopy: string | null
@@ -609,11 +611,13 @@ export function LiveNewMatchConfirmDialog({
   confirmPendingNewMatch: () => void
 }) {
   const t = useTranslations('Live.newMatch')
+  const launcher = useTranslations('Live.launcher')
+  const common = useTranslations('Common')
 
   return (
     <div
       className="win-overlay is-neutral match-setup-overlay match-carved-overlay rm-overlay ts-chestnut"
-      role="alertdialog"
+      role={setupAfterResult ? 'dialog' : 'alertdialog'}
       aria-modal="true"
       aria-labelledby="new-match-confirm-title"
       data-testid="live-game-new-match-confirmation"
@@ -624,11 +628,11 @@ export function LiveNewMatchConfirmDialog({
         className="mmc-slab ts-atlas-paper rm-slab match-setup-card--replace"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="rm-eyebrow">{pendingNewMatchSubtitle}</div>
+        {!setupAfterResult && <div className="rm-eyebrow">{pendingNewMatchSubtitle}</div>}
         <h2 className="rm-verdict" id="new-match-confirm-title">
-          {pendingNewMatchTitle}
+          {setupAfterResult ? common('newMatch') : pendingNewMatchTitle}
         </h2>
-        {pendingNewMatchCopy && (
+        {!setupAfterResult && pendingNewMatchCopy && (
           <p className="rm-sub">
             {pendingNewMatchCopy}
           </p>
@@ -638,7 +642,7 @@ export function LiveNewMatchConfirmDialog({
         {liveMatchStatus && <ReplaceLiveMatchStatus status={liveMatchStatus} />}
 
         {!fromMenu && <>
-          <div className="rm-divider"><span>{t('divider')}</span></div>
+          {!setupAfterResult && <div className="rm-divider"><span>{t('divider')}</span></div>}
           <ReplaceMatchSetupFields {...setup} />
         </>}
 
@@ -649,7 +653,7 @@ export function LiveNewMatchConfirmDialog({
             className="rm-cta-secondary"
             onClick={cancelPendingNewMatch}
           >
-            {pendingNewMatchCancelLabel}
+            {setupAfterResult ? t('cancelStart') : pendingNewMatchCancelLabel}
           </button>
           <button
             type="button"
@@ -657,7 +661,7 @@ export function LiveNewMatchConfirmDialog({
             onClick={confirmPendingNewMatch}
             disabled={matchStartDisabled}
           >
-            {pendingNewMatchConfirmLabel}
+            {setupAfterResult ? launcher('title') : pendingNewMatchConfirmLabel}
           </button>
         </div>
       </div>

@@ -68,3 +68,19 @@ test('sanitizing older shortcuts leaves strength guide unassigned when tab is al
   assert.equal(shortcuts.play_card_1, 'Tab')
   assert.equal(shortcuts.toggle_strength_guide, '')
 })
+
+test('shortcut reference follows the typed question mark and respects older custom bindings', () => {
+  const shortcuts = buildDefaultLiveShortcutMap()
+  assert.equal(shortcuts.toggle_shortcuts, '?')
+  for (const [code, shiftKey] of [['Slash', true], ['IntlRo', false], ['Digit7', true]] as const) {
+    assert.equal(getLiveShortcutFromKeyboardEvent({ key: '?', code, shiftKey }), '?')
+  }
+  assert.equal(getLiveShortcutFromKeyboardEvent({ key: '/', code: 'Slash', shiftKey: false }), '/')
+  assert.equal(getLiveShortcutFromKeyboardEvent({ key: '/', code: 'Slash', shiftKey: true }), '?')
+  const existing = sanitizeLiveShortcutMap({ raise_stake: 'Shift+?' })
+  assert.equal(existing.raise_stake, '?')
+  assert.equal(existing.toggle_shortcuts, '')
+  const changed = assignLiveShortcut(shortcuts, 'toggle_shortcuts', 'h')
+  assert.equal(sanitizeLiveShortcutMap(changed).toggle_shortcuts, 'H')
+  assert.equal(sanitizeLiveShortcutMap({ toggle_shortcuts: '' }).toggle_shortcuts, '')
+})

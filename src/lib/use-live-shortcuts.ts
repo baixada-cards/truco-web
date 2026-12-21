@@ -53,6 +53,7 @@ export type LiveShortcutsContext = {
   handleHideCardChoice: (cardId: string) => void
   submitHeroCardAction: (cardId: string, type: 'play_face_up' | 'play_face_down') => void
   toggleStrengthGuide: () => void
+  closeStrengthGuide: () => void
 }
 
 // ---------------------------------------------------------------------------
@@ -60,6 +61,8 @@ export type LiveShortcutsContext = {
 // ---------------------------------------------------------------------------
 
 export type LiveShortcutsState = {
+  shortcutSheetOpen: boolean
+  closeShortcutSheet: () => void
   shortcutCaptureAction: LiveShortcutAction | null
   setShortcutCaptureAction: Dispatch<SetStateAction<LiveShortcutAction | null>>
 }
@@ -79,6 +82,13 @@ export type LiveShortcutsState = {
  */
 export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState {
   const [shortcutCaptureAction, setShortcutCaptureAction] = useState<LiveShortcutAction | null>(null)
+  const [shortcutSheetOpen, setShortcutSheetOpen] = useState(false)
+  const sheetOpenRef = useRef(shortcutSheetOpen)
+  sheetOpenRef.current = shortcutSheetOpen
+
+  useEffect(() => {
+    if (ctx.gameShortcutsBlocked || !ctx.shortcutsEnabled) setShortcutSheetOpen(false)
+  }, [ctx.gameShortcutsBlocked, ctx.shortcutsEnabled])
 
   // Keep a ref so the keydown handler always sees current values without
   // needing to be re-registered every render.
@@ -137,13 +147,21 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
         return
       }
 
-      if (isTextEntry || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return
+      if (isTextEntry || event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.isComposing) return
 
       const shortcutKey = getLiveShortcutFromKeyboardEvent(event)
       if (!shortcutKey) return
 
       if (c.shortcutsEnabled && !c.gameShortcutsBlocked) {
         const shortcutAction = getLiveShortcutAction(c.shortcuts, shortcutKey)
+        if (shortcutAction === 'toggle_shortcuts') {
+          event.preventDefault()
+          c.closeStrengthGuide()
+          setShortcutSheetOpen(open => !open)
+          return
+        }
+        // Leave Tab and Escape to the modal, never dispatch a play through it.
+        if (sheetOpenRef.current) return
         if (shortcutAction) {
           if (shortcutAction === 'toggle_strength_guide') {
             if (c.strengthGuideAvailable) {
@@ -198,6 +216,8 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
   // -------------------------------------------------------------------------
 
   return {
+    shortcutSheetOpen,
+    closeShortcutSheet: () => setShortcutSheetOpen(false),
     shortcutCaptureAction,
     setShortcutCaptureAction,
   }

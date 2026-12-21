@@ -2804,6 +2804,8 @@
 }
 .rm-overlay .rm-cta-row .rm-cta-secondary::first-letter, .rm-overlay .rm-cta::first-letter { text-transform: uppercase; }
 .rm-overlay .rm-cta-row .rm-cta { font-size: 24px; border-left: 1px solid #89512055; }
+.rm-overlay[role="dialog"] .rm-verdict::first-letter { text-transform: uppercase; }
+.rm-overlay[role="dialog"] .rm-cta { color: var(--ts-ink); }
 @media (height < 620px) {
   .match-result-slab .mmc-verdict { margin-bottom: 8px; }
   .match-result-slab .mmc-tally { margin: 6px 0; }
