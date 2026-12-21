@@ -133,35 +133,14 @@ export type PlayerSessionView = {
   current_player: 0 | 1 | null
   hand_in_progress: boolean
   hand: {
-    public_state: {
-      next_player: 0 | 1 | null
-      hand_value: number
-      hand_winner: 0 | 1 | null
-      match_winner: 0 | 1 | null
-      score: { '0': number; '1': number }
-      completed_rounds: Array<{
-        leader: 0 | 1
-        winner: 0 | 1 | null
-      }>
-      current_round: {
-        leader: 0 | 1
-        plays: PublicPlay[]
-      }
-      pending_raise: null | {
-        raised_by: 0 | 1
-        to: number
-        previous_value: number
-      }
-      pending_decision: null | {
-        type: 'mao_de_onze'
-        player: 0 | 1
-      }
-    }
+    public_state: PublicHandView
     hand: SessionCard[]
   } | null
 }
 
 export type PublicHandView = {
+  // Records stored by older offline workers may omit this field.
+  last_raised_by?: 0 | 1 | null
   next_player: 0 | 1 | null
   hand_value: number
   hand_winner: 0 | 1 | null

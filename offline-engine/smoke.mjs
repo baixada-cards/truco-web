@@ -18,6 +18,13 @@ async function call(request) {
   assert.equal(response.id, id)
   assert.equal(response.error, undefined)
   assert.equal(response.record.session.matchId, request.matchId)
+  const { state, publicView, playerView } = response.record.session
+  if (state.current_hand) {
+    const hand = state.current_hand.state
+    const raiser = hand.hand_value === 1 && !hand.pending_raise ? null : hand.last_raised_by ?? null
+    assert.equal(publicView.hand.last_raised_by, raiser)
+    assert.equal(playerView.hand.public_state.last_raised_by, raiser)
+  }
   return response.record
 }
 
