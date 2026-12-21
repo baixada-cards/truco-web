@@ -1,6 +1,6 @@
 import './ScorePad.css'
 
-import type { MutableRefObject, ReactNode } from 'react'
+import type { MutableRefObject } from 'react'
 import { useTranslations } from 'next-intl'
 
 import {
@@ -13,7 +13,6 @@ import { PaperDealerChip, type DealerSide } from './DealerMark'
 
 interface ScorePadProps {
   opponentName?: string
-  opponentMark?: ReactNode
   hero: number
   villain: number
   to?: number
@@ -106,7 +105,6 @@ function TallyScore({ score }: { score: number }) {
 
 export function ScorePad({
   opponentName,
-  opponentMark,
   hero,
   villain,
   to = 12,
@@ -157,7 +155,7 @@ export function ScorePad({
       )}
       <div className="scorepad-header">
         <span className="scorepad-header-left">{tCommon('you')}</span>
-        <span className="scorepad-header-right">{opponentMark}{opponentName ?? tCommon('them')}</span>
+        <span className="scorepad-header-right">{opponentName ?? tCommon('them')}</span>
       </div>
       <div className="scorepad-row">
         <div

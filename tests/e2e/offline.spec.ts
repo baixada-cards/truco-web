@@ -330,6 +330,9 @@ test('main menu resumes the same offline hand and only replaces on confirmation'
   expect(remaining).toHaveLength(2)
   for (const [width, height] of [[1280, 820], [390, 844]]) {
     await page.setViewportSize({ width, height })
+    await id('return-to-menu').click({ trial: true })
+    await page.getByRole('link', { name: 'Scorebook' }).click({ trial: true })
+    await page.screenshot({ path: info.outputPath(`nav-${width}.png`), animations: 'disabled' })
     await id('live-game-settings-button').click()
     const settings = id('live-settings-drawer')
     await expect(settings).toBeVisible()
@@ -340,7 +343,12 @@ test('main menu resumes the same offline hand and only replaces on confirmation'
     await expect(id('deck-settings-spanish')).toBeVisible()
     await page.screenshot({ path: info.outputPath(`deck-${width}.png`) })
     await settings.getByRole('button', { name: 'Settings', exact: true }).click()
-    await id('table-main-menu').click()
+    if (width === 390) {
+      await page.keyboard.press('Escape')
+      await id('return-to-menu').click()
+    } else {
+      await id('table-main-menu').click()
+    }
     await expect(page).toHaveURL(/\/en$/)
     await page.reload()
     await expect(id('launcher-resume')).toContainText('Dante')

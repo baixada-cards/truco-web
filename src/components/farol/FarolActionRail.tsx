@@ -1,80 +1,14 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId } from 'react'
 import { useTranslations } from 'next-intl'
 import type { DecisionChoice } from '../../lib/live-decision'
 import type { LiveShortcutMap } from '../../lib/live-keyboard-shortcuts'
-import type { DeckSystem } from '../../lib/deck-system'
-import { cardLabel } from '../../lib/live-card-utils'
-import type { SessionCard, SessionAction } from '../../lib/session-api'
+import type { SessionAction } from '../../lib/session-api'
 import type { StakeFx } from '../../lib/live-stake-fx'
-import { FarolSettingsButton } from './FarolSettingsButton'
 import { FarolStudyButton, type FarolStudyButtonState } from './FarolStudyButton'
 import { Peg } from './Peg'
 import './FarolActionRail.css'
-
-type HiddenPlayProps = {
-  faceDownCards: (SessionCard & { staged: boolean })[]
-  deckSystem: DeckSystem
-  playImmediately: boolean
-  onHide: (cardId: string) => void
-}
-
-function HiddenPlay({ faceDownCards, deckSystem, playImmediately, onHide }: HiddenPlayProps) {
-  const t = useTranslations('Live.actions')
-  const [open, setOpen] = useState(false)
-  const toggle = useRef<HTMLButtonElement>(null)
-  const group = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const cancel = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setOpen(false)
-        toggle.current?.focus({ preventScroll: true })
-      }
-    }
-    const outside = (event: PointerEvent) => {
-      if (!group.current?.contains(event.target as Node)) setOpen(false)
-    }
-    document.addEventListener('keydown', cancel)
-    document.addEventListener('pointerdown', outside)
-    return () => {
-      document.removeEventListener('keydown', cancel)
-      document.removeEventListener('pointerdown', outside)
-    }
-  }, [open])
-
-  return (
-    <div ref={group} className="td-hide" data-testid="face-down-control">
-      <button type="button" aria-expanded={open} ref={toggle} className="td-rail-slot td-hide-toggle"
-        onClick={() => setOpen(!open)}>
-        <span className="td-hide-back" aria-hidden="true">{open ? '×' : '◇'}</span>
-        <span className="td-rail-slot-label">{open ? t('cancelHide') : t('faceDown')}</span>
-      </button>
-      {open && (
-        <div className="td-hide-choices" role="group" aria-label={t('faceDown')}>
-          {faceDownCards.map(card => {
-            const label = cardLabel(card, deckSystem)
-            const verb = card.staged ? 'showCard' : playImmediately ? 'playHidden' : 'hideCard'
-            return (
-              <button type="button" key={card.id} data-suit={card.suit}
-                aria-label={t(verb, { card: label })}
-                onClick={() => {
-                  setOpen(false)
-                  toggle.current?.focus({ preventScroll: true })
-                  onHide(card.id)
-                }}>
-                {label}
-                {card.staged && <small>{t('reveal')}</small>}
-              </button>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
-}
 
 function DecisionStrip({ choices, shortcuts, disabled, onAct }: {
   choices: DecisionChoice[]
@@ -126,10 +60,12 @@ export function FarolActionRail({
   stakeFx,
   decisionSummary,
   decisionFxLabel,
-  settingsButton,
   studyButton,
-  ...hiddenPlay
-}: HiddenPlayProps & {
+  faceDownMode,
+  onToggleFaceDown,
+}: {
+  faceDownMode: boolean
+  onToggleFaceDown: (() => void) | null
   finished: { mainMenu: () => void; viewResult: () => void } | null
   responses: DecisionChoice[] | null
   shortcuts: LiveShortcutMap | null
@@ -143,11 +79,6 @@ export function FarolActionRail({
   stakeFx: StakeFx | null
   decisionSummary: string
   decisionFxLabel: string | null
-  settingsButton?: {
-    isOpen: boolean
-    hasAlert: boolean
-    onClick: () => void
-  } | null
   studyButton?: FarolStudyButtonState | null
 }) {
   const t = useTranslations('Live.actions')
@@ -191,8 +122,15 @@ export function FarolActionRail({
                 </span>
               </button>
             )}
-            {!disabled && hiddenPlay.faceDownCards.length > 0 && (
-              <HiddenPlay {...hiddenPlay} />
+            {!disabled && onToggleFaceDown && (
+              <div className="td-hide" data-testid="face-down-control">
+                <button type="button" aria-pressed={faceDownMode} className="td-rail-slot td-hide-toggle"
+                  title={faceDownMode ? t('cancelHide') : t('pullToHide')}
+                  onClick={onToggleFaceDown}>
+                  <span className="td-hide-back" aria-hidden="true">{faceDownMode ? '×' : '◇'}</span>
+                  <span className="td-rail-slot-label">{t(faceDownMode ? 'cancelHide' : 'faceDown')}</span>
+                </button>
+              </div>
             )}
           </div>
         )}
@@ -211,8 +149,8 @@ export function FarolActionRail({
               <span className="td-rail-slot-label">{t('fold')}</span>
             </button>
           )}
-          {!finished && !responses && (settingsButton || studyButton) && (
-            <div className="td-rail-sep td-rail-settings-sep" />
+          {!finished && !responses && studyButton && (
+            <div className="td-rail-sep td-rail-study-sep" />
           )}
           {!finished && shortcuts?.toggle_shortcuts && (
             <button type="button" className="td-shortcuts" aria-haspopup="dialog"
@@ -227,14 +165,6 @@ export function FarolActionRail({
               label={studyButton.label}
               href={studyButton.href}
               disabledReason={studyButton.disabledReason}
-            />
-          )}
-          {settingsButton && (
-            <FarolSettingsButton
-              className="td-rail-settings"
-              isOpen={settingsButton.isOpen}
-              hasAlert={settingsButton.hasAlert}
-              onClick={settingsButton.onClick}
             />
           )}
         </div>

@@ -76,6 +76,8 @@ export type HeroCardAffordance = {
 
 export function LiveHeroHand({
   visibleHeroCards,
+  faceDownMode,
+  playOnHide,
   heroDealSlotsFaceDown,
   heroCardAffordances,
   heroCardHiddenForPlayMotionId,
@@ -88,6 +90,8 @@ export function LiveHeroHand({
   handleHideCardChoice,
 }: {
   visibleHeroCards: (SessionCard | null)[]
+  faceDownMode: boolean
+  playOnHide: boolean
   heroDealSlotsFaceDown: boolean[]
   heroCardAffordances: (HeroCardAffordance | null)[]
   heroCardHiddenForPlayMotionId: string | null
@@ -103,7 +107,7 @@ export function LiveHeroHand({
   return (
     <section className="live-arena__player-zone live-arena__hero" aria-label={t('yourHand')}>
       <div className="live-arena__player-hand-wrap">
-        <div className="hand-row" data-testid="hero-hand-row">
+        <div className="hand-row" data-testid="hero-hand-row" data-face-down-mode={faceDownMode || undefined}>
           <div className="hand player-hand">
             {visibleHeroCards.map((card, index) => (
               <div
@@ -116,6 +120,10 @@ export function LiveHeroHand({
               >
                 {card && (() => {
                   const affordance = heroCardAffordances[index]
+                  const hidden = affordance?.isStagedFaceDown
+                  const label = faceDownMode && !playOnHide
+                    ? hidden ? 'showCard' : 'hideCard'
+                    : faceDownMode || hidden ? 'playHidden' : 'playCard'
                   if (heroCardHiddenForPlayMotionId === card.id) {
                     return null
                   }
@@ -133,18 +141,9 @@ export function LiveHeroHand({
                       layoutId={getCardLayoutId(card.id)}
                       motionDurationS={layoutMoveDurationS}
                       manilhaRank={manilhaRank}
-                      playLabel={t(affordance?.isStagedFaceDown ? 'playHidden' : 'playCard', { card: cardLabel(card, deckSystem) })}
-                      onClick={affordance?.canPlayFaceUp || (affordance?.isStagedFaceDown && affordance.canPlayFaceDown)
-                        ? () => {
-                            if (affordance?.isStagedFaceDown) {
-                              submitHeroCardAction(card.id, 'play_face_down')
-                              return
-                            }
-
-                            if (affordance?.canPlayFaceUp) {
-                              submitHeroCardAction(card.id, 'play_face_up')
-                            }
-                          }
+                      playLabel={t(label, { card: cardLabel(card, deckSystem) })}
+                      onClick={(faceDownMode || hidden ? affordance?.canPlayFaceDown : affordance?.canPlayFaceUp)
+                        ? () => submitHeroCardAction(card.id, faceDownMode || hidden ? 'play_face_down' : 'play_face_up')
                         : undefined}
                       onHide={affordance?.canPlayFaceDown
                         ? () => {

@@ -104,7 +104,8 @@ async function ensureLauncherReady(page: Page) {
 async function chooseHiddenCard(page: Page, position: number) {
   const control = page.getByTestId('face-down-control')
   await control.getByRole('button', { name: 'Face down' }).click()
-  await control.getByRole('group').getByRole('button').nth(position).click()
+  await expect(control.getByRole('button')).toHaveAttribute('aria-pressed', 'true')
+  await page.locator('.player-hand .card').nth(position).click()
 }
 
 async function expectLiveMatchReady(page: Page) {
@@ -1284,7 +1285,7 @@ function buildHideCardReadySession() {
     matchId: 'mock-hide-card-match',
     humanPlayer: 0,
     botPlayer: 1,
-    botKind: 'heuristic',
+    botKind: 'zeca',
     botProfile: 'balanced',
     botModel: null,
     notice: null,
@@ -1414,6 +1415,7 @@ function buildHideCardReadySession() {
       { type: 'play_face_up', card_id: 'hero-hide-3' },
       { type: 'play_face_down', card_id: 'hero-hide-3' },
       { type: 'raise', to: 3 },
+      { type: 'concede_hand' },
     ],
   }
 }
@@ -3770,21 +3772,11 @@ test('wide Farol scorepad rolls into the top rail and unrolls again', async ({ p
   const scorepadSlot = page.locator('.ft-scorepad-slot')
   await expect(page.getByTestId('farol-scorepad')).toBeVisible()
   await expect(page.getByTestId('farol-score-rail')).toHaveCount(0)
-  await expect(page.locator('.td-rail-settings')).toBeVisible()
-
-  const bottomRailActions = await page.evaluate(() => {
-    const fold = document.querySelector('.td-rail-fold')
-    const settings = document.querySelector('.td-rail-settings')
-    if (!fold || !settings) throw new Error('Missing bottom rail action geometry targets.')
-
-    const foldRect = fold.getBoundingClientRect()
-    const settingsRect = settings.getBoundingClientRect()
-    return {
-      foldRight: foldRect.right,
-      settingsLeft: settingsRect.left,
-    }
-  })
-  expect(bottomRailActions.settingsLeft).toBeGreaterThan(bottomRailActions.foldRight)
+  const tools = page.locator('.ft-table-tools')
+  await expect(tools.getByTestId('live-game-settings-button')).toBeVisible()
+  await expect(tools.getByRole('button', { name: 'Main menu' })).toBeVisible()
+  const scorebook = scorepadSlot.getByRole('link', { name: 'Scorebook' })
+  await expect(scorebook).toHaveAttribute('href', '/en/history')
 
   await page.getByRole('button', { name: 'Roll up scorepad' }).click()
 
@@ -3792,13 +3784,17 @@ test('wide Farol scorepad rolls into the top rail and unrolls again', async ({ p
   await expect(scorepadSlot).toHaveClass(/is-rolled/)
   await expect(scoreRail).toBeVisible()
   await expect(scoreRail.getByRole('button', { name: 'Unroll scorepad' })).toBeVisible()
-  await expect(page.locator('.td-rail-settings')).toHaveCount(0)
+  await expect(tools).toHaveCount(0)
+  await expect(scoreRail.getByRole('button', { name: 'Main menu' })).toBeVisible()
+  await scoreRail.getByRole('link', { name: 'Scorebook' }).click({ trial: true })
 
   await scoreRail.getByRole('button', { name: 'Unroll scorepad' }).click()
 
   await expect(scorepadSlot).toHaveClass(/is-unrolled/)
   await expect(page.getByTestId('farol-scorepad')).toBeVisible()
   await expect(page.getByTestId('farol-score-rail')).toHaveCount(0)
+  await scorebook.click()
+  await expect(page).toHaveURL(/\/en\/history/)
 })
 
 test('hand end payoff highlights the winning trace row and transfers stake into score', async ({ page }) => {
@@ -5287,7 +5283,7 @@ test('deals French directly and lets settings and deck hold switch decks', async
   await expect(page.locator('.hand.player-hand .spcard')).toHaveCount(3)
 })
 
-test('strength guide shows the v3 pocket paper and recovers from the folded peek', async ({ page }, testInfo) => {
+test('strength guide keeps the full rank order and separates the four manilhas', async ({ page }, testInfo) => {
   await page.addInitScript(() => {
     window.localStorage.removeItem('truco.live.strengthGuide.discovery')
   })
@@ -5313,19 +5309,18 @@ test('strength guide shows the v3 pocket paper and recovers from the folded peek
   await expect(page.getByTestId('strength-guide-peek')).toHaveCount(0)
   await expect.poll(async () => guide.evaluate((element) => getComputedStyle(element).animationName)).toBe('none')
   const guideBox = await guide.boundingBox()
-  const deckBox = await page.locator('.ft-deck-slot').boundingBox()
-  if (!guideBox || !deckBox) throw new Error('Missing strength guide or deck geometry.')
-  expect(guideBox.y).toBeLessThanOrEqual(deckBox.y + 24)
-  expect(guideBox.x + guideBox.width).toBeGreaterThanOrEqual(deckBox.x + deckBox.width - 16)
+  if (!guideBox) throw new Error('Missing strength guide geometry.')
+  expect(guideBox.x + guideBox.width / 2).toBeCloseTo(page.viewportSize()!.width / 2, 0)
   await expect(guide).toContainText('Card strength')
   await expect(guide).toContainText('turned A → manilha is 2')
   await expect(guide).toContainText('strongest')
   await expect(guide).toContainText('weakest')
   await expect(guide.locator('.sg3-mcard')).toHaveCount(4)
-  await expect(guide.locator('.sg3-rcard.is-turnup')).toContainText('A')
-  await expect(guide.locator('.sg3-rcard-rank')).toHaveText(['4', '5', '6', '7', 'Q', 'J', 'K', 'A', '3'])
-  await expect(guide.locator('[data-held]')).toHaveCount(3)
-  await expect(guide).toContainText('In your hand')
+  await expect(guide.locator('.sg3-rcard.is-manilha')).toHaveText('2')
+  await expect(guide.locator('.sg3-rcard-rank')).toHaveText(['4', '5', '6', '7', 'Q', 'J', 'K', 'A', '2', '3'])
+  await expect(guide.locator('[data-held]')).toHaveCount(0)
+  await expect(guide).not.toContainText('In your hand')
+  await guide.screenshot({ path: testInfo.outputPath('guide.png') })
   const overflowingGuideElements = await guide.evaluate((element) => {
     const panel = element.getBoundingClientRect()
     const watched = Array.from(element.querySelectorAll(
@@ -5396,6 +5391,28 @@ test('strength guide shows the v3 pocket paper and recovers from the folded peek
   await page.getByTestId('strength-guide-overlay').click({ position: { x: 8, y: 8 } })
   await expect(page.getByTestId('strength-guide-panel')).toHaveCount(0)
 })
+
+for (const deckSystem of ['french', 'spanish']) {
+  test(`strength guide promotes seven on the ${deckSystem} deck at every size`, async ({ page }, info) => {
+    await page.addInitScript(deck => {
+      localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({ deckSystem: deck }))
+    }, deckSystem)
+    const session = buildHeroLeadReadySession()
+    session.state.current_hand!.state.turnup = { rank: '6', suit: 'SPADES' }
+    await mockStaticSession(page, session)
+    await startMockedMatch(page)
+    await page.getByTestId('deck-longpress').click()
+    const guide = page.getByTestId('strength-guide-panel')
+    await expect(guide.locator('.sg3-rcard.is-manilha')).toHaveText('7')
+    await expect(guide.locator(deckSystem === 'spanish' ? '.sg3-mcard .spcard' : '.sg3-mcard .fcard')).toHaveCount(4)
+    for (const [width, height] of [[1280, 820], [390, 844], [320, 568], [568, 320]]) {
+      await page.setViewportSize({ width, height })
+      await page.screenshot({ path: info.outputPath(`guide-${deckSystem}-${width}.png`), animations: 'disabled' })
+      await expect(guide).toBeInViewport({ ratio: 0.99 })
+      await expect(guide.locator('.sg3-mcard').last()).toBeInViewport({ ratio: 1 })
+    }
+  })
+}
 
 test('strength guide tab shortcut yields to an active user gameplay shortcut', async ({ page }) => {
   await page.addInitScript(() => {
@@ -5516,7 +5533,7 @@ test('dragging to the table, another card or back to the start never plays or re
 test.describe('compact touch interactions', () => {
   test.use({ hasTouch: true })
 
-  test('folded corner area plays face up and cancelling the separate picker sends nothing', async ({ page }, info) => {
+  test('face down marks the real hand, keeps Fold and cancels without playing', async ({ page }, info) => {
     await page.setViewportSize({ width: 320, height: 568 })
     await mockHideCardMatch(page)
     await startMockedMatch(page)
@@ -5525,10 +5542,17 @@ test.describe('compact touch interactions', () => {
     const requests = observeSessionActionRequests(page)
     try {
       await control.getByRole('button', { name: 'Face down' }).tap()
-      const card = control.getByRole('button', { name: 'Play Q♠ face down' })
+      const card = page.getByRole('button', { name: 'Play Q♠ face down' })
       await expect(card).toBeVisible()
-      await expect(control.getByRole('group').getByRole('button').last()).toBeInViewport({ ratio: 1 })
-      await page.screenshot({ path: info.outputPath('hidden-320.png') })
+      await expect(control.getByRole('group')).toHaveCount(0)
+      await expect(page.getByTestId('hero-hand-row')).toHaveAttribute('data-face-down-mode', 'true')
+      await expect(page.locator('.td-rail-fold')).toBeEnabled()
+      for (const [width, height] of [[390, 844], [1280, 820], [844, 390], [320, 568]]) {
+        await page.setViewportSize({ width, height })
+        await expect(page.locator('.td-rail-fold')).toBeInViewport({ ratio: 1 })
+        await expect(page.locator('.ft-hide-prompt')).toBeInViewport({ ratio: 1 })
+        await page.screenshot({ path: info.outputPath(`hidden-${width}.png`), animations: 'disabled' })
+      }
       await control.getByRole('button', { name: 'Cancel' }).tap()
       await expect(card).toHaveCount(0)
       expect(requests.actionRequests).toHaveLength(0)
@@ -5537,6 +5561,33 @@ test.describe('compact touch interactions', () => {
       await face.tap({ position: { x: 52, y: 18 } })
       await expectOnlyFaceUpPlayRequest(requests.actionRequests, 'hero-hide-1')
     } finally { requests.dispose() }
+  })
+
+  test('face down works by touch on the real hand with a tap or a pull', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mockHideCardMatch(page)
+    await startMockedMatch(page)
+    await waitForHeroTurn(page)
+    const card = page.getByTestId('hero-hand-slot-0').locator('.card')
+    const touch = await page.context().newCDPSession(page)
+    const requests = observeSessionActionRequests(page)
+    try {
+      const { x, y, width, height } = (await card.boundingBox())!
+      const point = { x: x + width / 2, y: y + height / 2 }
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...point, y: point.y + 58 }] })
+      await expect(card).toHaveClass(/is-hide-armed/)
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+      await expect(card).toHaveClass(/is-face-up/)
+      expect(requests.actionRequests).toHaveLength(0)
+      await page.getByTestId('face-down-control').getByRole('button').tap()
+      await card.tap()
+      await expectOnlyHiddenPlayRequest(requests.actionRequests)
+      expect(requests.actionRequests[0]?.cardId).toBe('hero-hide-1')
+    } finally {
+      requests.dispose()
+      await touch.detach()
+    }
   })
 
   test('compact hero can tap a card to play it', async ({ page }, testInfo) => {
@@ -5707,7 +5758,7 @@ test('inactive hero cards tone down while the empty hero slot stays neutral', as
   await expect(heroPlaceholder).toHaveClass(/hero-slot-placeholder/)
 })
 
-test('face-down picker stages and unstages a hidden card when play-on-hide is turned off', async ({ page }) => {
+test('face-down mode stages and unstages cards when play-on-hide is off', async ({ page }) => {
   await mockHideCardMatch(page)
   await page.goto('/')
   await ensureLauncherReady(page)
@@ -5797,7 +5848,49 @@ test('right-click hide defaults to an immediate hidden play instead of a face-up
   }
 })
 
-test('play-on-hide defaults on and submits the face-down play from the card picker', async ({ page }) => {
+test('face-down mode applies to the card keys and Escape cancels it', async ({ page }) => {
+  await mockHideCardMatch(page)
+  await startMockedMatch(page)
+  await waitForHeroTurn(page)
+  const button = page.getByTestId('face-down-control').getByRole('button')
+  const requests = observeSessionActionRequests(page)
+  try {
+    await button.click()
+    await page.keyboard.press('Escape')
+    await expect(button).toHaveAttribute('aria-pressed', 'false')
+    await button.click()
+    await page.keyboard.press('1')
+    await expectOnlyHiddenPlayRequest(requests.actionRequests)
+    expect(requests.actionRequests[0]?.cardId).toBe('hero-hide-1')
+  } finally { requests.dispose() }
+})
+
+test('pulling a card down previews it, sliding back cancels and releasing commits once', async ({ page }) => {
+  await mockHideCardMatch(page)
+  await startMockedMatch(page)
+  await waitForHeroTurn(page)
+  const card = page.getByTestId('hero-hand-slot-0').locator('.card')
+  const requests = observeSessionActionRequests(page)
+  try {
+    const { x, y, width, height } = (await card.boundingBox())!
+    const move = (dy: number) => page.mouse.move(x + width / 2, y + height / 2 + dy, { steps: 6 })
+    await move(0)
+    await page.mouse.down()
+    await move(56)
+    await expect(card).toHaveClass(/is-hide-armed/)
+    await move(0)
+    await page.mouse.up()
+    await expect(card).toHaveClass(/is-face-up/)
+    expect(requests.actionRequests).toHaveLength(0)
+    await page.mouse.down()
+    await move(56)
+    await page.mouse.up()
+    await expectOnlyHiddenPlayRequest(requests.actionRequests)
+    expect(requests.actionRequests[0]?.cardId).toBe('hero-hide-1')
+  } finally { requests.dispose() }
+})
+
+test('play-on-hide defaults on and plays the actual card face down', async ({ page }) => {
   await mockHideCardMatch(page)
   await page.goto('/')
   await ensureLauncherReady(page)

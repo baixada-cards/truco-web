@@ -97,11 +97,7 @@
   background: rgba(120,85,56,0.25);
 }
 
-.td-rail-settings {
-  flex: 0 0 auto;
-}
-
-.td-rail-settings-sep {
+.td-rail-study-sep {
   height: 38px;
 }
 
@@ -170,7 +166,7 @@
   padding: 10px 12px 9px;
 }
 
-.td-rail-inner.is-answering:has(.td-rail-settings, .td-rail-study) {
+.td-rail-inner.is-answering:has(.td-rail-study) {
   grid-template-columns: 1fr minmax(0, min(544px, 100% - 240px)) 1fr;
   padding-inline: 0;
 }
@@ -343,7 +339,7 @@
   }
 }
 
-/* The separate picker keeps the entire card face a normal play target. */
+/* Keep all actions in place when the hand switches to face-down play. */
 .td-rail-section-left { flex: 1; }
 .td-rail-slot-legal { min-width: 68px; }
 .td-rail .td-rail-slot-label { white-space: nowrap; }
@@ -366,35 +362,19 @@
   transform: rotate(9deg);
   font-size: 18px;
 }
-.td-hide-toggle[aria-expanded=true] .td-hide-back { transform: none; }
-.td-hide-choices { display: flex; gap: 8px; }
-.td-hide-choices button {
-  width: 48px;
-  height: 60px;
-  display: grid;
-  align-content: center;
-  border-radius: 4px;
-  background-color: #f8e9c9;
-  background-image: var(--paper-surface-image, none);
-  outline: 1px solid #8a572b79;
-  outline-offset: -4px;
-  font: 600 22px/1.1 var(--ts-font-serif);
-  color: #2f1f14;
-  cursor: pointer;
+.td-hide-toggle[aria-pressed=true] .td-hide-back {
+  transform: none;
+  background: #842e20;
+  color: #ffedce;
+  outline-color: #f1ca91;
+  box-shadow: 0 0 0 2px #edcc95, 0 0 18px #e896544d;
 }
-.td-hide-choices button[data-suit="DIAMONDS"] { color: #895300; }
-.td-hide-choices button[data-suit="HEARTS"] { color: #922719; }
-.td-hide-choices button[data-suit="CLUBS"] { color: #365429; }
-.td-hide-choices small { font: 600 10px/1.2 var(--ts-font-sans); color: #411c10; }
-.td-hide-choices button:is(:hover, :focus-visible) { outline: 2px solid #c67232; }
 .td-hide button:focus-visible { box-shadow: 0 0 0 2px #ffecbd; }
 
 @media (max-width: 540px) {
   .td-rail .td-rail-inner:not(.is-answering) { padding-inline: 12px; }
   .td-rail .td-rail-section-left { gap: 8px; }
   .td-rail-slot-legal { min-width: 60px; }
-  .td-rail:has(.td-hide-choices) .td-rail-section-right,
-  .td-rail:has(.td-hide-choices) .td-rail-slot-legal { display: none; }
   .td-rail:has(.td-hide) .td-hide { order: -1; }
 }
 

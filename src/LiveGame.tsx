@@ -4591,6 +4591,24 @@ export default function LiveGame() {
     canPlayFaceDown: Boolean(heroCardAffordances[index]?.canPlayFaceDown),
   }))
 
+  // Arm only this decision. A new snapshot must never inherit a hidden play.
+  const [hideForSession, setHideForSession] = useState<typeof session>(null)
+  const canHide = heroCardAffordances.some(card => card?.canPlayFaceDown) &&
+    !responses && !stakeAcceptTransitionActive
+  const faceDownMode = canHide && hideForSession != null && hideForSession === session
+  useEffect(() => {
+    if (!hideForSession) return
+    if (!faceDownMode || settingsDrawerOpen || strengthGuideOpen || pendingNewMatchRequest) {
+      setHideForSession(null)
+      return
+    }
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setHideForSession(null)
+    }
+    document.addEventListener('keydown', cancel)
+    return () => document.removeEventListener('keydown', cancel)
+  }, [hideForSession, faceDownMode, settingsDrawerOpen, strengthGuideOpen, pendingNewMatchRequest])
+
   const submitHeroCardAction = useCallback(
     (
       cardId: string,
@@ -4665,6 +4683,7 @@ export default function LiveGame() {
   }, [playSound, primeSound])
 
   const handleHideCardChoice = useCallback((cardId: string) => {
+    setHideForSession(null)
     if (gamePreferences.hideCardPlaysImmediately) {
       const didSubmit = submitHeroCardAction(cardId, 'play_face_down', { faceDownSound: 'suppress' })
       if (didSubmit) {
@@ -4676,6 +4695,8 @@ export default function LiveGame() {
     playStagedHideSound()
     toggleStagedFaceDownCard(cardId)
   }, [gamePreferences.hideCardPlaysImmediately, playStagedHideSound, submitHeroCardAction, toggleStagedFaceDownCard])
+
+  const selectHeroCard = faceDownMode ? handleHideCardChoice : submitHeroCardAction
 
   const {
     shortcutCaptureAction, setShortcutCaptureAction, shortcutSheetOpen, openShortcutSheet, closeShortcutSheet,
@@ -4705,7 +4726,7 @@ export default function LiveGame() {
     act,
     assignShortcut,
     handleHideCardChoice,
-    submitHeroCardAction,
+    submitHeroCardAction: selectHeroCard,
     toggleStrengthGuide,
     closeStrengthGuide,
   })
@@ -4920,7 +4941,10 @@ export default function LiveGame() {
                   scoreNumberRefs={scoreNumberRefs}
                   scoreCelebration={scoreCelebration}
                   onSettingsClick={toggleSettingsDrawer}
+                  onMainMenu={isPending || isAutoStartingHand ? undefined : mainMenu}
                   settingsOpen={settingsDrawerOpen}
+                  faceDownMode={faceDownMode}
+                  playOnHide={gamePreferences.hideCardPlaysImmediately}
                   settingsAlert={Boolean(matchStartBlocked || selectedProviderLoadIssue)}
                   opponentName={opponentName}
                   opponent={opponent}
@@ -4965,7 +4989,9 @@ export default function LiveGame() {
                       layoutMoveDurationS={layoutMoveDurationS}
                       manilhaRank={heroManilhaRank}
                       playerSlotRefs={playerSlotRefs}
-                      submitHeroCardAction={submitHeroCardAction}
+                      faceDownMode={faceDownMode}
+                      playOnHide={gamePreferences.hideCardPlaysImmediately}
+                      submitHeroCardAction={selectHeroCard}
                       handleHideCardChoice={handleHideCardChoice}
                     />
                   }
@@ -4978,11 +5004,8 @@ export default function LiveGame() {
                           setVisibleMatchWinner(matchWinner)
                         },
                       } : null}
-                      faceDownCards={visibleHeroCards.flatMap((card, index) => card && heroCardAffordances[index]?.canPlayFaceDown
-                        ? [{ ...card, staged: stagedFaceDownCardIds.has(card.id) }] : [])}
-                      deckSystem={deckSystem}
-                      playImmediately={gamePreferences.hideCardPlaysImmediately}
-                      onHide={handleHideCardChoice}
+                      faceDownMode={faceDownMode}
+                      onToggleFaceDown={canHide ? () => setHideForSession(faceDownMode ? null : session) : null}
                       responses={responses}
                       shortcuts={gamePreferences.shortcutsEnabled ? gamePreferences.shortcuts : null}
                       onShowShortcuts={openShortcutSheet}
@@ -4995,11 +5018,6 @@ export default function LiveGame() {
                       stakeFx={stakeFx}
                       decisionSummary={decisionSummary}
                       decisionFxLabel={decisionFxLabel}
-                      settingsButton={!scorepadRailVisible ? {
-                        isOpen: settingsDrawerOpen,
-                        hasAlert: Boolean(matchStartBlocked || selectedProviderLoadIssue),
-                        onClick: toggleSettingsDrawer,
-                      } : null}
                       studyButton={!scorepadRailVisible ? studyButton : null}
                     />
                   }
@@ -5008,7 +5026,6 @@ export default function LiveGame() {
               <StrengthGuidePanel
                 open={strengthGuideOpen && strengthGuideAvailable}
                 turnup={strengthGuidePanelTurnup}
-                hand={visibleHeroCards.flatMap((card, i) => card && !heroDealSlotsFaceDown[i] && card.id !== heroPlayOverlay?.cardId ? [card] : [])}
                 deckSystem={deckSystem}
                 pulse={strengthGuidePulse}
                 peekPortalRef={turnupRef}
