@@ -344,3 +344,22 @@
   .td-rail:has(.td-hide-choices) .td-rail-slot-legal { display: none; }
   .td-rail:has(.td-hide) .td-hide { order: -1; }
 }
+
+.td-finished {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+}
+
+.td-rail .td-finished button {
+  padding: 8px clamp(10px, 3vw, 30px);
+  min-height: 44px;
+  color: #f3ddb9;
+  font: 600 clamp(18px, 4vw, 25px)/1.15 var(--font-serif, serif);
+  cursor: pointer;
+}
+
+.td-finished button + button { border-left: 1px solid #d1ad7359; }
+.td-finished button:hover { color: #fff7e5; }
+.td-finished button:focus-visible { outline: 1px solid currentColor; }

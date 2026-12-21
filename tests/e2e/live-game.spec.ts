@@ -7295,3 +7295,158 @@ test('short windows keep the response, player cards and stake in reach', async (
     await page.screenshot({ path: info.outputPath(`response-${width}.png`), animations: 'disabled' })
   }
 })
+
+test('revisiting a finished table offers a way home and no quit warning', async ({ page }, info) => {
+  const session = buildFinishedMatchSession({ winner: 1, heroScore: 11, villainScore: 12 })
+  await mockStaticSession(page, { ...session, botKind: 'zeca' })
+  await startMockedMatch(page)
+  const result = page.getByTestId('match-complete-overlay')
+  await expect(result).toBeVisible()
+  await result.click({ position: { x: 4, y: 4 } })
+  await expect(result).toHaveCount(0)
+  await expect(page.locator('.scorepad-match-point-chip')).toHaveCount(0)
+  await openSettingsDrawer(page)
+  await page.getByTestId('live-game-new-match-button').click()
+  const setup = page.getByTestId('live-game-new-match-confirmation')
+  await expect(setup).toBeVisible()
+  await page.screenshot({ path: info.outputPath('after-match-setup.png') })
+  await expect(setup).not.toContainText(/quit match|in progress|keep playing/i, { timeout: 1000 })
+  await expect(setup.getByRole('button', { name: 'Start match' })).toBeVisible()
+  await setup.getByRole('button', { name: 'Cancel' }).click()
+  const rail = page.getByTestId('live-decision-panel')
+  for (const [width, height] of [[1280, 800], [320, 568], [390, 844]]) {
+    await page.setViewportSize({ width, height })
+    await expect(rail.getByRole('button', { name: 'Main menu' })).toBeInViewport({ ratio: 1 })
+    await expect(rail.getByRole('button', { name: 'View result' })).toBeInViewport({ ratio: 1 })
+    await page.screenshot({ path: info.outputPath(`revisit-${width}.png`), animations: 'disabled' })
+  }
+  await rail.getByRole('button', { name: 'View result' }).click()
+  await expect(result).toContainText('You lost')
+  await page.keyboard.press('Escape')
+  await rail.getByRole('button', { name: 'Main menu' }).click()
+  await expect(page.getByTestId('live-game-launcher-screen')).toBeVisible()
+  await expect(page.getByTestId('launcher-resume')).toHaveCount(0)
+})
+
+test('shortcut sheet follows keyboard assignments and blocks play underneath', async ({ page }, info) => {
+  const session = buildHeroLeadReadySession()
+  await mockStaticSession(page, session)
+  await startMockedMatch(page)
+  await waitForMotionOverlaysToSettle(page)
+  const observer = observeSessionActionRequests(page)
+  const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+  try {
+    await page.keyboard.press('Shift+Slash')
+    await expect(sheet).toBeVisible()
+    await expect(sheet.locator('kbd')).toHaveText(['1', '2', '3', 'A', 'S', 'D', 'Q', 'W', 'E', 'Tab', '?', 'Esc'])
+    await page.keyboard.press('1')
+    await page.keyboard.press('q')
+    await page.keyboard.press('Tab')
+    await expect(page.getByTestId('strength-guide-panel')).toBeHidden()
+    await expect(sheet).toBeVisible()
+    await info.attach('keys', { body: await sheet.ariaSnapshot(), contentType: 'text/plain' })
+    await page.screenshot({ path: info.outputPath('shortcuts.png') })
+    await page.keyboard.press('?')
+    await expect(sheet).toBeHidden()
+    expect(observer.actionRequests).toHaveLength(0)
+    await openSettingsDrawer(page)
+    await openSettingsSection(page, 'shortcuts')
+    await page.getByTestId('live-shortcut-play_card_1').click()
+    await page.keyboard.press('z')
+    await page.getByTestId('live-shortcut-toggle_shortcuts').click()
+    await page.keyboard.press('h')
+    await closeSettingsDrawer(page)
+    await page.keyboard.press('?')
+    await expect(sheet).toBeHidden()
+    await page.keyboard.press('h')
+    await expect(sheet.locator('kbd').first()).toHaveText('Z')
+    await expect(sheet.locator('kbd').nth(10)).toHaveText('H')
+    await page.setViewportSize({ width: 320, height: 568 })
+    await page.screenshot({ path: info.outputPath('keys-phone.png') })
+    await page.keyboard.press('Escape')
+    await expect(sheet).toBeHidden()
+    await page.keyboard.press('h')
+    await sheet.getByRole('button', { name: /close/i }).click()
+    await expect(sheet).toBeHidden()
+    expect(observer.actionRequests).toHaveLength(0)
+  } finally {
+    observer.dispose()
+  }
+})
+
+test('pulling the stake back cancels safely, then releasing it down folds once', async ({ page }, info) => {
+  const initialSession = buildStakeFxScenarioSession({
+    matchId: 'stake-pull', handValue: 1, currentPlayer: 0,
+    pendingRaise: { raised_by: 1, to: 3, previous_value: 1 },
+    legalActions: [{ type: 'accept_raise' }, { type: 'fold' }, { type: 'raise', to: 6 }],
+  })
+  initialSession.botKind = 'zeca'
+  await mockStakeFxScenario(page, { initialSession, nextSessionsByAction: {} })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/en?match=stake-pull')
+  const peg = page.getByTestId('live-stake-indicator')
+  await expect(peg).toContainText('Pull to fold')
+  await expect(peg).toHaveAccessibleName('Accept raise')
+  await waitForMotionOverlaysToSettle(page)
+  await page.screenshot({ path: info.outputPath('stake-rest.png') })
+  const observer = observeSessionActionRequests(page)
+  const rect = await peg.boundingBox()
+  if (!rect) throw new Error('Missing stake')
+  const x = rect.x + rect.width / 2
+  const y = rect.y + rect.height / 2
+  try {
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x, y + 56, { steps: 8 })
+    await expect(peg).toContainText('Release to fold')
+    await page.screenshot({ path: info.outputPath('stake-pull.png') })
+    await page.mouse.move(x, y, { steps: 8 })
+    await expect(peg).toContainText('Release to cancel')
+    await page.mouse.up()
+    await expect(peg).toContainText('Pull to fold')
+    await page.mouse.down()
+    await page.mouse.move(x, y + 25, { steps: 4 })
+    await page.mouse.up()
+    await expect(peg).toContainText('Pull to fold')
+    expect(observer.actionRequests).toHaveLength(0)
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x, y + 58, { steps: 7 })
+    await expect(peg).toContainText('Release to fold')
+    await page.mouse.up()
+    await expect.poll(() => observer.actionRequests.map(a => a.type)).toEqual(['fold'])
+  } finally {
+    observer.dispose()
+  }
+})
+
+for (const method of ['touch', 'right-click'] as const) {
+  test(`stake folds an eleven hand with ${method}`, async ({ page }) => {
+    const initialSession = buildStakeFxScenarioSession({
+      matchId: 'stake-eleven', currentPlayer: 0, handValue: 1,
+      score: { '0': 11, '1': 10 }, pendingDecision: { type: 'mao_de_onze', player: 0 },
+      legalActions: [{ type: 'accept_eleven' }, { type: 'fold_eleven' }],
+    })
+    await mockStakeFxScenario(page, { initialSession, nextSessionsByAction: {} })
+    await page.goto('/en?match=stake-eleven')
+    const peg = page.getByTestId('live-stake-indicator')
+    await expect(peg).toContainText('Pull to fold')
+    const request = page.waitForRequest('**/actions')
+    if (method === 'touch') {
+      const rect = await peg.boundingBox()
+      if (!rect) throw new Error('Missing stake')
+      const cdp = await page.context().newCDPSession(page)
+      const touch = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [touch] })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...touch, y: touch.y + 54 }] })
+      await expect(peg).toContainText('Release to fold')
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await cdp.detach()
+    } else {
+      await peg.hover()
+      await expect(peg.getByText('Right-click to fold')).toBeVisible()
+      await peg.click({ button: 'right' })
+    }
+    expect((await request).postDataJSON().action).toEqual({ type: 'fold_eleven' })
+  })
+}

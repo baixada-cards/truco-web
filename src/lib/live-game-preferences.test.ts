@@ -107,6 +107,7 @@ test('preferences persist and reload shortcut settings', () => {
         accept_raise: 'W',
         decline_raise: 'E',
         toggle_strength_guide: 'Tab',
+        toggle_shortcuts: '?',
       },
     })
 

@@ -1,0 +1,103 @@
+.key-sheet {
+  position: fixed;
+  inset: 0;
+  width: min(450px, 94vw);
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  color: #392311;
+  background: #f5e7cb;
+  box-shadow: 0 14px 56px #10060099;
+  font: 500 15px/1.3 var(--font-sans, sans-serif);
+  overscroll-behavior: contain;
+}
+
+.key-sheet::backdrop { background: #13070495; }
+
+.key-sheet-paper {
+  padding: 24px clamp(16px, 5vw, 36px);
+  background: radial-gradient(ellipse at 50% 30%, #fff8e6aa, #b28b521f);
+  border: 4px double #946c3c70;
+}
+
+.key-sheet button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 44px;
+  height: 44px;
+  font-size: 25px;
+  border: none;
+  background: none;
+  color: #823720;
+  cursor: pointer;
+}
+
+.key-sheet button:focus-visible { outline: 1px solid; outline-offset: -6px; }
+
+.key-sheet h2 {
+  font: italic 600 clamp(26px, 6vw, 36px)/1.1 var(--font-serif, serif);
+  text-align: center;
+  margin: 0 20px 16px;
+}
+
+.key-sheet table { width: 100%; border-collapse: collapse; }
+.key-sheet th { text-align: left; font-weight: 500; }
+.key-sheet td, .key-sheet th:not(:first-child) { text-align: center; width: 18%; }
+.key-sheet td { padding-block: 4px; }
+
+.key-sheet thead {
+  color: #805533;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+}
+
+.key-sheet dl, .key-sheet footer {
+  margin: 12px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid #875b334d;
+}
+
+.key-sheet .sheet-row {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 38px;
+}
+
+.key-sheet dt::first-letter { text-transform: uppercase; }
+.key-sheet dd { margin: 0; }
+
+.key-sheet kbd {
+  display: inline-block;
+  min-width: 34px;
+  padding: 4px 7px;
+  text-align: center;
+  border-radius: 4px;
+  border: 1px solid #8357358c;
+  background: #fff9eb;
+  box-shadow: 0 2px 0 #b4956e;
+  font: 600 15px/1.2 var(--font-sans, sans-serif);
+  overflow-wrap: anywhere;
+}
+
+.key-sheet footer {
+  color: #785334;
+  text-align: center;
+  font-size: 13px;
+}
+
+.app-shell[data-compact-play="true"] .key-sheet footer { display: none; }
+
+@media (max-width: 500px), (max-height: 600px) {
+  .key-sheet { font-size: 14px; }
+  .key-sheet-paper { padding-block: 14px; }
+  .key-sheet .sheet-row { min-height: 34px; }
+  .key-sheet h2 { margin-bottom: 10px; }
+  .key-sheet kbd { min-width: 29px; padding: 3px; font-size: 14px; }
+}

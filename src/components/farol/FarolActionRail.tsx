@@ -106,6 +106,7 @@ function DecisionStrip({ choices, disabled, onAct }: {
 }
 
 export function FarolActionRail({
+  finished,
   responses,
   disabled,
   displayedStake,
@@ -120,6 +121,7 @@ export function FarolActionRail({
   studyButton,
   ...hiddenPlay
 }: HiddenPlayProps & {
+  finished: { mainMenu: () => void; viewResult: () => void } | null
   responses: DecisionChoice[] | null
   disabled: boolean
   displayedStake: number
@@ -139,13 +141,15 @@ export function FarolActionRail({
 }) {
   const t = useTranslations('Live.actions')
   const foldDisabled = disabled || !concedeHandAction
+  const menu = useTranslations('Live.roster')
+  const result = useTranslations('Live.result')
   return (
     <div
       className="td-rail"
       data-testid="live-decision-panel"
       data-stake-fx-action={stakeFx?.action ?? ''}
       data-stake-fx-actor={stakeFx?.actor ?? ''}
-      aria-label={t('decision')}
+      aria-label={finished ? result('complete') : t('decision')}
       aria-busy={isPending}
     >
       <span className="td-rail-status">{decisionSummary}</span>
@@ -155,7 +159,12 @@ export function FarolActionRail({
         </span>
       )}
       <div className={responses ? 'td-rail-inner is-answering' : 'td-rail-inner'}>
-        {responses ? (
+        {finished ? (
+          <div className="td-finished">
+            <button type="button" onClick={finished.mainMenu}><span aria-hidden="true">← </span>{menu('mainMenu')}</button>
+            <button type="button" onClick={finished.viewResult}>{result('view')}</button>
+          </div>
+        ) : responses ? (
           <DecisionStrip choices={responses} disabled={disabled} onAct={onAct} />
         ) : (
           <div className="td-rail-section td-rail-section-left">
@@ -176,7 +185,7 @@ export function FarolActionRail({
           </div>
         )}
         <div className="td-rail-section td-rail-section-right">
-          {!responses && (
+          {!finished && !responses && (
             <button
               type="button"
               className="td-rail-fold"
@@ -192,7 +201,7 @@ export function FarolActionRail({
           )}
           {(settingsButton || studyButton) && (
             <>
-              {!responses && <div className="td-rail-sep td-rail-settings-sep" />}
+              {!finished && !responses && <div className="td-rail-sep td-rail-settings-sep" />}
               {studyButton && (
                 <FarolStudyButton
                   className="td-rail-study"

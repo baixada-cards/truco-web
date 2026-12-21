@@ -9,6 +9,7 @@ export type LiveShortcutAction =
   | 'accept_raise'
   | 'decline_raise'
   | 'toggle_strength_guide'
+  | 'toggle_shortcuts'
 
 export type LiveShortcutMap = Record<LiveShortcutAction, string>
 
@@ -23,9 +24,10 @@ export const DEFAULT_LIVE_SHORTCUTS: LiveShortcutMap = {
   accept_raise: 'W',
   decline_raise: 'E',
   toggle_strength_guide: 'Tab',
+  toggle_shortcuts: '?',
 }
 
-const PREVIOUS_SOUND_POLISH_DEFAULTS: Omit<LiveShortcutMap, 'toggle_strength_guide'> = {
+const PREVIOUS_SOUND_POLISH_DEFAULTS: Omit<LiveShortcutMap, 'toggle_strength_guide' | 'toggle_shortcuts'> = {
   play_card_1: '1',
   play_card_2: '2',
   play_card_3: '3',
@@ -58,6 +60,7 @@ export const LIVE_SHORTCUT_ACTIONS: LiveShortcutAction[] = [
   'accept_raise',
   'decline_raise',
   'toggle_strength_guide',
+  'toggle_shortcuts',
 ]
 
 export const LIVE_SHORTCUT_LABELS: Record<LiveShortcutAction, string> = {
@@ -71,6 +74,7 @@ export const LIVE_SHORTCUT_LABELS: Record<LiveShortcutAction, string> = {
   accept_raise: 'Accept',
   decline_raise: 'Fold / Decline',
   toggle_strength_guide: 'Toggle Manilhas Guide',
+  toggle_shortcuts: 'Show shortcuts',
 }
 
 function canonicalizeShortcutToken(token: string) {
@@ -84,6 +88,7 @@ export function buildDefaultLiveShortcutMap(): LiveShortcutMap {
 }
 
 export function normalizeLiveShortcutKey(key: string) {
+  if (key === 'Shift+?' || key === 'Shift+/') return '?'
   return key
     .split('+')
     .map((token) => canonicalizeShortcutToken(token.trim()))
@@ -102,6 +107,8 @@ function getShortcutBaseKey(key: string, code?: string) {
 export function getLiveShortcutFromKeyboardEvent(
   event: Pick<KeyboardEvent, 'key' | 'code' | 'shiftKey'>,
 ) {
+  // The question mark can live on Slash, a number key or its own key.
+  if (event.key === '?') return '?'
   const baseKey = getShortcutBaseKey(event.key, event.code)
   if (['Shift', 'Control', 'Alt', 'Meta'].includes(baseKey)) return null
 
@@ -114,7 +121,6 @@ export function getLiveShortcutFromKeyboardEvent(
 export function sanitizeLiveShortcutMap(value: unknown): LiveShortcutMap {
   const defaults = buildDefaultLiveShortcutMap()
   const shortcutSource = value && typeof value === 'object' ? (value as Partial<LiveShortcutMap>) : {}
-  const hasStoredStrengthGuideShortcut = typeof shortcutSource.toggle_strength_guide === 'string'
 
   const looksLikeLegacyShortcutDefaults =
     shortcutSource.raise_stake === LEGACY_DEFAULT_SHORTCUTS.raise_stake &&
@@ -142,14 +148,10 @@ export function sanitizeLiveShortcutMap(value: unknown): LiveShortcutMap {
     return typeof rawValue === 'string' && normalizeLiveShortcutKey(rawValue) === PREVIOUS_SOUND_POLISH_DEFAULTS[action]
   })
 
-  if (!hasStoredStrengthGuideShortcut) {
-    const tabIsAlreadyAssigned = LIVE_SHORTCUT_ACTIONS.some((action) => (
-      action !== 'toggle_strength_guide' &&
-      nextShortcuts[action] === defaults.toggle_strength_guide
-    ))
-
-    if (tabIsAlreadyAssigned) {
-      nextShortcuts.toggle_strength_guide = ''
+  for (const added of ['toggle_strength_guide', 'toggle_shortcuts'] as const) {
+    if (typeof shortcutSource[added] === 'string') continue
+    if (LIVE_SHORTCUT_ACTIONS.some(action => action !== added && nextShortcuts[action] === defaults[added])) {
+      nextShortcuts[added] = ''
     }
   }
 

@@ -100,6 +100,7 @@ import {
   LiveNewMatchConfirmDialog,
 } from './components/live/LiveMatchOverlays'
 import { LiveSettingsDrawer } from './components/live/LiveSettingsDrawer'
+import { ShortcutSheet } from './components/live/ShortcutSheet'
 import { FarolTable } from './components/farol/FarolTable'
 import { DeckCard } from './components/farol/DeckCard'
 import { LiveHeroHand, LiveVillainHand } from './components/live/LiveHand'
@@ -1301,6 +1302,7 @@ export default function LiveGame() {
   const [visibleMatchWinner, setVisibleMatchWinner] = useState<Seat | null>(null)
   const [chooseOpponent, setChooseOpponent] = useState(false)
   const [dismissedMatchResultKey, setDismissedMatchResultKey] = useState<string | null>(null)
+  const soundedResult = useRef<string | null>(null)
   const [usePostPayoffNextHandDelay, setUsePostPayoffNextHandDelay] = useState(false)
   const [stagedFaceDownCardIds, setStagedFaceDownCardIds] = useState<Set<string>>(() => new Set<string>())
   const [resolvedRoundPreview, setResolvedRoundPreview] = useState<ResolvedRoundPreview | null>(null)
@@ -3293,6 +3295,7 @@ export default function LiveGame() {
       isResolvedRoundPreviewActive ||
       stakeAcceptTransitionActive
     ) return null
+    if (humanElevenDecisionPending) return grouped?.foldEleven ?? null
     if (!humanRaiseDecisionPending) return null
     return grouped?.fold ?? null
   })()
@@ -3325,7 +3328,8 @@ export default function LiveGame() {
   const pendingNewMatchConfirmLabel = pendingNewMatchRequest?.fromMenu
     ? pendingNewMatchRequest.learn ? tLearn('practice') : tLearn('playName', { name: tBot(`kind.${selectedBotKind}.label`) })
     : tNewMatch('confirm')
-  const pendingNewMatchLiveStatus = pendingNewMatchRequest?.fromMenu ?? (pendingNewMatchRequest && session
+  const setupAfterResult = !pendingNewMatchRequest?.fromMenu && matchWinner != null
+  const pendingNewMatchLiveStatus = pendingNewMatchRequest?.fromMenu ?? (pendingNewMatchRequest && session && !setupAfterResult
     ? {
         youScore: heroScore,
         themScore: villainScore,
@@ -3786,9 +3790,10 @@ export default function LiveGame() {
   ])
 
   useEffect(() => {
-    if (visibleMatchWinner == null || session == null) return
+    if (visibleMatchWinner == null || session == null || matchResultKey === soundedResult.current) return
+    soundedResult.current = matchResultKey
     playSound(visibleMatchWinner === session.humanPlayer ? 'match_win' : 'match_lose')
-  }, [visibleMatchWinner, session, playSound])
+  }, [visibleMatchWinner, session, playSound, matchResultKey])
 
   useEffect(() => {
     if (visibleMatchWinner == null) return
@@ -4688,7 +4693,7 @@ export default function LiveGame() {
     toggleStagedFaceDownCard(cardId)
   }, [gamePreferences.hideCardPlaysImmediately, playStagedHideSound, submitHeroCardAction, toggleStagedFaceDownCard])
 
-  const { shortcutCaptureAction, setShortcutCaptureAction } = useLiveShortcuts({
+  const { shortcutCaptureAction, setShortcutCaptureAction, shortcutSheetOpen, closeShortcutSheet } = useLiveShortcuts({
     shortcutsEnabled: gamePreferences.shortcutsEnabled,
     shortcuts: gamePreferences.shortcuts,
     hideCardPlaysImmediately: gamePreferences.hideCardPlaysImmediately,
@@ -4703,6 +4708,8 @@ export default function LiveGame() {
     settingsDrawerOpen,
     strengthGuideAvailable,
     gameShortcutsBlocked: Boolean(
+      !session ||
+      sessionFailure ||
       pendingNewMatchRequest ||
       displayedMatchCompleteWinner != null ||
       settingsDrawerOpen ||
@@ -4713,6 +4720,7 @@ export default function LiveGame() {
     handleHideCardChoice,
     submitHeroCardAction,
     toggleStrengthGuide,
+    closeStrengthGuide,
   })
 
   useEffect(() => {
@@ -4976,6 +4984,13 @@ export default function LiveGame() {
                   }
                   decisionRailSlot={
                     <FarolActionRail
+                      finished={matchResultKey != null && dismissedMatchResultKey === matchResultKey ? {
+                        mainMenu,
+                        viewResult: () => {
+                          setDismissedMatchResultKey(null)
+                          setVisibleMatchWinner(matchWinner)
+                        },
+                      } : null}
                       faceDownCards={visibleHeroCards.flatMap((card, index) => card && heroCardAffordances[index]?.canPlayFaceDown
                         ? [{ ...card, staged: stagedFaceDownCardIds.has(card.id) }] : [])}
                       deckSystem={deckSystem}
@@ -5018,6 +5033,13 @@ export default function LiveGame() {
         )}
         </div>
 
+        {shortcutSheetOpen && (
+          <ShortcutSheet
+            shortcuts={gamePreferences.shortcuts}
+            immediate={gamePreferences.hideCardPlaysImmediately}
+            onClose={closeShortcutSheet}
+          />
+        )}
         {settingsDrawerOpen && (
           <LiveSettingsDrawer
             mainMenu={mainMenu}
@@ -5258,6 +5280,7 @@ export default function LiveGame() {
           setOverlayMenuOpen={setOverlayMenuOpen}
           setOverlayMenuRef={setOverlayMenuRef}
           fromMenu={Boolean(pendingNewMatchRequest.fromMenu)}
+          setupAfterResult={setupAfterResult}
           pendingNewMatchSubtitle={pendingNewMatchSubtitle}
           pendingNewMatchTitle={pendingNewMatchTitle}
           pendingNewMatchCopy={pendingNewMatchCopy}

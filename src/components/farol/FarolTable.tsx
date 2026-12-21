@@ -445,7 +445,7 @@ export function FarolTable({
   const [stakeRefuseDrag, setStakeRefuseDrag] = useState(idleStakePegRefuseDrag)
   const [lampRaiseFxClass, setLampRaiseFxClass] = useState('')
   const [deckSwitchFx, setDeckSwitchFx] = useState<DeckSwitchFx | null>(null)
-  const stakeRefusePointerRef = useRef<{ pointerId: number; startX: number; startY: number } | null>(null)
+  const stakeRefusePointerRef = useRef<{ pointerId: number; startX: number; startY: number; moved: boolean } | null>(null)
   const suppressStakeClickRef = useRef(false)
   const deckSwitchRunIdRef = useRef(0)
   const deckSwitchTimeoutsRef = useRef<number[]>([])
@@ -519,6 +519,11 @@ export function FarolTable({
         '--ft-stake-refuse-drag-y': `${stakeRefuseDrag.offsetY}px`,
       } as CSSProperties)
     : undefined
+  const pullCaption = stakeRefuseDrag.isArmed
+    ? tActions('releaseFold')
+    : stakeRefuseDrag.isDragging && stakeRefuseDrag.offsetY === 0
+      ? tActions('releaseCancel')
+      : tActions('pullFold')
   const stakeContent = (
     <>
       <Peg
@@ -530,6 +535,12 @@ export function FarolTable({
         <div className="ft-stake-caption-group">
           {stakeCaption && <div className="ft-stake-caption">{stakeCaption}</div>}
           {stakeSubcaption && <div className="ft-stake-whose">{stakeSubcaption}</div>}
+          {stakeRefuseActionable && (
+            <span className="ft-stake-pull" aria-hidden="true">
+              <span className="ft-stake-pull-label">{!stakeRefuseDrag.isDragging && '↓ '}{pullCaption}</span>
+              {!stakeRefuseDrag.isDragging && <span className="ft-stake-mouse">{tActions('rightFold')}</span>}
+            </span>
+          )}
         </div>
       )}
       {stakeCalloutText && (
@@ -549,11 +560,6 @@ export function FarolTable({
           {stakeFxLiveBadge}
         </div>
       )}
-      {stakeRefuseActionable && (
-        <span className="ft-stake-refuse-zone" aria-hidden="true">
-          {stakeRefuseActionLabel}
-        </span>
-      )}
     </>
   )
   const clearStakeRefuseDrag = useCallback(() => {
@@ -561,17 +567,12 @@ export function FarolTable({
     setStakeRefuseDrag(idleStakePegRefuseDrag)
   }, [])
 
-  const suppressNextStakeClick = useCallback(() => {
-    suppressStakeClickRef.current = true
-    window.setTimeout(() => {
-      suppressStakeClickRef.current = false
-    }, 0)
-  }, [])
-
   const handleStakePointerDown = useCallback((event: ReactPointerEvent<HTMLElement>) => {
-    if (!stakeRefuseActionable || event.button !== 0) return
+    if (!stakeRefuseActionable || !event.isPrimary || event.button !== 0) return
 
+    suppressStakeClickRef.current = false
     stakeRefusePointerRef.current = {
+      moved: false,
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
@@ -585,8 +586,10 @@ export function FarolTable({
     if (!pointer || pointer.pointerId !== event.pointerId) return
 
     const drag = resolveStakePegRefuseDrag(event.clientX - pointer.startX, event.clientY - pointer.startY)
-    if (drag.isDragging) event.preventDefault()
-    setStakeRefuseDrag(drag)
+    // Returning to the socket cancels the pull, even within tap distance.
+    if (drag.isDragging) pointer.moved = true
+    if (pointer.moved) event.preventDefault()
+    setStakeRefuseDrag({ ...drag, isDragging: pointer.moved })
   }, [])
 
   const handleStakePointerEnd = useCallback((event: ReactPointerEvent<HTMLElement>) => {
@@ -599,31 +602,29 @@ export function FarolTable({
     }
     clearStakeRefuseDrag()
 
-    if (drag.isDragging) {
-      suppressNextStakeClick()
-    }
+    suppressStakeClickRef.current = pointer.moved || drag.isDragging
     if (drag.isArmed) {
       onStakeRefuse?.()
     }
-  }, [clearStakeRefuseDrag, onStakeRefuse, suppressNextStakeClick])
+  }, [clearStakeRefuseDrag, onStakeRefuse])
 
   const handleStakePointerCancel = useCallback((event: ReactPointerEvent<HTMLElement>) => {
     const pointer = stakeRefusePointerRef.current
     if (!pointer || pointer.pointerId !== event.pointerId) return
 
-    suppressNextStakeClick()
+    suppressStakeClickRef.current = true
     clearStakeRefuseDrag()
-  }, [clearStakeRefuseDrag, suppressNextStakeClick])
+  }, [clearStakeRefuseDrag])
 
   const handleStakeClick = useCallback((event: ReactMouseEvent<HTMLElement>) => {
-    if (suppressStakeClickRef.current) {
+    if (stakeRefuseActionable && suppressStakeClickRef.current && event.detail !== 0) {
       event.preventDefault()
       event.stopPropagation()
       return
     }
 
     onStakeAction?.()
-  }, [onStakeAction])
+  }, [onStakeAction, stakeRefuseActionable])
 
   const handleStakeContextMenu = useCallback((event: ReactMouseEvent<HTMLElement>) => {
     if (!stakeRefuseActionable) return
@@ -644,12 +645,14 @@ export function FarolTable({
       data-stake-tooltip={stakeActionLabel ?? undefined}
       data-stake-refuse-tooltip={stakeRefuseActionLabel ?? undefined}
       aria-label={stakeActionLabel ?? undefined}
+      aria-description={stakeRefuseActionable ? tActions('pegHelp') : undefined}
       onClick={handleStakeClick}
       onContextMenu={stakeRefuseActionable ? handleStakeContextMenu : undefined}
       onPointerDown={stakeRefuseActionable ? handleStakePointerDown : undefined}
       onPointerMove={stakeRefuseActionable ? handleStakePointerMove : undefined}
       onPointerUp={stakeRefuseActionable ? handleStakePointerEnd : undefined}
       onPointerCancel={stakeRefuseActionable ? handleStakePointerCancel : undefined}
+      onLostPointerCapture={stakeRefuseActionable ? handleStakePointerCancel : undefined}
       style={stakeDragStyle}
       ref={(node) => {
         stakeCurrentRef.current = node

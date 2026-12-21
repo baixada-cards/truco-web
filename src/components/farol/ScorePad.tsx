@@ -123,17 +123,18 @@ export function ScorePad({
 }: ScorePadProps) {
   const tCommon = useTranslations('Common')
   const tTable = useTranslations('Live.table')
+  const finished = hero >= 12 || villain >= 12
   const marks = resolveScorePadElevenMarks(
     { hero, villain },
-    elevenRingSide ?? maoDeOnze,
+    finished ? null : elevenRingSide ?? maoDeOnze,
   )
   const focusMode = elevenFocusMode ?? maoDeOnze
   const heroElevenActive = focusMode === 'hero' || focusMode === 'duel'
   const villainElevenActive = focusMode === 'villain' || focusMode === 'duel'
   const heroElevenMuted = focusMode === 'villain'
   const villainElevenMuted = focusMode === 'hero'
-  const heroMatchPoint = hero === 11
-  const villainMatchPoint = villain === 11
+  const heroMatchPoint = !finished && hero === 11
+  const villainMatchPoint = !finished && villain === 11
 
   return (
     <div
