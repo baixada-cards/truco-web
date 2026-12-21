@@ -4693,7 +4693,9 @@ export default function LiveGame() {
     toggleStagedFaceDownCard(cardId)
   }, [gamePreferences.hideCardPlaysImmediately, playStagedHideSound, submitHeroCardAction, toggleStagedFaceDownCard])
 
-  const { shortcutCaptureAction, setShortcutCaptureAction, shortcutSheetOpen, closeShortcutSheet } = useLiveShortcuts({
+  const {
+    shortcutCaptureAction, setShortcutCaptureAction, shortcutSheetOpen, openShortcutSheet, closeShortcutSheet,
+  } = useLiveShortcuts({
     shortcutsEnabled: gamePreferences.shortcutsEnabled,
     shortcuts: gamePreferences.shortcuts,
     hideCardPlaysImmediately: gamePreferences.hideCardPlaysImmediately,
@@ -4997,6 +4999,8 @@ export default function LiveGame() {
                       playImmediately={gamePreferences.hideCardPlaysImmediately}
                       onHide={handleHideCardChoice}
                       responses={responses}
+                      shortcuts={gamePreferences.shortcutsEnabled ? gamePreferences.shortcuts : null}
+                      onShowShortcuts={openShortcutSheet}
                       disabled={!canAct || stakeAcceptTransitionActive}
                       displayedStake={displayedStake}
                       raiseAction={availableGroupedActions?.raise}

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decisionChoices } from './live-decision.ts'
+import { DEFAULT_LIVE_SHORTCUTS } from './live-keyboard-shortcuts.ts'
 import type { SessionAction } from './session-api.ts'
 
 const eleven: SessionAction[] = [{ type: 'fold_eleven' }, { type: 'accept_eleven' }, { type: 'concede_hand' }]
@@ -10,10 +11,11 @@ for (const [previous, to, next] of [[1, 3, 6], [3, 6, 9], [6, 9, 12], [9, 12, nu
   test(`raise to ${to} shows the actual stake, lawful response and fold price`, () => {
     const actions: SessionAction[] = next ? [{ type: 'raise', to: next }, ...answer] : answer
     const choices = decisionChoices({ to, previous_value: previous }, { hero: 1, villain: 2 }, actions)
-    assert.deepEqual(choices.map(c => c.action.type), next ? ['accept_raise', 'raise', 'fold'] : ['accept_raise', 'fold'])
-    assert.equal(choices[0].points, to)
-    assert.equal(choices[0].consequence, to === 12 ? 'decidesMatch' : 'playFor')
-    if (next) assert.equal(choices[1].points, next)
+    assert.deepEqual(choices.map(c => c.action.type), next ? ['raise', 'accept_raise', 'fold'] : ['accept_raise', 'fold'])
+    assert.deepEqual(choices.map(c => DEFAULT_LIVE_SHORTCUTS[c.shortcut]), next ? ['Q', 'W', 'E'] : ['W', 'E'])
+    assert.equal(choices.at(-2)?.points, to)
+    assert.equal(choices.at(-2)?.consequence, to === 12 ? 'decidesMatch' : 'playFor')
+    if (next) assert.equal(choices[0].points, next)
     assert.equal(choices.at(-1)?.points, previous)
     assert.equal(choices.at(-1)?.consequence, 'theyGet')
   })
@@ -41,6 +43,7 @@ for (const villain of [0, 8, 9, 10]) {
   test(`eleven at 11–${villain} uses the score after the choice`, () => {
     const choices = decisionChoices('eleven', { hero: 11, villain }, eleven)
     assert.deepEqual(choices.map(c => c.action.type), ['accept_eleven', 'fold_eleven'])
+    assert.deepEqual(choices.map(c => DEFAULT_LIVE_SHORTCUTS[c.shortcut]), ['W', 'E'])
     assert.equal(choices[0].title, 'playFor3')
     assert.equal(choices[0].consequence, villain >= 9 ? 'decidesMatch' : 'winToFinish')
     assert.equal(choices[1].consequence, villain === 10 ? 'nextEleven' : 'theyGet')

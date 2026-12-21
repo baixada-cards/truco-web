@@ -540,6 +540,7 @@ async function mockStaticSession(page: Page, session: ReturnType<typeof buildWai
 async function installOpeningVillainActionProbe(page: Page) {
   await page.evaluate(() => {
     const timings = {
+      sawVisibleDealCard: false,
       dealDoneAt: null as number | null,
       opponentOverlayAt: null as number | null,
       stakeFxAt: null as number | null,
@@ -553,6 +554,15 @@ async function installOpeningVillainActionProbe(page: Page) {
         sawDealing = true
       } else if (sawDealing && timings.dealDoneAt == null) {
         timings.dealDoneAt = performance.now()
+      }
+
+      // Each card is transient. Playwright's polling can skip the whole deal on a busy runner.
+      if (!timings.sawVisibleDealCard) {
+        const card = document.querySelector('[data-testid="deal-overlay-card"]')
+        if (card && getComputedStyle(card).visibility === 'visible') {
+          const rect = card.getBoundingClientRect()
+          timings.sawVisibleDealCard = rect.width > 0 && rect.height > 0
+        }
       }
 
       if (timings.opponentOverlayAt == null && document.querySelector('[data-testid="opponent-play-overlay"]')) {
@@ -601,6 +611,7 @@ async function readOpeningVillainActionTimings(page: Page) {
         observer: MutationObserver
         intervalId: number
         timings: {
+          sawVisibleDealCard: boolean
           dealDoneAt: number | null
           opponentOverlayAt: number | null
           stakeFxAt: number | null
@@ -835,9 +846,10 @@ test('bot eleven-hand decision resumes after the deal and a short read beat', as
 
   await page.getByRole('button', { name: 'Start Match' }).click()
 
-  await expect(page.getByTestId('deal-overlay-card')).toBeVisible()
   await expect.poll(() => botTurnsRequests.length, { timeout: 6_000 }).toBe(1)
 
+  const timings = await readOpeningVillainActionTimings(page)
+  expect(timings?.sawVisibleDealCard).toBe(true)
   const [request] = botTurnsRequests
   expect(request.dealDoneAt).not.toBeNull()
   expect(request.dealOverlayVisible).toBe(false)
@@ -845,7 +857,6 @@ test('bot eleven-hand decision resumes after the deal and a short read beat', as
   expect(request.at - (request.dealDoneAt ?? 0)).toBeGreaterThanOrEqual(
     BOT_ELEVEN_DECISION_OBSERVED_MIN_DELAY_MS,
   )
-  await readOpeningVillainActionTimings(page)
 })
 
 test('villain response overlay starts only after the hero card settles on the table', async ({ page }) => {

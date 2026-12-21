@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import type { DecisionChoice } from '../../lib/live-decision'
+import type { LiveShortcutMap } from '../../lib/live-keyboard-shortcuts'
 import type { DeckSystem } from '../../lib/deck-system'
 import { cardLabel } from '../../lib/live-card-utils'
 import type { SessionCard, SessionAction } from '../../lib/session-api'
@@ -75,8 +76,9 @@ function HiddenPlay({ faceDownCards, deckSystem, playImmediately, onHide }: Hidd
   )
 }
 
-function DecisionStrip({ choices, disabled, onAct }: {
+function DecisionStrip({ choices, shortcuts, disabled, onAct }: {
   choices: DecisionChoice[]
+  shortcuts: LiveShortcutMap | null
   disabled: boolean
   onAct: (action: SessionAction) => void
 }) {
@@ -84,19 +86,24 @@ function DecisionStrip({ choices, disabled, onAct }: {
   const id = useId()
   return (
     <div className="td-decision" role="group" aria-label={t('decision')} data-testid="decision-strip">
-      {choices.map(({ action, title, consequence, points }) => {
+      {choices.map(({ action, shortcut, title, consequence, points }) => {
         const label = t(title, { stake: points })
         const description = `${id}-${action.type}`
+        const key = shortcuts?.[shortcut]
         return (
           <button
             key={action.type}
             type="button"
             disabled={disabled}
             aria-label={label}
+            aria-keyshortcuts={key || undefined}
             aria-describedby={description}
             onClick={() => onAct(action)}
           >
-            <span>{label}</span>
+            <span className="td-decision-title">
+              {key && <kbd aria-hidden="true">{key}</kbd>}
+              {label}
+            </span>
             <small id={description}>{t(consequence, { stake: points })}</small>
           </button>
         )
@@ -108,6 +115,8 @@ function DecisionStrip({ choices, disabled, onAct }: {
 export function FarolActionRail({
   finished,
   responses,
+  shortcuts,
+  onShowShortcuts,
   disabled,
   displayedStake,
   raiseAction,
@@ -123,6 +132,8 @@ export function FarolActionRail({
 }: HiddenPlayProps & {
   finished: { mainMenu: () => void; viewResult: () => void } | null
   responses: DecisionChoice[] | null
+  shortcuts: LiveShortcutMap | null
+  onShowShortcuts: () => void
   disabled: boolean
   displayedStake: number
   raiseAction: Extract<SessionAction, { type: 'raise' }> | undefined
@@ -143,6 +154,7 @@ export function FarolActionRail({
   const foldDisabled = disabled || !concedeHandAction
   const menu = useTranslations('Live.roster')
   const result = useTranslations('Live.result')
+  const keys = useTranslations('Live.settings.shortcuts')
   return (
     <div
       className="td-rail"
@@ -165,7 +177,7 @@ export function FarolActionRail({
             <button type="button" onClick={finished.viewResult}>{result('view')}</button>
           </div>
         ) : responses ? (
-          <DecisionStrip choices={responses} disabled={disabled} onAct={onAct} />
+          <DecisionStrip choices={responses} shortcuts={shortcuts} disabled={disabled} onAct={onAct} />
         ) : (
           <div className="td-rail-section td-rail-section-left">
             {raiseAction && (
@@ -199,26 +211,31 @@ export function FarolActionRail({
               <span className="td-rail-slot-label">{t('fold')}</span>
             </button>
           )}
-          {(settingsButton || studyButton) && (
-            <>
-              {!finished && !responses && <div className="td-rail-sep td-rail-settings-sep" />}
-              {studyButton && (
-                <FarolStudyButton
-                  className="td-rail-study"
-                  label={studyButton.label}
-                  href={studyButton.href}
-                  disabledReason={studyButton.disabledReason}
-                />
-              )}
-              {settingsButton && (
-                <FarolSettingsButton
-                  className="td-rail-settings"
-                  isOpen={settingsButton.isOpen}
-                  hasAlert={settingsButton.hasAlert}
-                  onClick={settingsButton.onClick}
-                />
-              )}
-            </>
+          {!finished && !responses && (settingsButton || studyButton) && (
+            <div className="td-rail-sep td-rail-settings-sep" />
+          )}
+          {!finished && shortcuts?.toggle_shortcuts && (
+            <button type="button" className="td-shortcuts" aria-haspopup="dialog"
+              title={keys('title')} aria-label={keys('title')}
+              aria-keyshortcuts={shortcuts.toggle_shortcuts} onClick={onShowShortcuts}>
+              <kbd>{shortcuts.toggle_shortcuts}</kbd>
+            </button>
+          )}
+          {studyButton && (
+            <FarolStudyButton
+              className="td-rail-study"
+              label={studyButton.label}
+              href={studyButton.href}
+              disabledReason={studyButton.disabledReason}
+            />
+          )}
+          {settingsButton && (
+            <FarolSettingsButton
+              className="td-rail-settings"
+              isOpen={settingsButton.isOpen}
+              hasAlert={settingsButton.hasAlert}
+              onClick={settingsButton.onClick}
+            />
           )}
         </div>
       </div>
