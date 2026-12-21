@@ -72,7 +72,12 @@ console.log('Offline WASM full matches passed for all four personas and three le
   }
   await act({ type: 'play_face_up', card_id: 'p0c0' })
   await act({ type: 'accept_raise' })
+  assert.equal(record.session.publicView.hand.last_raised_by, 1)
+  // A pre-v2 save retains the raiser only in the authoritative deal.
+  delete record.session.publicView.hand.last_raised_by
+  delete record.session.playerView.hand.public_state.last_raised_by
   await act({ type: 'play_face_up', card_id: 'p0c1' })
+  assert.equal(record.session.playerView.hand.public_state.last_raised_by, 1)
   const hand = record.session.state.current_hand.state
   assert.equal(hand.hands[1].length, 0)
   assert.equal(hand.current_round.plays[0].card.rank, 'J')
