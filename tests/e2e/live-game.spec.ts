@@ -6554,6 +6554,10 @@ test('villain folding to the stake peg raise waits for the hero raise beat befor
       { type: 'raise', to: 3 },
     ],
   })
+  // A card on the table keeps the full decline and review sequence.
+  const lead = { player: 1, visibility: 'up', card: { id: 'lead', rank: '7', suit: 'CLUBS' } }
+  initialSession.state.current_hand.state.current_round.plays = [lead]
+  initialSession.publicView.hand.current_round.plays = [lead]
   const foldedSession = cloneJson(initialSession)
   const foldedScore = { '0': 5, '1': 3 } as const
   foldedSession.state.score = foldedScore
@@ -7073,64 +7077,53 @@ test('eleven versus eleven shows duel focus without an eleven decision', async (
   await expect(page.getByTestId('score-row-villain')).toHaveAttribute('data-eleven-active', 'true')
 })
 
-test('hero can fold away the hand from a normal turn without playing a card', async ({ page }) => {
-  const matchId = 'hero-concede-hand'
-  const initialSession = buildStakeFxScenarioSession({
-    matchId,
-    handValue: 3,
-    currentPlayer: 0,
-    legalActions: [
-      { type: 'play_face_up', card_id: 'stake-fx-hero-1' },
-      { type: 'play_face_up', card_id: 'stake-fx-hero-2' },
-      { type: 'play_face_up', card_id: 'stake-fx-hero-3' },
-      { type: 'raise', to: 6 },
-      { type: 'concede_hand' },
-    ],
+for (const action of ['fold_eleven', 'concede_hand'] as const) {
+  test(`empty table deals immediately after ${action} and draws each tally separately`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const eleven = action === 'fold_eleven'
+    const matchId = `empty-table-${action}`
+    const score = { '0': eleven ? 11 : 4, '1': 3 }
+    const handValue = eleven ? 1 : 3
+    const initialSession = buildStakeFxScenarioSession({
+      matchId, score, handValue, currentPlayer: 0,
+      pendingDecision: eleven ? { type: 'mao_de_onze', player: 0 } : null,
+      legalActions: [
+        eleven ? { type: 'accept_eleven' } : { type: 'play_face_up', card_id: 'stake-fx-hero-1' },
+        { type: action },
+      ],
+    })
+    const finalScore = { ...score, '1': score['1'] + handValue }
+    const finished = buildStakeFxScenarioSession({ matchId, score: finalScore, handValue, currentPlayer: null })
+    finished.publicView.hand_in_progress = finished.playerView.hand_in_progress = false
+    finished.state.current_hand.hand_winner = finished.publicView.hand.hand_winner = 1
+    await mockStakeFxScenario(page, { initialSession, nextSessionsByAction: { [action]: finished } })
+    const next = buildWaitingTurnSession({ dealer: 1, score: finalScore })
+    next.matchId = matchId
+    await page.route(`**/api/game/session/${matchId}/start-hand`, route => route.fulfill({ json: next }))
+    await startMockedMatch(page)
+    const row = page.getByTestId('score-row-villain')
+    await expect(row.locator('.tally-stroke')).toHaveCount(3)
+    const frames = row.evaluate((element, target) => new Promise<number[]>((resolve) => {
+      const counts: number[] = []
+      function sample() {
+        const count = element.querySelectorAll('.tally-stroke, .tally-cross').length
+        if (counts.at(-1) !== count) counts.push(count)
+        if (count === target) resolve(counts)
+        else requestAnimationFrame(sample)
+      }
+      sample()
+    }), finalScore['1'])
+    const response = page.waitForResponse(r => r.url().endsWith('/actions'))
+    const deal = page.waitForRequest(r => r.url().endsWith('/start-hand'))
+    await page.getByTestId('live-decision-panel').getByRole('button', { name: 'Fold' }).click()
+    const result = await response
+    expect(result.request().postDataJSON().action.type).toBe(action)
+    expect((await deal).timing().startTime - result.request().timing().startTime).toBeLessThan(500)
+    expect(await frames).toEqual(eleven ? [3, 4] : [3, 4, 5, 6])
+    await expect(row).toHaveAttribute('data-score-points', String(finalScore['1']))
+    await page.screenshot({ path: testInfo.outputPath('next-deal.png') })
   })
-  const concededSession = cloneJson(initialSession)
-  concededSession.state.score = { '0': 4, '1': 6 }
-  concededSession.state.current_hand!.state.score = { '0': 4, '1': 6 }
-  concededSession.state.current_hand!.state.next_player = null
-  concededSession.state.current_hand!.state.hand_value = 3
-  concededSession.state.current_hand!.hand_winner = 1
-  concededSession.publicView.score = { '0': 4, '1': 6 }
-  concededSession.publicView.current_player = null
-  concededSession.publicView.hand_in_progress = false
-  concededSession.publicView.hand!.next_player = null
-  concededSession.publicView.hand!.hand_winner = 1
-  concededSession.publicView.hand!.score = { '0': 4, '1': 6 }
-  concededSession.playerView.score = { '0': 4, '1': 6 }
-  concededSession.playerView.current_player = null
-  concededSession.playerView.hand_in_progress = false
-  concededSession.playerView.hand!.public_state.next_player = null
-  concededSession.playerView.hand!.public_state.hand_winner = 1
-  concededSession.playerView.hand!.public_state.score = { '0': 4, '1': 6 }
-  concededSession.legalActions = []
-
-  await mockStakeFxScenario(page, {
-    initialSession,
-    nextSessionsByAction: { concede_hand: concededSession },
-  })
-
-  const requestObserver = observeSessionActionRequests(page)
-
-  try {
-    await page.goto('/')
-    await ensureLauncherReady(page)
-    await page.getByRole('button', { name: 'Start Match' }).click()
-
-    const decisionPanel = page.getByTestId('live-decision-panel')
-    const foldButton = decisionPanel.getByRole('button', { name: 'Fold' })
-    await expect(foldButton).toHaveCount(1)
-    await foldButton.click()
-
-    await expect.poll(() => requestObserver.actionRequests.length).toBe(1)
-    expect(requestObserver.actionRequests[0]).toMatchObject({ type: 'concede_hand' })
-    await expect(page.locator('.table-status')).toContainText('Between hands')
-  } finally {
-    requestObserver.dispose()
-  }
-})
+}
 
 for (const opponentLeads of [true, false]) {
   test(`settled opponent four stays in place through the two and six (${opponentLeads ? 'lead' : 'reply'})`, async ({ page }, testInfo) => {
