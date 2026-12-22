@@ -3497,6 +3497,8 @@ test('fast mode offers a keyboard rematch as soon as the result is ready', async
   const rematch = overlay.getByRole('button', { name: 'Rematch' })
   await expect(rematch).toBeFocused()
   await expect(rematch.locator('kbd')).toBeVisible()
+  await expect(overlay.locator('.op-glint')).toBeVisible()
+  expect(await page.locator('.ft-portrait').evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0)
   await expect(overlay).toHaveAccessibleDescription('Final score you 9, them 12')
   await page.screenshot({ path: info.outputPath('fast-result.png'), animations: 'disabled' })
   await info.attach('result', { body: await overlay.ariaSnapshot(), contentType: 'text/plain' })
@@ -7514,6 +7516,56 @@ test('The Solution records a finished 10–10 challenge once and keeps it separa
   await expect(page.getByRole('img')).toHaveCount(0)
 })
 
+for (const winner of [0, 1] as const) {
+  const effect = winner === 0 ? 'cracked' : 'glint'
+  test(`final point plays the ${effect} portrait cue once before the result opens`, async ({ page }, info) => {
+    // Observe the decoded samples that actually start. Both files are prefetched.
+    await page.addInitScript(() => {
+      const names = new WeakMap<ArrayBuffer | AudioBuffer, string>()
+      const read = Response.prototype.arrayBuffer
+      Response.prototype.arrayBuffer = async function () {
+        const bytes = await read.call(this)
+        if (this.url.includes('/audio/farol/match-')) names.set(bytes, this.url.split('/').pop()!)
+        return bytes
+      }
+      const decode = AudioContext.prototype.decodeAudioData
+      AudioContext.prototype.decodeAudioData = async function (data, ...args) {
+        const buffer = await decode.call(this, data, ...args)
+        const name = names.get(data)
+        if (name) names.set(buffer, name)
+        return buffer
+      }
+      const start = AudioBufferSourceNode.prototype.start
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        start.apply(this, args)
+        const name = this.buffer && names.get(this.buffer)
+        if (name) performance.mark(name, { detail: document.querySelector('.ft-portrait')?.getAttribute('data-result') })
+      }
+    })
+    if (winner === 0) await page.setViewportSize({ width: 390, height: 844 })
+    const session = buildFinishedMatchSession({ winner, heroScore: winner ? 7 : 12, villainScore: winner ? 12 : 7 })
+    await mockStaticSession(page, { ...session, botKind: 'zeca' })
+    await startMockedMatch(page)
+    const portrait = page.locator('.ft-portrait')
+    const result = page.getByTestId('match-complete-overlay')
+    const cues = () => page.evaluate(() => performance.getEntriesByType('mark')
+      .filter(entry => entry.name.startsWith('match-') && entry.name.endsWith('.wav'))
+      .map(entry => [entry.name, (entry as PerformanceMark).detail]))
+    const expected = [[winner ? 'match-glint.wav' : 'match-crack.wav', effect]]
+    await expect(portrait).toHaveAttribute('data-result', effect)
+    await expect.poll(cues).toEqual(expected)
+    await expect(result).toHaveCount(0)
+    await expect(portrait.locator(winner ? '.op-glint' : '.op-fracture')).toBeAttached()
+    await expect(result).toBeVisible()
+    await expect(result.locator('.match-result-portrait')).toHaveAttribute('data-result', effect)
+    await page.screenshot({ path: info.outputPath(`portrait-${effect}.png`) })
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'View result' }).click()
+    await expect(result.getByRole('button', { name: 'Rematch' })).toBeFocused()
+    expect(await cues()).toEqual(expected)
+  })
+}
+
 test('finished match shows the opponent from the completed deal', async ({ page }, info) => {
   await page.setViewportSize({ width: 360, height: 740 })
   const session = buildFinishedMatchSession({ winner: 0, heroScore: 12, villainScore: 8 })
@@ -7521,6 +7573,7 @@ test('finished match shows the opponent from the completed deal', async ({ page 
   await startMockedMatch(page)
   const overlay = page.getByTestId('match-complete-overlay')
   await expect(overlay.locator('.mmc-tally')).toContainText('Helena')
+  await expect(overlay.locator('.op-fracture')).toBeVisible()
   await expect(overlay.locator('img')).toHaveAttribute('src', '/portraits/helena.png')
   for (const [width, height] of [[390, 844], [1280, 820]]) {
     await page.setViewportSize({ width, height })
@@ -7548,6 +7601,9 @@ test('short windows keep the response, player cards and stake in reach', async (
   for (const [width, height] of [[1280, 720], [1366, 768], [844, 390], [740, 360], [568, 320], [430, 900], [390, 844]]) {
     await page.setViewportSize({ width, height })
     await expect(strip).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => strip.evaluate(el =>
+      window.innerHeight - el.getBoundingClientRect().bottom,
+    )).toBeGreaterThanOrEqual(9)
     await expect(page.locator('.td-rail kbd:visible')).toHaveText(width >= 1280 ? ['Q', 'W', 'E', '?'] : [])
     if (width === 390) await strip.screenshot({ path: info.outputPath('keys-phone-strip.png'), animations: 'disabled' })
     await expect(page.locator('.ft-portrait[data-persona="zeca"]:visible').first()).toBeInViewport()

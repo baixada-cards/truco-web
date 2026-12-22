@@ -33,6 +33,7 @@ import { FarolSettingsButton } from './FarolSettingsButton'
 import { FarolStudyButton, type FarolStudyButtonState } from './FarolStudyButton'
 import { Peg } from './Peg'
 import { toFarolSuit, toFarolRank, nextManilhaRank } from './farol-card-utils'
+import { OpponentPortrait, type PortraitResult } from './OpponentPortrait'
 
 import './FarolTable.css'
 import './TableFit.css'
@@ -373,6 +374,7 @@ export function FarolTable({
   faceDownMode,
   playOnHide,
   opponent,
+  portraitResult,
   connectionStatus,
   devControlsButton,
   studyButton,
@@ -441,6 +443,7 @@ export function FarolTable({
   faceDownMode: boolean
   playOnHide: boolean
   opponent?: Persona | null
+  portraitResult?: PortraitResult
   connectionStatus?: string | null
   devControlsButton?: FarolDockButton | null
   studyButton?: FarolStudyButtonState | null
@@ -498,10 +501,13 @@ export function FarolTable({
   const shouldShowVillainTableCard = Boolean(displayedVillainTableCard && !shouldHideVillainTableCardForOverlay)
   const hasActiveTableCard = shouldShowHeroTableCard || shouldShowVillainTableCard
   const opponentMark = opponent && (
-    <span className="ft-portrait" aria-hidden="true" data-persona={opponent}
-      data-reaction={stakeFx?.actor === 'villain' ? stakeFx.action : scoreCelebration.villain === 'impact' ? 'win' : undefined}>
-      <img src={`/portraits/${opponent}.png`} alt="" width="44" height="44" />
-    </span>
+    <OpponentPortrait
+      className="ft-portrait"
+      opponent={opponent}
+      result={portraitResult}
+      animate={!fastModeEnabled}
+      reaction={stakeFx?.actor === 'villain' ? stakeFx.action : scoreCelebration.villain === 'impact' ? 'win' : undefined}
+    />
   )
   const stakeCaption = humanElevenDecisionPending
     ? tTable('elevenHand')

@@ -43,6 +43,13 @@ test('sound theme reel previews the full raise and re-raise ladder', () => {
   )
 })
 
+test('match outcomes keep their distinct portrait cues at either game speed', () => {
+  for (const fastMode of [false, true]) {
+    assert.deepEqual(resolveConfiguredSampleCueSources('match_win', { fastMode }), ['/audio/farol/match-crack.wav'])
+    assert.deepEqual(resolveConfiguredSampleCueSources('match_lose', { fastMode }), ['/audio/farol/match-glint.wav'])
+  }
+})
+
 test('raise to nine does not include the metallic reraise creak layer', () => {
   const creakSource = '/audio/farol/reraise-lamp-creak-pse-gen-ys39g.m4a'
 

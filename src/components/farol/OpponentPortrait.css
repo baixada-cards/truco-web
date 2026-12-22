@@ -1,0 +1,125 @@
+:where(.op-portrait) {
+  display: block;
+  position: relative;
+  aspect-ratio: .887;
+  container-type: inline-size;
+  isolation: isolate;
+  pointer-events: none;
+}
+
+.op-mount, .op-mount::before, .op-glass, .op-glass::after, .op-fracture {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+
+.op-mount {
+  transform-origin: 50% 70%;
+  background: conic-gradient(from 15deg, #ffe9a9, #8e6030 8%, #fde09d 19%, #f9db93 22%, #74421c 28%, #ecc07c 36%, #b17129 46%, #fff1b7 51%, #986127 61%, #bc8b43 67%, #673516 72%, #ffeaad 82%, #bf883d 91%, #ffe9a9);
+  box-shadow: 0 1.2cqw .6cqw #4d270f, 0 2.2cqw .4cqw #a1682d, 0 3cqw 1cqw #291003,
+    0 4.7cqw 4.2cqw #120600be, 0 7cqw 14cqw #14080281, inset 0 0 .7cqw .3cqw #462610b3;
+}
+
+.op-mount::before {
+  content: "";
+  inset: 1.25%;
+  background: repeating-conic-gradient(from 16deg, #52270170 0deg, #ffa .3deg, #c28e4166 1deg, #532a0a99 2deg);
+  box-shadow: 0 0 0 .37cqw #ffeca5, 0 0 0 .65cqw #77471f;
+}
+
+.op-glass {
+  inset: 3.8%;
+  overflow: hidden;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 45% 50%, #ffe9c9 8%, #f1cd96 65%, #bd8240 88%);
+}
+.op-glass img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 13%;
+  mix-blend-mode: multiply;
+}
+.op-glass::after {
+  content: "";
+  box-shadow: inset 1cqw 1.5cqw 5cqw #4b2909c9, inset 0 0 .8cqw .5cqw #452104cf;
+  background: linear-gradient(140deg, #fffcdf58 1%, transparent 35% 75%, #ffc96022 90%);
+}
+
+.op-portrait[data-result="cracked"] .op-glass { filter: saturate(.66) brightness(.905); }
+.op-fracture { width: 100%; height: 100%; }
+.op-fracture g { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.op-ray { stroke-width: 2; }
+.op-ray path + path { stroke-width: 1.12; }
+.op-branch { stroke-width: .85; opacity: .6; }
+.op-branch path + path { stroke-width: .46; }
+
+@container (max-width: 62px) {
+  .op-branch, .op-ray:nth-of-type(4) { display: none; }
+  .op-ray { stroke-width: 3.55; }
+  .op-ray path + path { stroke-width: 1.85; }
+}
+
+.op-sweep {
+  position: absolute;
+  inset: -20% -70%;
+  background: linear-gradient(118deg, transparent 28%, #ffe7a233 42%, #fff9dcad 48%, #fff8c650 49%, #fff6c56b 51%, transparent 54%, #ffeaae3f 57%, transparent 63%);
+  opacity: 0;
+}
+.op-glint {
+  position: absolute;
+  top: 18%;
+  left: 86%;
+  width: 57%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%) scale(.68);
+  opacity: .85;
+  background: radial-gradient(closest-side, white, #fffada 5%, #ffed8f91 17%, #ffbf4835 42%, transparent);
+}
+.op-glint::before, .op-glint::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(50% 0, 52% 39%, 55% 45%, 61% 48%, 100% 50%, 61% 52%, 55% 55%, 52% 61%, 50% 100%, 48% 61%, 45% 55%, 39% 52%, 0 50%, 39% 48%, 45% 45%, 48% 39%);
+  background: radial-gradient(closest-side, white 14%, #fffbd8c9 43%, #fff7ca18 100%);
+}
+.op-glint::after { transform: rotate(45deg) scale(.52); }
+
+/* The first fracture is 52ms into the win cue. The last pluck catches
+   the rim at 456ms. Fast play and reduced motion use the settled artwork. */
+@media (prefers-reduced-motion: no-preference) {
+  .op-portrait[data-animate="true"][data-result="cracked"] .op-mount { animation: op-impact 290ms 52ms ease-out; }
+  .op-portrait[data-animate="true"] .op-fracture { animation: op-break 95ms 52ms backwards; }
+  .op-portrait[data-animate="true"] .op-fracture g {
+    stroke-dasharray: 1;
+    animation: op-split 108ms 52ms ease-out backwards;
+  }
+  .op-portrait[data-animate="true"] .op-fracture .op-branch { animation-delay: 125ms; }
+  .op-portrait[data-animate="true"][data-result="glint"] .op-mount { animation: op-tilt 750ms ease-in-out; }
+  .op-portrait[data-animate="true"] .op-sweep { animation: op-light 660ms 20ms linear; }
+  .op-portrait[data-animate="true"] .op-glint { animation: op-flash 400ms 256ms ease-in-out both; }
+}
+@keyframes op-break {
+  from { opacity: 0; }
+  12% { opacity: 1; filter: brightness(1.45); }
+}
+@keyframes op-impact {
+  14% { transform: translate(-1%, 1%) rotate(-3deg) scale(.97); }
+  47% { transform: rotate(1deg); }
+}
+@keyframes op-split {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes op-tilt {
+  50% { transform: rotate(-1.3deg) scale(1.03); filter: brightness(1.12) drop-shadow(0 0 9cqw #eab149a3); }
+}
+@keyframes op-light {
+  from { transform: translateX(-57%); }
+  50% { opacity: 1; }
+  to { transform: translateX(57%); }
+}
+@keyframes op-flash {
+  0%, 100% { opacity: 0; transform: translate(-50%, -50%) rotate(-12deg) scale(.48); }
+  50% { opacity: 1; transform: translate(-50%, -50%) rotate(10deg) scale(.95); }
+}

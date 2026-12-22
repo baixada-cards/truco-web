@@ -105,7 +105,7 @@ export const SOUND_THEME_REEL: ReadonlyArray<{ cue: SoundCue; stake?: number; de
   { cue: 'eleven_duel', delayMs: 8080 },
   { cue: 'hand_transition', delayMs: 8920 },
   { cue: 'match_win', delayMs: 9260 },
-  { cue: 'match_lose', delayMs: 10080 },
+  { cue: 'match_lose', delayMs: 10460 },
 ] as const
 
 type SoundPlaybackOptions = {
@@ -997,13 +997,9 @@ const FAROL_SAMPLE_CUES: Record<SampleRenderStyle, Record<SoundCue, readonly Sam
     hand_transition: [
       { src: samplePath('hand-transition-shuffle-2create-668835.wav'), gain: 0.1, duration: 0.46, filterType: 'lowpass', filterFrequency: 4200, variation: HAND_TRANSITION_SHUFFLE_SAMPLE_VARIATION },
     ],
-    match_win: [
-      { src: samplePath('small-bell-steffcaffrey-452371.mp3'), gain: 0.12, duration: 0.5, filterType: 'lowpass', filterFrequency: 4400 },
-      { src: samplePath('small-bell-steffcaffrey-452371.mp3'), gain: 0.09, delay: 0.28, duration: 0.5, filterType: 'lowpass', filterFrequency: 4200 },
-    ],
-    match_lose: [
-      { src: samplePath('raise-wood-table-hard-pse-kcv3-sjun9.m4a'), gain: 0.09, duration: 0.38, playbackRate: 0.78, filterType: 'lowpass', filterFrequency: 2000, q: 0.62 },
-    ],
+    // The two finished mixes have matched levels and timed transients.
+    match_win: [{ src: samplePath('match-crack.wav'), gain: 0.17, normalize: false }],
+    match_lose: [{ src: samplePath('match-glint.wav'), gain: 0.17, normalize: false }],
   },
   'sample-b': {
     ui_click: [

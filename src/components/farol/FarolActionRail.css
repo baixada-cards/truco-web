@@ -161,13 +161,13 @@
 /* Respond in place, with the same space reserved for cards at every stake. */
 .td-rail-inner.is-answering {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) min(544px, 100%) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) min(698px, 100%) minmax(0, 1fr);
   box-sizing: border-box;
-  padding: 10px 12px 9px;
+  padding: 8px 12px 13px;
 }
 
 .td-rail-inner.is-answering:has(.td-rail-study) {
-  grid-template-columns: 1fr minmax(0, min(544px, 100% - 240px)) 1fr;
+  grid-template-columns: 1fr minmax(0, min(698px, 100% - 240px)) 1fr;
   padding-inline: 0;
 }
 
@@ -175,70 +175,85 @@
   justify-self: end;
 }
 
+/* Each tile sits in its own recess. Keep the whole face clickable. */
 .td-decision {
   grid-column: 2;
   align-self: stretch;
   display: flex;
-  padding: 0 4px;
-  background-color: var(--paper-0);
-  background-image: radial-gradient(ellipse at center, transparent 45%, #813c0b1f), var(--paper-surface-image);
-  border-radius: 3px;
-  outline: 1px solid #8a572b79;
-  outline-offset: -4px;
-  box-shadow: 0 1px 6px #120703cc;
+  gap: clamp(8px, 1.5vw, 13px);
 }
 
 .td-decision button {
   flex: 1 1 0;
   min-width: 0;
+  min-height: 44px;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-direction: column;
-  gap: 3px;
+  gap: clamp(6px, 1.25vw, 17px);
+  padding: 0 3px;
   cursor: pointer;
-  color: #411c10;
-  font: 600 clamp(21px, 6.25vw, 28px)/1.02 var(--ts-font-serif);
-  letter-spacing: -.018em;
-  text-wrap: balance;
+  user-select: none;
   touch-action: manipulation;
+  color: #321806;
+  font: 700 clamp(19px, 5.4vw, 29px)/1 var(--ts-font-serif);
+  letter-spacing: -.018em;
+  text-shadow: 0 1px #fff9df5c;
+  border-radius: 5px;
+  background:
+    linear-gradient(175deg, #ffefbaaa, #dab4772b 50%, #76391729),
+    repeating-linear-gradient(-7deg, transparent 0 3px, #8c471108 3px 4px, transparent 5px 8px),
+    url('/brand/rich-walnut.webp') var(--grain, 70%) 45% / 840px 600px,
+    #dfb67b;
+  background-blend-mode: normal, multiply, soft-light, normal;
+  box-shadow:
+    inset 0 1px 1px #fff3c9, inset 1px 0 3px #fcdf8b, inset -1px -2px #99602d,
+    0 2px #955827, 0 4px #83461b, 0 6px #5f3217, 0 7px 0 1px #2b0e04,
+    0 9px 6px #0b0301c9, 0 0 0 4px #190900cc, 0 1px 0 5px #89532c8c;
 }
 
-.td-decision button + button::before {
+.td-decision [data-response="accept_raise"] { --grain: 20%; }
+.td-decision [data-response="decline_raise"] { --grain: 90%; color: #6c210f; }
+.td-decision button::after {
   content: "";
   position: absolute;
-  left: 0;
-  inset-block: 14%;
-  border-left: 1px solid #87563670;
+  inset: 4px;
+  pointer-events: none;
+  border: 1px solid #7c451833;
+  border-top-color: #ffedd253;
+  border-radius: 2px;
 }
 
+.td-decision-title { min-width: 0; text-wrap: balance; }
 .td-decision small {
-  padding-inline: 4px;
-  color: #634426;
-  font: 500 clamp(11px, 3vw, 13px)/1.18 var(--ts-font-sans);
+  display: block;
+  margin-top: 4px;
+  color: #55270e;
+  font: 600 clamp(10.5px, 2.8vw, 13px)/1.18 var(--ts-font-sans);
   letter-spacing: 0;
 }
 
-.td-decision button:is(:hover, :focus-visible) {
-  color: #842e1e;
-  background-color: #93542c12;
+@media (hover: hover) {
+  .td-decision button:hover { filter: brightness(1.09); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .td-decision button { transition: transform 110ms ease-out, filter 110ms ease-out; }
+  .td-decision button:active { transform: translateY(3px) scale(.985); }
 }
 
 .td-decision button:focus-visible { outline: 2px solid #842e1e; outline-offset: -5px; }
-.td-decision button:active { background-color: #93542c25; }
+.td-decision button:active { filter: brightness(.92); }
 .td-decision button:disabled { opacity: .65; }
 
 .td-rail .td-shortcuts,
 .td-decision kbd { display: none; }
 
 @media (min-width: 900px) and (min-height: 530px) and (hover: hover) and (pointer: fine) {
-  .td-decision-title {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    max-width: calc(100% - 12px);
+  .td-decision kbd + .td-decision-title {
+    min-width: 92px;
+    text-align: left;
   }
 
   .td-decision kbd,
@@ -256,6 +271,18 @@
     font: 600 12px/1.15 var(--ts-font-sans);
     letter-spacing: 0;
     overflow-wrap: anywhere;
+  }
+
+  .td-decision kbd {
+    min-width: 27px;
+    min-height: 27px;
+    max-width: 40%;
+    border-radius: 99px;
+    color: #3c1e0f;
+    background: #66360819;
+    box-shadow: inset 0 1px 2px #4c23085c, 0 1px #ffe0a7;
+    border-color: #985e2e;
+    font-size: 14px;
   }
 
   .td-rail .td-shortcuts {
@@ -283,11 +310,11 @@
 }
 
 @media (max-width: 680px) {
-  .td-rail-inner.is-answering { padding: 9px 9px 8px; }
+  .td-rail-inner.is-answering { padding: 10px 10px 14px; }
 }
 
 @media (max-width: 380px) {
-  .td-rail-inner.is-answering { padding: 7px; }
+  .td-rail-inner.is-answering { padding: 8px 8px 12px; }
 }
 
 @media (max-width: 520px) {

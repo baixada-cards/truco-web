@@ -18,6 +18,7 @@ import {
 import OpponentRoster, { ResumeButton, type ResumeProps } from './OpponentRoster'
 import { isPersona } from '../../lib/live-bot-selection'
 import { LanguagePicker } from './LanguagePicker'
+import { OpponentPortrait } from '../farol/OpponentPortrait'
 
 import './LiveMatchOverlays.css'
 
@@ -580,7 +581,9 @@ export function LiveMatchCompleteOverlay({
               {youScore}
             </div>
           </div>
-          {isPersona(botKind) ? <Portrait kind={botKind} /> : <div className="mmc-tally-rule" aria-hidden="true" />}
+          {isPersona(botKind)
+            ? <OpponentPortrait className="match-result-portrait" opponent={botKind} result={isVictory ? 'cracked' : 'glint'} />
+            : <div className="mmc-tally-rule" aria-hidden="true" />}
           <div className="mmc-tally-side">
             <div className="mmc-tally-name">{isPersona(botKind) || botKind === 'solver' ? tBot(`kind.${botKind}.label`) : tCommon('them').toLowerCase()}</div>
             <div className={`mmc-tally-num ${isVictory ? 'is-loser' : 'is-winner'}`}>

@@ -3791,10 +3791,11 @@ export default function LiveGame() {
   ])
 
   useEffect(() => {
-    if (visibleMatchWinner == null || session == null || matchResultKey === soundedResult.current) return
+    // Start with the portrait on the final point. Opening the score sheet again stays silent.
+    if (!isMatchCompletePresentationReady || !session || matchWinner == null || matchResultKey === soundedResult.current) return
     soundedResult.current = matchResultKey
-    playSound(visibleMatchWinner === session.humanPlayer ? 'match_win' : 'match_lose')
-  }, [visibleMatchWinner, session, playSound, matchResultKey])
+    playSound(matchWinner === session.humanPlayer ? 'match_win' : 'match_lose')
+  }, [isMatchCompletePresentationReady, matchWinner, session, playSound, matchResultKey])
 
   useEffect(() => {
     if (!compactViewportActive || !session || !playerView) {
@@ -4948,6 +4949,9 @@ export default function LiveGame() {
                   settingsAlert={Boolean(matchStartBlocked || selectedProviderLoadIssue)}
                   opponentName={opponentName}
                   opponent={opponent}
+                  portraitResult={isMatchCompletePresentationReady
+                    ? matchWinner === session.humanPlayer ? 'cracked' : 'glint'
+                    : undefined}
                   connectionStatus={!isBrowserOnline && isLocalMatch(session.matchId) ? tConnection('offlineBadge') : null}
                   studyButton={studyButton}
                   devControlsButton={showDevControls && compactViewportActive ? {

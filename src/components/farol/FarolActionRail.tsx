@@ -29,16 +29,17 @@ function DecisionStrip({ choices, shortcuts, disabled, onAct }: {
             key={action.type}
             type="button"
             disabled={disabled}
+            data-response={shortcut}
             aria-label={label}
             aria-keyshortcuts={key || undefined}
             aria-describedby={description}
             onClick={() => onAct(action)}
           >
+            {key && <kbd aria-hidden="true">{key}</kbd>}
             <span className="td-decision-title">
-              {key && <kbd aria-hidden="true">{key}</kbd>}
               {label}
+              <small id={description}>{t(consequence, { stake: points })}</small>
             </span>
-            <small id={description}>{t(consequence, { stake: points })}</small>
           </button>
         )
       })}
