@@ -62,7 +62,8 @@
     --rail-height: 76px;
   }
   .ft-root .ft-deck-slot { transform: scale(.8); }
-  .ft-root .td-rail-inner.is-answering { padding-block: 6px; }
+  /* Keep the maple tile edge and its shadow inside the rail. */
+  .ft-root .td-rail-inner.is-answering { padding-block: 7px 13px; }
 }
 
 @media (min-width: 541px) and (max-width: 899px) {
@@ -110,7 +111,6 @@
     transform: translate(-25%, -50%) scale(.58);
     transform-origin: center;
   }
-  .ft-root .td-rail-inner.is-answering { padding-block: 5px; }
   .ft-root .td-decision button { font-size: 21px; }
   .ft-root .td-decision small { font-size: 12px; }
 }
@@ -126,7 +126,7 @@
   .ft-root .ft-deck-slot { transform: translate(-25%, -50%) scale(.46); }
   .ft-root .ft-stake-caption-group { max-width: 76px; }
   .ft-root .ft-stake-whose, .ft-root .ft-stake-caption { font-size: 10px; }
-  .ft-root .td-rail-inner.is-answering { padding-block: 4px; }
+  .ft-root .td-rail-inner.is-answering { padding-block: 6px 12px; }
   .ft-root .td-decision button { font-size: 19px; }
 }
 

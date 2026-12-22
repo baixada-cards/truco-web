@@ -2634,7 +2634,6 @@
   mix-blend-mode: multiply;
 }
 
-.mmc-tally:has(.match-portrait),
 .rm-live-score:has(.match-portrait) {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   gap: 8px;
@@ -2737,7 +2736,7 @@
 .match-result-slab .mmc-tally-name { margin-bottom: 2px; letter-spacing: .21em; padding: 0; }
 .match-result-slab .mmc-tally-num { font: italic 400 clamp(56px, 9dvh, 88px)/1.05 var(--ts-font-serif); }
 .match-result-slab .mmc-tally-num.is-loser { color: #856c50; opacity: 1; }
-.match-result-slab .mmc-tally .match-portrait { width: 100%; height: auto; mix-blend-mode: multiply; }
+.match-result-portrait { width: min(88%, 102px, 12dvh); justify-self: center; }
 
 .result-actions { display: grid; margin-top: 9px; }
 .roster-start { border-top: 3px double #88552488; margin-bottom: 0; }
@@ -2888,6 +2887,5 @@
 @media (height < 620px) {
   .match-result-slab .mmc-verdict { margin-bottom: 8px; }
   .match-result-slab .mmc-tally { margin: 6px 0; }
-  .match-result-slab .mmc-tally .match-portrait { max-height: 82px; object-fit: contain; }
   .result-actions .paper-action { padding-block: 8px; }
 }

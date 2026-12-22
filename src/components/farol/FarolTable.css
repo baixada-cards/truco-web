@@ -2473,21 +2473,11 @@ button.ft-stake {
   top: clamp(78px, 13dvh, 130px);
   right: clamp(116px, 15%, 194px);
   width: clamp(58px, 6vw, 80px);
-  aspect-ratio: .89;
-  display: grid;
-  place-items: end center;
-  pointer-events: none;
-  border-radius: 50%;
-  overflow: hidden;
-  background: radial-gradient(ellipse, #fff1cf, #e5bd87 68%, #734018);
-  border: 3px double #946335;
-  box-shadow: 0 1px 0 1px #f4d296, 0 3px 0 2px #4b230d, 0 6px 9px #140602b3, inset 0 0 7px #452008;
   transform-origin: bottom;
   --lean: -3deg;
   --lift: -2px;
 }
 
-.ft-portrait img { width: 110%; height: 99%; object-fit: cover; object-position: top; mix-blend-mode: multiply; }
 .ft-portrait[data-persona="zeca"] { --lean: -8deg; --lift: -4px; }
 .ft-portrait[data-persona="lucia"] { --lean: 5deg; --lift: -1px; }
 .ft-portrait[data-persona="helena"] { --lean: 2deg; --lift: -3px; }
