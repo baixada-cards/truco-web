@@ -7,6 +7,12 @@ import tseslint from 'typescript-eslint'
 export default tseslint.config(
   { ignores: ['dist', '.next', 'playwright-report', 'screenshots', 'test-results'] },
   {
+    files: ['src/{LiveGame,LocalHistory,ScorebookReplay}.tsx', 'src/components/{farol,live}/**/*.tsx'],
+    rules: {
+      'no-alert': 'error',
+    },
+  },
+  {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['**/*.{ts,tsx}'],
     languageOptions: {

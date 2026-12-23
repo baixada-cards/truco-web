@@ -36,3 +36,10 @@ brand presentation, and browser tests.
 - Keep dev-only routes and controls disabled in production.
 - Document changes to session ownership, expiry, quotas, provider-key handling,
   study-data publication, or licensed-asset delivery.
+
+## Game interactions
+
+| Rule | Enforcement |
+| --- | --- |
+| Render menus, play, and Scorebook inside GameSurface. Keep selection and native drag exceptions there and in src/App.css. Preserve editing, keyboard access, scrolling, and card gestures. | GameSurface, pnpm lint:css, and the game screens and match recovery cases in tests/e2e/offline.spec.ts |
+| Use a styled dialog for game confirmations. Make cancellation the safe initial focus. | ESLint no-alert and the offline restart case in tests/e2e/offline.spec.ts |

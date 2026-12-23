@@ -2,6 +2,15 @@
   "rules": {},
   "overrides": [
     {
+      "files": ["src/components/{live,farol}/**/*.css", "src/{LiveGame,LocalHistory,ScorebookReplay}.module.css"],
+      "rules": {
+        "declaration-property-value-allowed-list": [
+          { "/^(-webkit-)?user-select$/": ["none"], "-webkit-user-drag": ["none"], "-webkit-touch-callout": ["none"] },
+          { "message": "Keep native selection, callouts and drag exceptions in the shared GameSurface rules in src/App.css." }
+        ]
+      }
+    },
+    {
       "files": ["src/components/live/*.css"],
       "rules": {
         "selector-max-compound-selectors": 4
