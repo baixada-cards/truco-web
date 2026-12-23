@@ -1,4 +1,4 @@
-name: Playwright scaling pilot
+name: Playwright image pilot
 
 on:
   push:
@@ -10,15 +10,18 @@ permissions:
 env:
   CARGO_NET_GIT_FETCH_WITH_CLI: "true"
   CI: "true"
+  # mcr.microsoft.com/playwright:v1.66.0-noble, Linux amd64
+  IMAGE: mcr.microsoft.com/playwright@sha256:53d5d5e3cd8179ce4918b00797931f5bc2c4ea4963349bef423e6d43628308e9
 
 jobs:
   measure:
     strategy:
       fail-fast: false
       matrix:
-        trial: [1, 2, 3]
-        lane: [control, 1, 2, 3, 4]
-    name: Trial ${{ matrix.trial }} lane ${{ matrix.lane }}
+        trial: [1, 2]
+        lane: [1, 2, 3, 4]
+        browser: [host, image]
+    name: Trial ${{ matrix.trial }} ${{ matrix.browser }} lane ${{ matrix.lane }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
 
@@ -53,24 +56,33 @@ jobs:
         run: sfw pnpm install --frozen-lockfile
 
       - name: Install Chromium
+        if: matrix.browser == 'host'
         run: pnpm exec playwright install --with-deps chromium
+
+      - name: Pull pinned Playwright
+        if: matrix.browser == 'image'
+        run: docker pull --platform linux/amd64 "$IMAGE"
 
       - name: Run browser tests
         env:
           LANE: ${{ matrix.lane }}
-          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/results.json
+          BROWSER: ${{ matrix.browser }}
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/pilot-output/results.json
+          STUDY_LAB_MODE: public
+          NEXT_PUBLIC_STUDY_LAB_LINKS: "true"
         run: |
-          args=()
-          if [[ "$LANE" != control ]]; then
-            args+=("--shard=$LANE/4")
+          mkdir -p "$RUNNER_TEMP/pilot-output"
+          if [[ "$BROWSER" == image ]]; then
+            node --experimental-strip-types scripts/pilot-browser-image.mjs
+          else
+            pnpm test:e2e --reporter=dot,json "--shard=$LANE/4"
           fi
-          pnpm test:e2e --reporter=dot,json "${args[@]}"
 
       - name: Record case identities and first attempts
         if: always()
         run: |
           node <<'JS'
-          const report = require(process.env.RUNNER_TEMP + '/results.json')
+          const report = require(process.env.RUNNER_TEMP + '/pilot-output/results.json')
           const cases = []
           function walk(suite) {
             for (const spec of suite.specs ?? []) {
@@ -90,7 +102,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: pilot-${{ matrix.trial }}-${{ matrix.lane }}-${{ github.run_attempt }}
+          name: pilot-${{ matrix.browser }}-${{ matrix.trial }}-${{ matrix.lane }}-${{ github.run_attempt }}
           path: |
             playwright-report
             test-results
