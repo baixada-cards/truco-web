@@ -4906,8 +4906,6 @@ export default function LiveGame() {
                   deckSystem={deckSystem}
                   stakeActionLabel={stakePegActionLabel}
                   stakeRefuseActionLabel={stakePegRefuseActionLabel}
-                  heroIsResponder={heroIsResponder}
-                  humanElevenDecisionPending={humanElevenDecisionPending}
                   humanPlayer={session.humanPlayer}
                   botPlayer={session.botPlayer}
                   betweenHandsGather={betweenHandsGather}

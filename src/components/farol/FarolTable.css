@@ -1693,11 +1693,6 @@ button.ft-stake {
   letter-spacing: 0;
   text-transform: none;
 }
-.ft-stake-mouse { display: none; }
-@media (hover: hover) and (pointer: fine) {
-  .ft-stake.is-refusable:not(.is-refuse-dragging):hover .ft-stake-pull-label { display: none; }
-  .ft-stake.is-refusable:hover .ft-stake-mouse { display: inline; }
-}
 .ft-stake.is-refuse-armed .ft-stake-pull { color: #ffbd9f; }
 @media (max-height: 420px) {
   .ft-stake-pull { font-size: 11px; }
@@ -1709,31 +1704,6 @@ button.ft-stake {
 .ft-stake.is-actionable:focus-visible {
   outline: 2px solid rgba(240, 193, 91, 0.85);
   outline-offset: 6px;
-}
-.ft-root-eleven-decision[data-eleven-focus="hero"] .ft-stake.is-actionable {
-  filter:
-    brightness(1.38)
-    saturate(1.22)
-    drop-shadow(0 10px 24px rgba(240, 193, 91, 0.3));
-}
-.ft-root-eleven-decision[data-eleven-focus="hero"] .ft-stake.is-actionable .peg-top {
-  background:
-    radial-gradient(circle at 35% 30%, rgba(255,230,165,0.5) 0%, transparent 35%),
-    radial-gradient(circle at 50% 50%, #9a7438 0%, #644422 68%, #3a2418 100%);
-  box-shadow:
-    0 2px 3px rgba(0,0,0,0.5),
-    0 10px 26px rgba(240, 193, 91, 0.46),
-    0 0 0 1.5px rgba(240, 193, 91, 0.76),
-    0 0 0 6px rgba(240, 193, 91, 0.1),
-    inset 0 -2px 4px rgba(0,0,0,0.4),
-    inset 0 2px 2px rgba(255,215,140,0.34);
-}
-.ft-root-eleven-decision[data-eleven-focus="hero"] .ft-stake.is-actionable .ft-stake-caption,
-.ft-root-eleven-decision[data-eleven-focus="hero"] .ft-stake.is-actionable .ft-stake-whose {
-  color: rgba(255, 238, 196, 0.96);
-  text-shadow:
-    0 1px 2px rgba(0,0,0,0.82),
-    0 0 10px rgba(240, 193, 91, 0.22);
 }
 .ft-stake[data-stake-tooltip]::after {
   content: attr(data-stake-tooltip);
@@ -1768,21 +1738,6 @@ button.ft-stake {
   pointer-events: none;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
 }
-.ft-stake-caption {
-  font-family: var(--font-hand, serif);
-  font-size: 14px;
-  color: rgba(255, 240, 210, 0.8);
-  letter-spacing: 0.25em;
-  text-transform: lowercase;
-}
-.ft-stake-whose {
-  font-family: var(--font-serif, serif);
-  font-style: italic;
-  font-size: 11px;
-  color: rgba(255, 240, 210, 0.75);
-  letter-spacing: 0.12em;
-}
-
 .ft-stake-fx-callout,
 .ft-stake-fx-live-badge {
   position: absolute;

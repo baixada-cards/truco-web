@@ -68,13 +68,6 @@ const DECK_SWITCH_DISSOLVE_MS = 450
 const DECK_SWITCH_LAMP_SWAP_MS = 150
 const DECK_SWITCH_LAMP_TOTAL_MS = 400
 const DEFAULT_LAMP_SWING_LEAD_MS = 330
-const STAKE_CAPTIONS: Record<number, string> = {
-  3: 'truco',
-  6: 'six',
-  9: 'nine',
-  12: 'twelve',
-}
-
 type FarolDockButton = {
   isOpen: boolean
   onClick: () => void
@@ -341,8 +334,6 @@ export function FarolTable({
   betweenHandsGather,
   stakeActionLabel,
   stakeRefuseActionLabel,
-  heroIsResponder,
-  humanElevenDecisionPending,
   humanPlayer,
   botPlayer,
   turnupCard,
@@ -410,8 +401,6 @@ export function FarolTable({
   betweenHandsGather: GatherState
   stakeActionLabel: string | null
   stakeRefuseActionLabel: string | null
-  heroIsResponder: boolean
-  humanElevenDecisionPending: boolean
   humanPlayer: Seat
   botPlayer: Seat
   turnupCard: CardDisplay | null
@@ -503,16 +492,6 @@ export function FarolTable({
       reaction={stakeFx?.actor === 'villain' ? stakeFx.action : scoreCelebration.villain === 'impact' ? 'win' : undefined}
     />
   )
-  const stakeCaption = humanElevenDecisionPending
-    ? tTable('elevenHand')
-    : heroIsResponder && displayedStake > 1
-      ? tActions((STAKE_CAPTIONS[displayedStake] ?? String(displayedStake)) as 'truco' | 'six' | 'nine' | 'twelve')
-      : null
-  const stakeSubcaption = humanElevenDecisionPending
-    ? tTable('worthNoRaises')
-    : heroIsResponder
-      ? opponentName ? tTable('namedCall', { name: opponentName }) : tTable('theyCalled')
-      : null
   const stakeActionable = Boolean(onStakeAction && stakeActionLabel)
   const stakeRefuseActionable = Boolean(onStakeRefuse && stakeRefuseActionLabel)
   const stakeCalloutText = stakeFxCallout && stakeCalloutStyle === 'split'
@@ -563,17 +542,10 @@ export function FarolTable({
           <span>{tActions(playOnHide ? 'chooseHidden' : 'chooseFlip')}</span>
         </div>
       )}
-      {!faceDownMode && (stakeCaption || stakeSubcaption) && (
-        <div className="ft-stake-caption-group">
-          {stakeCaption && <div className="ft-stake-caption">{stakeCaption}</div>}
-          {stakeSubcaption && <div className="ft-stake-whose">{stakeSubcaption}</div>}
-          {stakeRefuseActionable && (
-            <span className="ft-stake-pull" aria-hidden="true">
-              <span className="ft-stake-pull-label">{!stakeRefuseDrag.isDragging && '↓ '}{pullCaption}</span>
-              {!stakeRefuseDrag.isDragging && <span className="ft-stake-mouse">{tActions('rightFold')}</span>}
-            </span>
-          )}
-        </div>
+      {!faceDownMode && stakeRefuseActionable && stakeRefuseDrag.isDragging && (
+        <span className="ft-stake-caption-group ft-stake-pull" aria-hidden="true">
+          {pullCaption}
+        </span>
       )}
       {stakeCalloutText && (
         <div
