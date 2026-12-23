@@ -1117,3 +1117,28 @@ body:has(.app-shell.is-live-match) {
       min-height: 100%;
     }
 }
+
+/* Include overlays portaled to body. Study and guide routes keep native gestures. */
+html:has(.game-surface) {
+  overscroll-behavior: none;
+  touch-action: manipulation;
+}
+
+/* Modal dialogs enter the top layer and reset inherited selection in Chromium. */
+html:has(.game-surface),
+html:has(.game-surface) dialog {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+html:has(.game-surface) :is(a, img) {
+  -webkit-user-drag: none;
+}
+
+html:has(.game-surface) :is(input, textarea, [contenteditable="true"], [contenteditable="plaintext-only"]) {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}

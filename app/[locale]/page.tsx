@@ -1,3 +1,4 @@
+import GameSurface from '../../src/components/GameSurface'
 import { Suspense } from 'react'
 import { setRequestLocale } from 'next-intl/server'
 
@@ -13,7 +14,7 @@ export default async function HomePage({
 
   return (
     <Suspense fallback={null}>
-      <LiveGame />
+      <GameSurface><LiveGame /></GameSurface>
     </Suspense>
   )
 }
