@@ -1148,6 +1148,7 @@ async function mockActionSequenceMatch(page: Page, options: {
   initialSession: ReturnType<typeof buildWaitingTurnSession>
   actionSession: ReturnType<typeof buildWaitingTurnSession>
   actionDelayMs?: number
+  pendingCapture?: Promise<void>
 }) {
   const { initialSession, actionSession, actionDelayMs = 0 } = options
   let currentSession = cloneJson(initialSession)
@@ -1185,7 +1186,7 @@ async function mockActionSequenceMatch(page: Page, options: {
     }
 
     if (actionDelayMs > 0) {
-      await page.waitForTimeout(actionDelayMs)
+      await Promise.all([page.waitForTimeout(actionDelayMs), options.pendingCapture])
     }
 
     currentSession = cloneJson(actionSession)
@@ -4065,13 +4066,16 @@ for (const fastMode of [false, true]) {
       await page.addInitScript((fastMode) => {
         window.localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({ fastMode }))
       }, fastMode)
+      const capture = actionDelayMs === 900 ? Promise.withResolvers<void>() : null
       await mockActionSequenceMatch(page, {
+        pendingCapture: capture?.promise,
         initialSession: buildHeroLeadReadySession(),
         actionSession: buildHeroLeadIntoVillainLeadSession(),
         actionDelayMs,
       })
       await startMockedMatch(page)
       await waitForHeroTurn(page)
+      await page.evaluate(async () => { await document.fonts.ready })
       await page.evaluate(() => {
         const timings = {
           inputAt: null as number | null,
@@ -4101,14 +4105,18 @@ for (const fastMode of [false, true]) {
       })
       const requestObserver = observeSessionActionRequests(page)
       const firstCard = page.locator('.player-hand .card').first()
-      await firstCard.click()
-
-      if (actionDelayMs === 900) {
-        await expectPendingAnnouncement(page)
-        // The second card remains on the table in the hand, but a second tap
-        // must not start another action while the first is pending.
-        await page.locator('.player-hand .card').first().click({ force: true })
-        await page.screenshot({ path: testInfo.outputPath('move-pending.png') })
+      try {
+        await firstCard.click()
+        if (capture) {
+          await expectPendingAnnouncement(page)
+          // Exercise the second tap while the request is still pending.
+          await page.locator('.player-hand .card').first().click({ force: true })
+          await page.screenshot({ path: testInfo.outputPath('move-pending.png') })
+        }
+      } finally {
+        // Keep the full 900 ms delay. Do not let Chromium screenshot work
+        // overlap the frame measurements after the response arrives.
+        capture?.resolve()
       }
       await expect(page.locator('.player-hand .card.is-playable')).toHaveCount(2)
       await expect(activeOpponentTableSlot(page).locator('.card[data-card-id="villain-round-2"]')).toBeVisible()
@@ -4138,6 +4146,13 @@ for (const fastMode of [false, true]) {
       expect(timing.opponentAt! - timing.heroTableAt!).toBeGreaterThanOrEqual(0)
       const heroLandingDeadline = timing.inputAt! + (fastMode ? 0 : 240)
       const revealDeadline = timing.inputAt! + (fastMode ? 0 : 330)
+      if (actionDelayMs === 900) {
+        console.log('CARD_PROBE', JSON.stringify({
+          fastMode,
+          responseMs: result.responseAt! - timing.inputAt!,
+          opponentMs: timing.opponentAt! - result.responseAt!,
+        }))
+      }
       expect(timing.heroTableAt! - Math.max(result.responseAt!, heroLandingDeadline)).toBeLessThan(180)
       expect(timing.opponentAt! - Math.max(result.responseAt!, revealDeadline)).toBeLessThan(200)
       expect(timing.nextInputAt!).toBeGreaterThanOrEqual(timing.nextOpponentAt!)
@@ -4180,29 +4195,45 @@ for (const fastMode of [false, true]) {
     next.matchId = finished.matchId
     next.legalActions = next.playerView.hand!.hand.map((card) => ({ type: 'play_face_up' as const, card_id: card.id }))
     let requests = 0
+    const pending = Promise.withResolvers<void>()
     await page.route(`**/api/game/session/${finished.matchId}/resume`, (route) => route.fulfill({ json: finished }))
     await page.route(`**/api/game/session/${finished.matchId}/start-hand`, async (route) => {
       requests += 1
-      await page.waitForTimeout(900)
+      await Promise.all([page.waitForTimeout(900), pending.promise])
       await route.fulfill({ json: next })
     })
-    await page.goto(`/?match=${finished.matchId}`)
-    await expectPendingAnnouncement(page)
-    await expect(page.getByTestId('table-announcement')).toContainText('Waiting for the next hand')
-    await expect(page.locator('.player-hand .card.is-playable')).toHaveCount(0)
-    await page.screenshot({ path: testInfo.outputPath('deal-pending.png') })
-    const nextInputDelay = await page.evaluate(() => new Promise<number>((resolve) => {
-      const tick = () => {
-        const response = performance.getEntriesByType('resource').find((entry) => entry.name.endsWith('/start-hand')) as PerformanceResourceTiming | undefined
-        if (response && document.querySelector('.player-hand .card.is-playable')) resolve(performance.now() - response.responseEnd)
-        else window.requestAnimationFrame(tick)
-      }
-      window.requestAnimationFrame(tick)
-    }))
-    await testInfo.attach('next-input-delay-ms', { body: String(nextInputDelay), contentType: 'text/plain' })
-    expect(nextInputDelay).toBeLessThan(fastMode ? 200 : 1600)
-    expect(requests).toBe(1)
-    if (fastMode) await expect(page.getByTestId('deal-overlay-card')).toHaveCount(0)
+    try {
+      await page.goto(`/?match=${finished.matchId}`)
+      await expectPendingAnnouncement(page)
+      await expect(page.getByTestId('table-announcement')).toContainText('Waiting for the next hand')
+      await expect(page.locator('.player-hand .card.is-playable')).toHaveCount(0)
+      await page.screenshot({ path: testInfo.outputPath('deal-pending.png') })
+
+      // Arm the frame probe before releasing the response. Screenshot and
+      // Playwright transport time must not count as application latency.
+      const probe = await page.evaluateHandle(() => ({
+        delay: new Promise<number>((resolve) => {
+          const tick = () => {
+            const response = performance.getEntriesByType('resource').find((entry) => entry.name.endsWith('/start-hand')) as PerformanceResourceTiming | undefined
+            if (response && document.querySelector('.player-hand .card.is-playable')) {
+              resolve(performance.now() - response.responseEnd)
+            } else {
+              window.requestAnimationFrame(tick)
+            }
+          }
+          window.requestAnimationFrame(tick)
+        }),
+      }))
+      pending.resolve()
+      const nextInputDelay = await probe.evaluate(({ delay }) => delay)
+      await probe.dispose()
+      await testInfo.attach('next-input-delay-ms', { body: String(nextInputDelay), contentType: 'text/plain' })
+      expect(nextInputDelay).toBeLessThan(fastMode ? 200 : 1600)
+      expect(requests).toBe(1)
+      if (fastMode) await expect(page.getByTestId('deal-overlay-card')).toHaveCount(0)
+    } finally {
+      pending.resolve()
+    }
   })
 }
 
@@ -4217,39 +4248,39 @@ test('villain raise after hero play waits for the hero card to finish landing', 
 
   await waitForHeroTurn(page)
 
-  await page.evaluate(() => {
-    const globalWindow = window as typeof window & {
-      __liveStakeSequencingTimings?: {
-        heroSettledAt: number | null
-        stakeFxAt: number | null
-      }
-    }
-
+  await expect(page.locator('.hand.player-hand .card').first()).toHaveClass(/is-playable/)
+  await page.evaluate(async () => {
+    await document.fonts.ready
+    // Observe both commits and animation frames. A busy browser can batch
+    // multiple DOM changes into one frame, which must still fail the test.
     const timings = {
       heroSettledAt: null as number | null,
       stakeFxAt: null as number | null,
+      removedAt: null as number | null,
+      insertedAt: null as number | null,
     }
-    globalWindow.__liveStakeSequencingTimings = timings
+    Object.assign(window, { __liveStakeSequencingTimings: timings })
+
+    const overlay = () => document.querySelector('[data-testid="hero-play-overlay"]')
+    const callout = () => document.querySelector('[data-testid="live-stake-fx-callout"]')
+    let mounted = false
+    const observer = new MutationObserver(() => {
+      if (overlay()) mounted = true
+      else if (mounted) timings.removedAt ??= performance.now()
+      if (callout()) timings.insertedAt ??= performance.now()
+      if (timings.removedAt != null && timings.insertedAt != null) observer.disconnect()
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
 
     let sawHeroOverlay = false
-
     const tick = () => {
-      const heroOverlay = document.querySelector('[data-testid="hero-play-overlay"]')
-      if (heroOverlay) {
-        sawHeroOverlay = true
-      } else if (sawHeroOverlay && timings.heroSettledAt == null) {
-        timings.heroSettledAt = performance.now()
-      }
-
-      if (timings.stakeFxAt == null && document.querySelector('[data-testid="live-stake-fx-callout"]')) {
-        timings.stakeFxAt = performance.now()
-      }
-
+      if (overlay()) sawHeroOverlay = true
+      else if (sawHeroOverlay) timings.heroSettledAt ??= performance.now()
+      if (callout()) timings.stakeFxAt ??= performance.now()
       if (timings.heroSettledAt == null || timings.stakeFxAt == null) {
         window.requestAnimationFrame(tick)
       }
     }
-
     window.requestAnimationFrame(tick)
   })
 
@@ -4259,35 +4290,22 @@ test('villain raise after hero play waits for the hero card to finish landing', 
   await expect(page.getByTestId('live-stake-fx-callout')).toHaveCount(0)
   await expect(page.locator('.live-arena__board')).not.toHaveClass(/is-response-focus/)
 
-  await page.waitForFunction(() => {
-    const globalWindow = window as typeof window & {
-      __liveStakeSequencingTimings?: {
+  const result = await page.waitForFunction(() => {
+    const timings = (window as typeof window & {
+      __liveStakeSequencingTimings: {
         heroSettledAt: number | null
         stakeFxAt: number | null
+        removedAt: number | null
+        insertedAt: number | null
       }
-    }
-
-    return Boolean(
-      globalWindow.__liveStakeSequencingTimings &&
-      globalWindow.__liveStakeSequencingTimings.heroSettledAt != null &&
-      globalWindow.__liveStakeSequencingTimings.stakeFxAt != null,
-    )
+    }).__liveStakeSequencingTimings
+    const { heroSettledAt, stakeFxAt, removedAt, insertedAt } = timings
+    if (heroSettledAt == null || stakeFxAt == null || removedAt == null || insertedAt == null) return null
+    return { frameGap: stakeFxAt - heroSettledAt, domGap: insertedAt - removedAt }
   })
-
-  const timings = await page.evaluate(() => {
-    const globalWindow = window as typeof window & {
-      __liveStakeSequencingTimings?: {
-        heroSettledAt: number | null
-        stakeFxAt: number | null
-      }
-    }
-
-    return globalWindow.__liveStakeSequencingTimings ?? null
-  })
-
-  expect(timings?.heroSettledAt).not.toBeNull()
-  expect(timings?.stakeFxAt).not.toBeNull()
-  expect((timings?.stakeFxAt ?? 0) - (timings?.heroSettledAt ?? 0)).toBeGreaterThanOrEqual(40)
+  const gaps = await result.jsonValue()
+  expect(gaps.frameGap, JSON.stringify(gaps)).toBeGreaterThanOrEqual(40)
+  expect(gaps.domGap, JSON.stringify(gaps)).toBeGreaterThanOrEqual(40)
   await expect(page.locator('.live-arena__board')).toHaveClass(/is-response-focus/)
   await expect(page.getByTestId('live-stake-indicator')).toHaveAccessibleName('Accept raise')
   await expect(page.locator('.ft-stake .peg-num')).toHaveText('3')
@@ -5897,11 +5915,16 @@ test.describe('compact touch interactions', () => {
 test('dragging a hero card away leaves it in hand', async ({ page }) => {
   await page.goto('/')
   await ensureLauncherReady(page)
+  // Keep the real hosted match, but give the player the opening lead.
+  await page.getByTestId('live-game-launcher-dealer-trigger').click()
+  await page.getByTestId('live-game-launcher-dealer-option-1').click()
   await page.getByRole('button', { name: 'Start Match' }).click()
 
-  await waitForHeroTurn(page)
-
   const heroHandCards = page.locator('.hand.player-hand .card')
+  await expect(page.locator('.hand.player-hand .card.is-playable')).toHaveCount(3, { timeout: 12_000 })
+  const cardIds = () => heroHandCards.evaluateAll(cards => cards.map(card => card.getAttribute('data-card-id')))
+  const before = await cardIds()
+  const requests = observeSessionActionRequests(page)
   const heroTableSlot = page.getByTestId('hero-table-slot')
   const firstHeroCard = heroHandCards.first()
   await firstHeroCard.scrollIntoViewIfNeeded()
@@ -5917,6 +5940,9 @@ test('dragging a hero card away leaves it in hand', async ({ page }) => {
 
   await expect(heroHandCards).toHaveCount(3)
   await expect(heroTableSlot.locator('.hero-slot-placeholder')).toHaveCount(1)
+  expect(await cardIds()).toEqual(before)
+  expect(requests.actionRequests).toHaveLength(0)
+  requests.dispose()
 })
 
 test('inactive hero cards tone down while the empty hero slot stays neutral', async ({ page }) => {
