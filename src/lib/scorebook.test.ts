@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { SessionPayload } from './session-api.ts'
-import { replayHands, replaySummary, scoreChange } from './replay.ts'
+import { decisionKind, ledger, replayHands, replaySummary, scoreChange } from './replay.ts'
 import { countAction, emptyBehavior, localFrame, type Frame, makeScorebookMatch, scorebookOpponent, summarizeScorebook, visibleFrame, type Outcome, type ScorebookMatch, type ScorebookOpponent } from './scorebook.ts'
 
 function match(opponent: ScorebookOpponent | null, outcome: Outcome | null, index: number): ScorebookMatch {
@@ -134,4 +134,20 @@ test('legacy frames and 10–10 openings never invent a starting score or decisi
   assert.deepEqual(replaySummary(frames, 0).scores, [[10, 10], [12, 10]])
   assert.equal(scoreChange(start), undefined)
   assert.deepEqual(replayHands([]), [])
+})
+
+test('ledger keeps actual points, ties and pre-action positions in player order', () => {
+  const deal: Frame = { score: { 0: 4, 1: 10 }, rounds: [], inProgress: true }
+  const frames: Frame[] = [
+    deal,
+    { ...deal, action: 'raise', raiseTo: 3, pendingRaise: 6 },
+    { ...deal, action: 'raise', raiseTo: 9, stake: 9 },
+    { ...deal, stake: 9, score: { 0: 4, 1: 12 }, winners: [1, null], inProgress: false },
+  ]
+  const [hand] = ledger(frames, 1)
+  assert.deepEqual(hand.score, [12, 4])
+  assert.deepEqual(hand.award, { player: 1, points: 2 })
+  assert.equal(hand.swept, false)
+  assert.deepEqual(hand.decisions.map(i => [i, decisionKind(frames[i + 1])]), [[0, 'calls'], [1, 'raised']])
+  assert.equal(decisionKind({ ...deal, action: 'raise' }), undefined)
 })
