@@ -2943,7 +2943,7 @@ export default function LiveGame() {
     : pendingRaise
   const firstGuide = introMatchId != null && introMatchId === session?.matchId && needsStrengthGuideIntro(strengthGuideDiscovery)
   const canAct =
-    !firstGuide && !strengthGuideOpen &&
+    !firstGuide &&
     !remoteMatchOffline &&
     sessionFailure?.code !== 'MATCH_CHANGED' &&
     session?.publicView.hand_in_progress &&
@@ -4745,7 +4745,7 @@ export default function LiveGame() {
     canAct: Boolean(canAct),
     heroIsResponder,
     humanElevenDecisionPending,
-    isPending,
+    isPending: isPending || firstGuide,
     isAutoStartingHand,
     isDealingCards,
     heroCardSlots: heroShortcutSlots,
