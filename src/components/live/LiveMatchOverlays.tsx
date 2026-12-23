@@ -603,7 +603,7 @@ export function LiveMatchCompleteOverlay({
             onClick={() => { requestRematch(nextDealerChoice) }}
           >
             {t('rematch')}
-            <kbd aria-hidden="true">{t('space')}</kbd>
+            <kbd aria-hidden="true">Enter</kbd>
           </button>
 
           <button

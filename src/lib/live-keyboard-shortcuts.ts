@@ -1,4 +1,12 @@
 export type LiveShortcutAction =
+  | 'select_left'
+  | 'select_right'
+  | 'arrow_left'
+  | 'arrow_right'
+  | 'play_selected'
+  | 'hide_selected'
+  | 'play_primary'
+  | 'hide_primary'
   | 'play_card_1'
   | 'play_card_2'
   | 'play_card_3'
@@ -13,7 +21,15 @@ export type LiveShortcutAction =
 
 export type LiveShortcutMap = Record<LiveShortcutAction, string>
 
-export const DEFAULT_LIVE_SHORTCUTS: LiveShortcutMap = {
+export const CLASSIC_SHORTCUTS: LiveShortcutMap = {
+  select_left: '',
+  select_right: '',
+  arrow_left: '',
+  arrow_right: '',
+  play_selected: '',
+  hide_selected: '',
+  play_primary: '',
+  hide_primary: '',
   play_card_1: '1',
   play_card_2: '2',
   play_card_3: '3',
@@ -27,29 +43,33 @@ export const DEFAULT_LIVE_SHORTCUTS: LiveShortcutMap = {
   toggle_shortcuts: '?',
 }
 
-const PREVIOUS_SOUND_POLISH_DEFAULTS: Omit<LiveShortcutMap, 'toggle_strength_guide' | 'toggle_shortcuts'> = {
-  play_card_1: '1',
-  play_card_2: '2',
-  play_card_3: '3',
+export const DEFAULT_LIVE_SHORTCUTS: LiveShortcutMap = {
+  ...CLASSIC_SHORTCUTS,
+  select_left: 'A',
+  select_right: 'D',
+  arrow_left: 'ArrowLeft',
+  arrow_right: 'ArrowRight',
+  play_selected: 'W',
+  hide_selected: 'S',
+  play_primary: 'Space',
+  hide_primary: 'Shift+Space',
   hide_card_1: 'Shift+1',
   hide_card_2: 'Shift+2',
   hide_card_3: 'Shift+3',
-  raise_stake: 'Q',
-  accept_raise: 'W',
-  decline_raise: 'E',
-}
-const PREVIOUS_SOUND_POLISH_ACTIONS = Object.keys(PREVIOUS_SOUND_POLISH_DEFAULTS) as Array<keyof typeof PREVIOUS_SOUND_POLISH_DEFAULTS>
-
-const LEGACY_DEFAULT_SHORTCUTS: Pick<
-  LiveShortcutMap,
-  'raise_stake' | 'accept_raise' | 'decline_raise'
-> = {
-  raise_stake: 'T',
-  accept_raise: 'A',
-  decline_raise: 'D',
+  raise_stake: 'R',
+  accept_raise: 'Space',
+  decline_raise: 'F',
 }
 
 export const LIVE_SHORTCUT_ACTIONS: LiveShortcutAction[] = [
+  'select_left',
+  'select_right',
+  'arrow_left',
+  'arrow_right',
+  'play_selected',
+  'hide_selected',
+  'play_primary',
+  'hide_primary',
   'play_card_1',
   'play_card_2',
   'play_card_3',
@@ -64,6 +84,14 @@ export const LIVE_SHORTCUT_ACTIONS: LiveShortcutAction[] = [
 ]
 
 export const LIVE_SHORTCUT_LABELS: Record<LiveShortcutAction, string> = {
+  select_left: 'Select left',
+  select_right: 'Select right',
+  arrow_left: 'Select left (alternate)',
+  arrow_right: 'Select right (alternate)',
+  play_selected: 'Play face up',
+  hide_selected: 'Play face down',
+  play_primary: 'Play selected card',
+  hide_primary: 'Play face down (alternate)',
   play_card_1: 'Play Your Card 1',
   play_card_2: 'Play Your Card 2',
   play_card_3: 'Play Your Card 3',
@@ -119,55 +147,34 @@ export function getLiveShortcutFromKeyboardEvent(
 }
 
 export function sanitizeLiveShortcutMap(value: unknown): LiveShortcutMap {
-  const defaults = buildDefaultLiveShortcutMap()
-  const shortcutSource = value && typeof value === 'object' ? (value as Partial<LiveShortcutMap>) : {}
-
-  const looksLikeLegacyShortcutDefaults =
-    shortcutSource.raise_stake === LEGACY_DEFAULT_SHORTCUTS.raise_stake &&
-    shortcutSource.accept_raise === LEGACY_DEFAULT_SHORTCUTS.accept_raise &&
-    shortcutSource.decline_raise === LEGACY_DEFAULT_SHORTCUTS.decline_raise &&
-    typeof shortcutSource.hide_card_1 !== 'string' &&
-    typeof shortcutSource.hide_card_2 !== 'string' &&
-    typeof shortcutSource.hide_card_3 !== 'string'
-
-  const nextShortcuts = {
-    ...defaults,
-    ...Object.fromEntries(
-      LIVE_SHORTCUT_ACTIONS.map((action) => {
-        const rawValue = shortcutSource[action]
-        return [
-          action,
-          typeof rawValue === 'string' ? normalizeLiveShortcutKey(rawValue) : defaults[action],
-        ]
-      }),
-    ),
-  } as LiveShortcutMap
-
-  const looksLikePreviousSoundPolishDefaults = PREVIOUS_SOUND_POLISH_ACTIONS.every((action) => {
-    const rawValue = shortcutSource[action]
-    return typeof rawValue === 'string' && normalizeLiveShortcutKey(rawValue) === PREVIOUS_SOUND_POLISH_DEFAULTS[action]
-  })
-
-  for (const added of ['toggle_strength_guide', 'toggle_shortcuts'] as const) {
-    if (typeof shortcutSource[added] === 'string') continue
-    if (LIVE_SHORTCUT_ACTIONS.some(action => action !== added && nextShortcuts[action] === defaults[added])) {
-      nextShortcuts[added] = ''
+  const source = value && typeof value === 'object' ? value as Partial<LiveShortcutMap> : {}
+  // Older saves contain the entire default map even if the player never
+  // customized it. Only upgrade an exact match. Explicit Classic includes
+  // blank selection bindings, so it survives a reload.
+  const old = typeof source.select_left !== 'string'
+  const stored = LIVE_SHORTCUT_ACTIONS.filter(action => typeof source[action] === 'string')
+  const legacy = old && source.raise_stake === 'T' && source.accept_raise === 'A' &&
+    source.decline_raise === 'D' && !source.hide_card_1
+  if (legacy) {
+    return sanitizeLiveShortcutMap({ ...source, raise_stake: 'Q', accept_raise: 'W', decline_raise: 'E' })
+  }
+  if (!stored.length || (old && source.raise_stake === 'Q' && source.accept_raise === 'W' &&
+      source.decline_raise === 'E' && source.hide_card_3 === 'D' &&
+      stored.every(action => source[action] === CLASSIC_SHORTCUTS[action]))) {
+    return buildDefaultLiveShortcutMap()
+  }
+  const result = { ...(old ? CLASSIC_SHORTCUTS : DEFAULT_LIVE_SHORTCUTS) }
+  for (const action of stored) result[action] = normalizeLiveShortcutKey(source[action]!)
+  for (const action of LIVE_SHORTCUT_ACTIONS) {
+    if (!stored.includes(action) && stored.some(other => result[other] === result[action] && !canShare(action, other))) {
+      result[action] = ''
     }
   }
+  return result
+}
 
-  if (looksLikeLegacyShortcutDefaults) {
-    nextShortcuts.raise_stake = defaults.raise_stake
-    nextShortcuts.accept_raise = defaults.accept_raise
-    nextShortcuts.decline_raise = defaults.decline_raise
-  }
-
-  if (looksLikePreviousSoundPolishDefaults) {
-    nextShortcuts.hide_card_1 = defaults.hide_card_1
-    nextShortcuts.hide_card_2 = defaults.hide_card_2
-    nextShortcuts.hide_card_3 = defaults.hide_card_3
-  }
-
-  return nextShortcuts
+function canShare(a: LiveShortcutAction, b: LiveShortcutAction) {
+  return (a === 'accept_raise' && b === 'play_primary') || (b === 'accept_raise' && a === 'play_primary')
 }
 
 export function assignLiveShortcut(
@@ -185,7 +192,7 @@ export function assignLiveShortcut(
   const normalizedKey = normalizeLiveShortcutKey(key)
 
   for (const shortcutAction of LIVE_SHORTCUT_ACTIONS) {
-    if (shortcutAction !== action && nextShortcuts[shortcutAction] === normalizedKey) {
+    if (shortcutAction !== action && !canShare(action, shortcutAction) && nextShortcuts[shortcutAction] === normalizedKey) {
       nextShortcuts[shortcutAction] = ''
     }
   }
@@ -194,7 +201,8 @@ export function assignLiveShortcut(
   return nextShortcuts
 }
 
-export function getLiveShortcutAction(shortcuts: LiveShortcutMap, key: string) {
+export function getLiveShortcutAction(shortcuts: LiveShortcutMap, key: string, answering = false) {
   const normalizedKey = normalizeLiveShortcutKey(key)
+  if (answering && shortcuts.accept_raise === normalizedKey) return 'accept_raise'
   return LIVE_SHORTCUT_ACTIONS.find((action) => shortcuts[action] === normalizedKey) ?? null
 }

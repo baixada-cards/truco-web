@@ -87,3 +87,24 @@ test('decline shortcut falls back to eleven-hand fold decisions', () => {
     action: { type: 'fold_eleven' },
   })
 })
+
+test('selection plays only on turn and never converts a hidden play to a response', () => {
+  const options = {
+    selectedIndex: 0, heroCardSlots: [{ cardId: 'one', isStagedFaceDown: false, canPlayFaceUp: true, canPlayFaceDown: true }],
+    groupedActions: {}, hideCardPlaysImmediately: false, canAct: true, heroIsResponder: false,
+    humanElevenDecisionPending: false, isPending: false, isAutoStartingHand: false, isDealingCards: false,
+  }
+  for (const shortcutAction of ['hide_selected', 'hide_primary', 'play_selected', 'play_primary'] as const) {
+    const play = { ...options, shortcutAction }
+    assert.equal(resolveLiveShortcutIntent({ ...play, canAct: false }), null)
+    assert.equal(resolveLiveShortcutIntent({ ...play, isPending: true }), null)
+    assert.equal(resolveLiveShortcutIntent({ ...play, heroIsResponder: true }), null)
+    assert.equal(resolveLiveShortcutIntent({ ...play, humanElevenDecisionPending: true }), null)
+    assert.deepEqual(resolveLiveShortcutIntent(play), {
+      kind: 'act', action: { type: shortcutAction.startsWith('hide') ? 'play_face_down' : 'play_face_up', card_id: 'one' },
+    })
+  }
+  const concedeHand = { type: 'concede_hand' } as const
+  assert.deepEqual(resolveLiveShortcutIntent({ ...options, shortcutAction: 'decline_raise', groupedActions: { concedeHand } }),
+    { kind: 'act', action: concedeHand })
+})

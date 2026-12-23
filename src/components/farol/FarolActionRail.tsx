@@ -48,6 +48,7 @@ function DecisionStrip({ choices, shortcuts, disabled, onAct }: {
 }
 
 export function FarolActionRail({
+  keyboardActive,
   finished,
   responses,
   shortcuts,
@@ -66,6 +67,7 @@ export function FarolActionRail({
 }: {
   faceDownMode: boolean
   onToggleFaceDown: (() => void) | null
+  keyboardActive: boolean
   finished: { mainMenu: () => void; viewResult: () => void } | null
   responses: DecisionChoice[] | null
   shortcuts: LiveShortcutMap | null
@@ -86,6 +88,7 @@ export function FarolActionRail({
   const result = useTranslations('Live.result')
   return (
     <div
+      data-keyboard={keyboardActive || undefined}
       className="td-rail"
       data-testid="live-decision-panel"
       data-stake-fx-action={stakeFx?.action ?? ''}

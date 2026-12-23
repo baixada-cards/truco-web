@@ -1287,13 +1287,13 @@
 .live-arena .ft-root .ft-hero-hand .hand > div:nth-child(3) {
   transform: translate(6px, 4px) rotate(5deg);
 }
-.live-arena .ft-root .ft-hero-hand .hand > div:nth-child(1):hover {
+.live-arena .ft-root .ft-hero-hand .hand:not([data-keyboard]) > div:nth-child(1):hover {
   transform: translate(-6px, -10px) rotate(0deg);
 }
-.live-arena .ft-root .ft-hero-hand .hand > div:nth-child(2):hover {
+.live-arena .ft-root .ft-hero-hand .hand:not([data-keyboard]) > div:nth-child(2):hover {
   transform: translate(0, -10px) rotate(0deg);
 }
-.live-arena .ft-root .ft-hero-hand .hand > div:nth-child(3):hover {
+.live-arena .ft-root .ft-hero-hand .hand:not([data-keyboard]) > div:nth-child(3):hover {
   transform: translate(6px, -10px) rotate(0deg);
 }
 .live-arena .ft-root.ft-root-intro-tilted .ft-hero-hand .hand > div:nth-child(1) {
@@ -1305,13 +1305,13 @@
 .live-arena .ft-root.ft-root-intro-tilted .ft-hero-hand .hand > div:nth-child(3) {
   transform: translate(6px, 0) rotate(0deg);
 }
-.live-arena .ft-root.ft-root-intro-tilted .ft-hero-hand .hand > div:nth-child(1):hover {
+.live-arena .ft-root.ft-root-intro-tilted .ft-hero-hand .hand:not([data-keyboard]) > div:nth-child(1):hover {
   transform: translate(-6px, -10px) rotate(0deg);
 }
-.live-arena .ft-root.ft-root-intro-tilted .ft-hero-hand .hand > div:nth-child(2):hover {
+.live-arena .ft-root.ft-root-intro-tilted .ft-hero-hand .hand:not([data-keyboard]) > div:nth-child(2):hover {
   transform: translate(0, -10px) rotate(0deg);
 }
-.live-arena .ft-root.ft-root-intro-tilted .ft-hero-hand .hand > div:nth-child(3):hover {
+.live-arena .ft-root.ft-root-intro-tilted .ft-hero-hand .hand:not([data-keyboard]) > div:nth-child(3):hover {
   transform: translate(6px, -10px) rotate(0deg);
 }
 .live-arena .ft-root .card-shell {
@@ -2465,4 +2465,16 @@ button.ft-stake {
 }
 @keyframes high-call {
   30% { text-shadow: 0 0 10px #ffc476, 0 2px 3px #130902; letter-spacing: .15em; }
+}
+
+.live-arena .ft-root .ft-hero-hand .hand[data-keyboard] > div[data-selected] {
+  transform: translateY(-16px);
+  filter: drop-shadow(0 10px 6px #16070080);
+  z-index: 3;
+}
+.live-arena .ft-root .ft-hero-hand .hand[data-keyboard] > div[data-preview-down] {
+  transform: translateY(-16px) perspective(640px) rotateY(-24deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-arena .ft-root .ft-hero-hand .hand > div.hand-slot { transition: none; }
 }

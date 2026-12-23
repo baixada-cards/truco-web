@@ -24,8 +24,15 @@ export function ShortcutSheet({ shortcuts, immediate, onClose }: {
   }, [])
 
   const key = (action: LiveShortcutAction) => shortcuts[action]
-    ? <kbd>{shortcuts[action]}</kbd>
+    ? <kbd>{shortcuts[action] === 'ArrowLeft' ? '←' : shortcuts[action] === 'ArrowRight' ? '→' : shortcuts[action]}</kbd>
     : <span aria-label={t('unassigned')}>—</span>
+  const pair = (action: LiveShortcutAction, alternate: LiveShortcutAction) =>
+    (shortcuts[action] || shortcuts[alternate]) && (
+      <div className="sheet-row">
+        <dt>{t(`action.${action}`)}</dt>
+        <dd>{shortcuts[action] && key(action)} {shortcuts[alternate] && key(alternate)}</dd>
+      </div>
+    )
   const row = (action: LiveShortcutAction, label = t(`action.${action}`)) => (
     <div className="sheet-row" key={action}>
       <dt>{label}</dt>
@@ -46,6 +53,18 @@ export function ShortcutSheet({ shortcuts, immediate, onClose }: {
       <div className="key-sheet-paper">
         <button type="button" aria-label={common('close')} onClick={onClose}>×</button>
         <h2 id="sheet-heading">{t('title')}</h2>
+        {(shortcuts.select_left || shortcuts.select_right || shortcuts.arrow_left || shortcuts.arrow_right ||
+          shortcuts.play_selected || shortcuts.play_primary || shortcuts.hide_selected || shortcuts.hide_primary) && (
+          <section>
+            <dl>
+              {pair('select_left', 'arrow_left')}
+              {pair('select_right', 'arrow_right')}
+              {pair('play_selected', 'play_primary')}
+              {pair('hide_selected', 'hide_primary')}
+            </dl>
+            {shortcuts.hide_primary === 'Shift+Space' && <p>{t('preview')}</p>}
+          </section>
+        )}
         <table>
           <thead>
             <tr>
@@ -75,7 +94,7 @@ export function ShortcutSheet({ shortcuts, immediate, onClose }: {
           <div className="sheet-row"><dt>{common('close')}</dt><dd><kbd>Esc</kbd></dd></div>
         </dl>
         <dl>
-          <div className="sheet-row"><dt>{live('result.rematch')}</dt><dd><kbd>{live('result.space')}</kbd></dd></div>
+          <div className="sheet-row"><dt>{live('result.rematch')}</dt><dd><kbd>Enter</kbd></dd></div>
         </dl>
         <footer>{t('customize')}</footer>
       </div>

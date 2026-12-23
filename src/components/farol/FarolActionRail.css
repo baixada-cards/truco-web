@@ -250,12 +250,12 @@
 .td-decision kbd { display: none; }
 
 @media (min-width: 900px) and (min-height: 530px) and (hover: hover) and (pointer: fine) {
-  .td-decision kbd + .td-decision-title {
+  .td-rail[data-keyboard] .td-decision kbd + .td-decision-title {
     min-width: 92px;
     text-align: left;
   }
 
-  .td-decision kbd {
+  .td-rail[data-keyboard] .td-decision kbd {
     display: grid;
     place-items: center;
     box-sizing: border-box;

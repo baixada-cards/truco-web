@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
+  CLASSIC_SHORTCUTS,
+  getLiveShortcutAction,
   assignLiveShortcut,
   buildDefaultLiveShortcutMap,
   getLiveShortcutFromKeyboardEvent,
@@ -83,4 +85,28 @@ test('shortcut reference follows the typed question mark and respects older cust
   const changed = assignLiveShortcut(shortcuts, 'toggle_shortcuts', 'h')
   assert.equal(sanitizeLiveShortcutMap(changed).toggle_shortcuts, 'H')
   assert.equal(sanitizeLiveShortcutMap({ toggle_shortcuts: '' }).toggle_shortcuts, '')
+})
+
+test('Space shares play and accept only across mutually exclusive decisions', () => {
+  const keys = buildDefaultLiveShortcutMap()
+  assert.equal(getLiveShortcutAction(keys, 'Space'), 'play_primary')
+  assert.equal(getLiveShortcutAction(keys, 'Space', true), 'accept_raise')
+  assert.equal(getLiveShortcutAction(keys, 'Shift+Space', true), 'hide_primary')
+  assert.equal(getLiveShortcutAction(keys, 'w', true), 'play_selected')
+  const remap = assignLiveShortcut(keys, 'accept_raise', 'X')
+  assert.equal(remap.play_primary, 'Space')
+  assert.equal(assignLiveShortcut(remap, 'accept_raise', 'Space').play_primary, 'Space')
+  const conflict = assignLiveShortcut(keys, 'decline_raise', 'Space')
+  assert.equal(conflict.accept_raise, '')
+  assert.equal(conflict.play_primary, '')
+})
+
+test('unchanged old defaults upgrade once while Classic and custom layouts round-trip', () => {
+  const old = Object.fromEntries(Object.entries(CLASSIC_SHORTCUTS).filter(([, key]) => key))
+  assert.deepEqual(sanitizeLiveShortcutMap(old), buildDefaultLiveShortcutMap())
+  assert.deepEqual(sanitizeLiveShortcutMap(CLASSIC_SHORTCUTS), CLASSIC_SHORTCUTS)
+  const custom = sanitizeLiveShortcutMap({ ...old, raise_stake: 'Space' })
+  assert.equal(custom.play_primary, '')
+  assert.equal(custom.raise_stake, 'Space')
+  assert.deepEqual(sanitizeLiveShortcutMap(custom), custom)
 })
