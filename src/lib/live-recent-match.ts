@@ -41,7 +41,7 @@ function titleBotKind(botKind: BotKind) {
     case 'lucia': return 'Clara'
     case 'helena': return 'Helena'
     case 'random': return 'Random'
-    case 'simple': return 'Simple'
+    case 'simple': return 'Nico'
     case 'heuristic': return 'Heuristic'
     case 'solver': return 'Solver'
     case 'openai': return 'OpenAI'
@@ -67,7 +67,7 @@ export function formatRecentOpponent(
     return `${titleBotKind(session.botKind)} · ${profileLabel(session.botProfile)}`
   }
 
-  if (session.botProfile && !['bento', 'zeca', 'lucia', 'helena', 'solver'].includes(session.botKind)) {
+  if (session.botProfile && !['bento', 'zeca', 'lucia', 'helena', 'simple', 'solver'].includes(session.botKind)) {
     return `${titleBotKind(session.botKind)} · ${profileLabel(session.botProfile)}`
   }
 

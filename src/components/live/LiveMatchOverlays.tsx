@@ -2,7 +2,6 @@
 
 import { useLayoutEffect, useRef, type Dispatch, type KeyboardEvent, type ReactNode, type SetStateAction } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import type { DeckSystem } from '../../lib/deck-system'
 import type { BotKind, BotProfile, LlmProviderCatalog } from '../../lib/session-api'
 import type { DealerChoice, Seat } from '../../lib/live-bot-selection'
 import type { OverlayMenuId } from '../../lib/use-live-panel-layout'
@@ -381,14 +380,12 @@ function CarvedLauncherSetupFields({
 // ---------------------------------------------------------------------------
 
 export function LiveLauncherOverlay({
-  recent, onResume, chooseOpponent, confirming, deckSystem, setDeck,
+  recent, onResume, chooseOpponent, confirming,
   matchStartDisabled,
   startLauncherMatch,
   showStudyLabLink,
   ...setup
 }: MatchSetupSharedProps & Omit<ResumeProps, 'online'> & {
-  deckSystem: DeckSystem
-  setDeck: (deck: DeckSystem) => void
   chooseOpponent: boolean
   confirming: boolean
   matchStartDisabled: boolean
@@ -407,8 +404,8 @@ export function LiveLauncherOverlay({
       data-testid="live-game-launcher-screen"
       aria-hidden={confirming}
     >
-      {isPersona(setup.selectedBotKind) || (setup.selectedBotKind === 'solver' && opponentOptions().includes('bento')) ?
-        <OpponentRoster deckSystem={deckSystem} setDeck={setDeck} recent={recent} onResume={onResume} chooseOpponent={chooseOpponent} selected={setup.selectedBotKind} choose={setup.handleBotKindChange}
+      {(isPersona(setup.selectedBotKind) || setup.selectedBotKind === 'solver') && opponentOptions().includes('bento') ?
+        <OpponentRoster recent={recent} onResume={onResume} chooseOpponent={chooseOpponent} selected={setup.selectedBotKind} choose={setup.handleBotKindChange}
           dealer={setup.dealerChoice} setDealer={setup.selectNewMatchDealerChoice}
           start={startLauncherMatch} disabled={matchStartDisabled} study={showStudyLabLink}
           online={setup.isBrowserOnline} status={setup.providerStatusCopy} /> :

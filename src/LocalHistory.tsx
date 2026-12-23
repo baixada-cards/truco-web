@@ -9,7 +9,7 @@ import { ScorebookReplay } from './ScorebookReplay'
 import { clearStoredLastHandReview } from './lib/live-hand-review'
 import { clearRecentLiveMatch, readRecentLiveMatch } from './lib/live-recent-match'
 import { listScorebook, readFrames, removeScorebookMatch } from './lib/offline-store'
-import { personaOpponents, summarizeMatches, summarizeScorebook, type OpponentSummary, type ScorebookMatch, type ScorebookOpponent } from './lib/scorebook'
+import { scorebookOpponent, personaOpponents, summarizeMatches, summarizeScorebook, type OpponentSummary, type ScorebookMatch, type ScorebookOpponent } from './lib/scorebook'
 import styles from './LocalHistory.module.css'
 
 const copy = {
@@ -58,7 +58,7 @@ const copy = {
 }
 
 export type Copy = typeof copy.en
-const names: Record<ScorebookOpponent, string> = { bento: 'Augusto', zeca: 'Dante', lucia: 'Clara', helena: 'Helena', solver: 'Solver' }
+const names: Record<ScorebookOpponent, string> = { simple: 'Nico', bento: 'Augusto', zeca: 'Dante', lucia: 'Clara', helena: 'Helena', solver: 'Solver' }
 function percent(rate: number | null, locale: AppLocale) {
   return rate == null ? '—' : rate.toLocaleString(locale, { style: 'percent', maximumFractionDigits: 0 })
 }
@@ -180,15 +180,22 @@ type Filter = 'all' | 'other' | ScorebookOpponent
 export default function LocalHistory({ locale }: { locale: AppLocale }) {
   const t = copy[locale]
   const bot = useTranslations('Bot')
+  const roster = useTranslations('Live.roster')
   const [deleting, setDeleting] = useState<string>()
   const [active, setActive] = useState<string>()
   const [matches, setMatches] = useState<ScorebookMatch[]>()
   const [error, setError] = useState(false)
+  const [originRival, setOriginRival] = useState<ScorebookOpponent | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
   const [section, setSection] = useState<Section>('matches')
   const [replayId, setReplayId] = useState<string>()
   // A fragment opens a local replay without changing the cached offline route.
   useEffect(() => {
+    const rival = scorebookOpponent(new URLSearchParams(window.location.hash.slice(1)).get('rival'))
+    if (rival) {
+      setOriginRival(rival)
+      setFilter(rival)
+    }
     const syncReplay = () => {
       const id = new URLSearchParams(window.location.hash.slice(1)).get('match')
       setReplayId(id || undefined)
@@ -261,7 +268,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
 
   return <main className={styles.history}>
     <div className={styles.wrap}>
-      <a className={styles.back} href={`/${locale}`}>← {t.back}</a>
+      <a className={styles.back} href={originRival ? `/${locale}#rival=${originRival}` : `/${locale}`}>← {originRival ? roster('choose') : t.back}</a>
       <div className={styles.book}>
         <header className={styles.header}>
           <h1>{t.title}</h1>

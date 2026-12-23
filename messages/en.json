@@ -32,9 +32,9 @@
         "description": "Useful for noisy tests: it can find the right move, invent nonsense, or fold oddly."
       },
       "simple": {
-        "label": "Simple",
-        "summary": "Follows basic rules and plays straight.",
-        "description": "A predictable opponent for flow checks, with no bluffing or subtle table reading."
+        "label": "Nico",
+        "summary": "The beginner",
+        "description": "He plays it straight. A good rival for your first match."
       },
       "heuristic": {
         "label": "Heuristic",
@@ -590,6 +590,10 @@
       "foot": "strongest to weakest"
     },
     "roster": {
+      "tapPortrait": "Tap the large portrait to play",
+      "previousRival": "Previous rival",
+      "nextRival": "Next rival",
+      "visitor": "He came a long way for a game.",
       "choose": "Choose an opponent",
       "menu": "Menu",
       "forced": "Forced move. No equity lost.",
