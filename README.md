@@ -136,8 +136,11 @@ Augusto, Dante, Clara and Helena play full matches offline. Their strategy versi
 and match-scoped observations survive a reload. The launcher shows each
 opponent's record. The scorebook keeps solved 10–10 challenges separate from
 full matches and excludes custom Study Lab starts. Hosted records contain
-public plays, scores and player decision counts only. The LLM picker is
-available with development controls. Older saves retain their replays.
+public table information, scores and recorded player actions only.
+New offline replays also include the local player's remaining visible ranks
+and suits at each step. Older frames stay readable. Replays never fill in
+missing faces from later plays, and face-down plays stay face down. The LLM
+picker is available with development controls.
 
 The four opponents use the [Rust bridge](offline-engine/README.md)
 in a dedicated worker. See its README for rebuilding or updating the pinned
@@ -154,6 +157,13 @@ checkpoint, random stream positions and a replay frame. A stale write from
 another tab fails. The history page lets players resume the current match and review or
 delete recorded games. Local matches have no hosted quotas or idle timeout. Clearing site
 data or browser eviction can remove them, and they do not sync across devices.
+
+Replay opens at the first saved step. A step may include a
+bot reply. Use the hand index to jump to a deal, raise, fold or the position
+before your decision. On a phone, tap the hand number to open the index.
+Left and Right step through the recording, Shift with either arrow jumps
+between deals, Space plays or pauses, Home and End seek, and Escape returns
+to the Scorebook. Resume always opens the live save at its latest turn.
 
 ## Hosted session snapshots
 
