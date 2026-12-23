@@ -38,10 +38,12 @@ test('normal deal plays six separate slides in three pairs', async ({ page }) =>
     Object.defineProperty(crypto, 'getRandomValues', { value: (buffer: Uint32Array) =>
       buffer instanceof Uint32Array && buffer.length === 1 ? buffer.fill(42) : random(buffer) })
     const slides: { at: number; duration: number }[] = []
-    Object.assign(window, { slides })
+    const paper: { at: number; slice: number }[] = []
+    Object.assign(window, { slides, paper })
     const start = AudioBufferSourceNode.prototype.start
     AudioBufferSourceNode.prototype.start = function (when = 0, offset, duration) {
-      if (duration !== undefined) slides.push({ at: when, duration })
+      if (this.buffer?.duration === 0.9) paper.push({ at: when, slice: Math.floor((offset ?? 0) / .3) })
+      else if (duration !== undefined) slides.push({ at: when, duration })
       start.call(this, when, offset, duration)
     }
   })
@@ -64,4 +66,11 @@ test('normal deal plays six separate slides in three pairs', async ({ page }) =>
   await expect(page.locator('.hand.player-hand .card')).toHaveCount(3)
   await expect(page.locator('.hand.opponent-hand .card')).toHaveCount(3)
   await page.screenshot({ path: test.info().outputPath('paired-deal.png') })
+  const host = page.getByTestId('strength-guide-host')
+  await expect(host).toHaveAttribute('data-phase', 'open')
+  await page.keyboard.press('Escape')
+  await expect(host).toHaveAttribute('data-phase', 'closed')
+  const slices = await page.evaluate(() =>
+    (window as Window & { paper?: { at: number; slice: number }[] }).paper?.sort((a, b) => a.at - b.at).map(item => item.slice))
+  expect(slices).toEqual([0, 1, 2, 2, 1, 0])
 })

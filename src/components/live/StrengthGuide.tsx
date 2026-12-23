@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslations } from 'next-intl'
 
@@ -12,6 +12,7 @@ import {
 } from '../../lib/strength-guide'
 import { DeckCard } from '../farol/DeckCard'
 import { toFarolRank, toFarolSuit } from '../farol/farol-card-utils'
+import { foldPaper, type PaperSound } from './fold-paper'
 import './StrengthGuide.css'
 
 function RankDirection() {
@@ -87,43 +88,6 @@ function SG3Paper({
   )
 }
 
-function SG3Peek({
-  expanded,
-  pulse,
-  placement = 'host',
-  disabled = false,
-  onOpen,
-}: {
-  expanded: boolean
-  pulse: boolean
-  placement?: 'host' | 'deck'
-  disabled?: boolean
-  onOpen: () => void
-}) {
-  const t = useTranslations('Live.strengthGuide')
-  const className = [
-    'sg3-peek',
-    `sg3-peek-${placement}`,
-    pulse ? 'is-pulsing' : '',
-  ].filter(Boolean).join(' ')
-
-  return (
-    <button
-      type="button"
-      className={className}
-      aria-label={t('peekAria')}
-      aria-controls="strength-guide-panel"
-      aria-expanded={expanded}
-      disabled={disabled}
-      data-testid="strength-guide-peek"
-      onClick={onOpen}
-    >
-      <span className="sg3-peek-paper" aria-hidden="true" />
-      <span className="sg3-peek-fold" aria-hidden="true" />
-    </button>
-  )
-}
-
 export function StrengthGuidePressRing({ progress = 0 }: { progress?: number }) {
   const radius = 48
   const circumference = 2 * Math.PI * radius
@@ -145,45 +109,72 @@ export function StrengthGuidePressRing({ progress = 0 }: { progress?: number }) 
   )
 }
 
+export type GuidePhase = 'closed' | 'opening' | 'open' | 'closing'
+
 export function StrengthGuidePanel({
-  open,
-  turnup,
-  deckSystem,
-  pulse = false,
-  peekPortalRef,
-  peekDisabled = false,
-  onOpen,
-  onClose,
+  phase, first, turnup, deckSystem, peekPortalRef, peekDisabled,
+  onOpen, onClose, onFinish, playPaper,
 }: {
-  open: boolean
+  phase: GuidePhase
+  first: boolean
   turnup: StrengthGuideCard | null
   deckSystem: DeckSystem
-  pulse?: boolean
-  peekPortalRef?: { current: HTMLElement | null }
-  peekDisabled?: boolean
+  peekPortalRef: { current: HTMLElement | null }
+  peekDisabled: boolean
   onOpen: () => void
   onClose: () => void
+  onFinish: () => void
+  playPaper: PaperSound
 }) {
+  const t = useTranslations('Live.strengthGuide')
   const ranking = rankingForTurnup(turnup, deckSystem)
-  const [peekPortal, setPeekPortal] = useState<HTMLElement | null>(null)
-  useEffect(() => {
-    setPeekPortal(peekPortalRef?.current ?? null)
-  }, [peekPortalRef])
+  const [portal, setPortal] = useState<HTMLElement | null>(null)
+  const tab = useRef<HTMLButtonElement>(null)
+  const layer = useRef<HTMLDivElement>(null)
+  const progress = useRef(0)
+  const expanded = phase !== 'closed'
+  useLayoutEffect(() => { setPortal(peekPortalRef.current) }, [peekPortalRef])
+  useLayoutEffect(() => {
+    if (!expanded) {
+      progress.current = 0
+      return
+    }
+    const overlay = layer.current
+    const button = tab.current
+    if (!overlay || !button) return
+    const table = portal?.closest<HTMLElement>('.live-arena__strength-table')
+    if (table) table.inert = true
+    overlay.focus({ preventScroll: true })
+    const restore = () => { if (table) table.inert = false }
+    if (phase === 'open') return restore
+    const finish = () => {
+      restore()
+      if (phase === 'closing' && overlay.matches(':focus-within') && overlay.matches(':focus-visible')) {
+        requestAnimationFrame(() => button.focus({ preventScroll: true }))
+      }
+      onFinish()
+    }
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const stop = foldPaper(overlay, button, progress, phase === 'opening', reduced ? 0 : first ? 860 : 400, finish, playPaper)
+    return () => { stop?.(); restore() }
+  }, [expanded, phase, first, portal, onFinish, playPaper, deckSystem])
 
   if (!ranking) return null
-  const peek = (
-    <SG3Peek expanded={false} pulse={pulse} placement={peekPortal ? 'deck' : 'host'}
-      disabled={peekDisabled} onOpen={onOpen} />
-  )
-
   return (
-    <div className="sg3-table-host" data-testid="strength-guide-host">
-      {open ? (
-        <div className="sg3-overlay" data-testid="strength-guide-overlay"
+    <div className="sg3-table-host" data-testid="strength-guide-host" data-phase={phase}>
+      {portal && createPortal(
+        <button type="button" ref={tab} className="sg3-paper-tab" aria-label={t('peekAria')}
+          aria-expanded={expanded} aria-controls="strength-guide-panel" disabled={peekDisabled}
+          data-testid="strength-guide-peek" onClick={onOpen}>
+          <span aria-hidden="true" className="sg3-packet"><i className="sg3-peek-fold" /></span>
+        </button>, portal)}
+      {expanded && (
+        <div className="sg3-overlay" data-testid="strength-guide-overlay" ref={layer}
+          role="dialog" tabIndex={-1} aria-modal="true" aria-label={t('panelAria')}
           onClick={event => { if (event.target === event.currentTarget) onClose() }}>
           <SG3Paper ranking={ranking} deckSystem={deckSystem} onClose={onClose} />
         </div>
-      ) : peekPortal ? createPortal(peek, peekPortal) : !peekPortalRef && peek}
+      )}
     </div>
   )
 }

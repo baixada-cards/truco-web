@@ -5,6 +5,7 @@ import { join } from 'node:path'
 
 async function install(page: Page, bot: string) {
   await page.addInitScript(kind => {
+    localStorage.setItem('truco.live.strengthGuide.discovery', JSON.stringify({ opened: true }))
     // Fix the deal and bot stream so the first card cannot end the hand.
     const random = crypto.getRandomValues.bind(crypto)
     Object.defineProperty(crypto, 'getRandomValues', { value: (buffer: Uint32Array) =>
@@ -448,6 +449,8 @@ test('arcade previews rivals, returns from filtered history and leaves deck sele
   await page.goBack()
   await expect(hero).toHaveText('Nico')
   await hero.click()
+  await expect(page.getByTestId('strength-guide-host')).toHaveAttribute('data-phase', 'open')
+  await page.getByRole('button', { name: 'Close card strength guide' }).click()
   await expect(page.locator('.player-hand .fcard')).toHaveCount(3)
   await page.getByTestId('live-game-settings-button').click()
   await page.getByTestId('live-settings-section-deck-toggle').click()
@@ -529,6 +532,7 @@ test('a completed local hand reveals the rival’s face-down play in replay', as
   await page.getByTestId('deck-longpress').click()
   const guide = page.getByTestId('strength-guide-panel')
   await expect(guide.locator('.sg3-rank-direction')).toHaveText(['weakeststrongest', 'weakeststrongest'])
+  await expect(page.getByTestId('strength-guide-host')).toHaveAttribute('data-phase', 'open')
   await guide.screenshot({ path: info.outputPath('manilhas.png') })
   await guide.getByRole('button', { name: 'Close card strength guide' }).click()
   await cards.first().click()
@@ -550,4 +554,33 @@ test('a completed local hand reveals the rival’s face-down play in replay', as
   await expect(king).toBeVisible()
   await page.setViewportSize({ width: 375, height: 667 })
   await replay.screenshot({ path: info.outputPath('revealed-phone.png') })
+})
+
+test('first deal unfolds the strength guide once and folds back under the deck', async ({ page }, info) => {
+  await page.goto('/en')
+  await page.getByTestId('launcher-play').click()
+  await page.getByTestId('live-game-launcher-start-button').click()
+  const host = page.getByTestId('strength-guide-host')
+  const peek = page.getByTestId('strength-guide-peek')
+  await expect(host).toHaveAttribute('data-phase', 'opening')
+  await expect(page.getByTestId('deal-overlay-card')).toHaveCount(0)
+  await expect(host).toHaveAttribute('data-phase', 'open')
+  await expect(host.locator('.sg3-rank-direction')).toHaveText(['weakeststrongest', 'weakeststrongest'])
+  await page.screenshot({ path: info.outputPath('first-guide.png') })
+  await page.getByRole('button', { name: 'Close card strength guide' }).click()
+  await expect(host).toHaveAttribute('data-phase', 'closing')
+  await expect(host).toHaveAttribute('data-phase', 'closed')
+  await expect(peek).toHaveCSS('outline-style', 'none')
+  await page.screenshot({ path: info.outputPath('folded.png') })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await peek.click()
+  await expect(host).toHaveAttribute('data-phase', 'open')
+  await page.keyboard.press('Escape')
+  await expect(host).toHaveAttribute('data-phase', 'closed')
+  await expect(peek).toHaveCSS('outline-style', 'none')
+  await page.screenshot({ path: info.outputPath('folded-phone.png') })
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('truco.live.strengthGuide.discovery')!).opened)).toBe(true)
+  await page.reload()
+  await expect(peek).toBeVisible()
+  await expect(host).toHaveAttribute('data-phase', 'closed')
 })

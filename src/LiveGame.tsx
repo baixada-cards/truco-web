@@ -104,7 +104,7 @@ import { ShortcutSheet } from './components/live/ShortcutSheet'
 import { FarolTable } from './components/farol/FarolTable'
 import { DeckCard } from './components/farol/DeckCard'
 import { LiveHeroHand, LiveVillainHand } from './components/live/LiveHand'
-import { StrengthGuidePanel } from './components/live/StrengthGuide'
+import { StrengthGuidePanel, type GuidePhase } from './components/live/StrengthGuide'
 import { slamZap, visibleZap } from './lib/live-zap'
 import { nextManilhaRank } from './components/farol/farol-card-utils'
 import { LiveMatchNotFound, type MatchNotFoundReason } from './components/live/LiveMatchNotFound'
@@ -167,11 +167,10 @@ import {
   buildDefaultStrengthGuideDiscovery,
   isStrengthGuideAvailable,
   isStrengthGuidePeekStowed,
-  markStrengthGuideHandSeen,
   markStrengthGuideOpened,
   persistStrengthGuideDiscovery,
   readStrengthGuideDiscovery,
-  shouldPulseStrengthGuide,
+  needsStrengthGuideIntro,
   type StrengthGuideDiscovery,
 } from './lib/strength-guide'
 import { decisionChoices } from './lib/live-decision'
@@ -980,7 +979,7 @@ function currentHandSlotKey(session: SessionPayload | null) {
 
   // Deliberately excludes hand.score: the engine mutates it inside the current
   // hand state when the hand ends, and a key change mid-display would reset the
-  // player's hand slots (and double-count strength-guide discovery hands).
+  // player's hand slots.
   // The dealer alternates every hand, so consecutive hands always differ.
   return [
     session.matchId,
@@ -1125,22 +1124,22 @@ export default function LiveGame() {
   const [gamePreferences, setGamePreferences] = useState<LiveGamePreferences>(() => buildDefaultLiveGamePreferences())
   const [soundSettings, setSoundSettings] = useState<LiveSoundSettings>(() => buildDefaultLiveSoundSettings())
   const [strengthGuideDiscovery, setStrengthGuideDiscovery] = useState<StrengthGuideDiscovery>(() => buildDefaultStrengthGuideDiscovery())
-  const [strengthGuideOpen, setStrengthGuideOpen] = useState(false)
-  const [strengthGuideShimmerActive, setStrengthGuideShimmerActive] = useState(false)
-  const openStrengthGuide = useCallback(() => {
-    setStrengthGuideOpen(true)
-    setStrengthGuideDiscovery((current) => markStrengthGuideOpened(current))
-  }, [])
+  const [guidePhase, setGuidePhase] = useState<GuidePhase>('closed')
+  const [introMatchId, setIntroMatchId] = useState<string | null>(null)
+  const strengthGuideOpen = guidePhase !== 'closed'
+  const openStrengthGuide = useCallback(() => setGuidePhase('opening'), [])
   const closeStrengthGuide = useCallback(() => {
-    setStrengthGuideOpen(false)
+    setGuidePhase(current => current === 'closed' ? current : 'closing')
   }, [])
-  const toggleStrengthGuide = useCallback(() => {
-    setStrengthGuideOpen((current) => {
-      if (current) return false
-      setStrengthGuideDiscovery((discovery) => markStrengthGuideOpened(discovery))
-      return true
-    })
-  }, [])
+  const finishGuideMotion = useCallback(() => {
+    if (guidePhase === 'closing') {
+      setStrengthGuideDiscovery(markStrengthGuideOpened)
+      setGuidePhase('closed')
+    } else {
+      setGuidePhase('open')
+    }
+  }, [guidePhase])
+  const toggleStrengthGuide = strengthGuideOpen ? closeStrengthGuide : openStrengthGuide
   const deckSystem = gamePreferences.deckSystem
   const fastModeEnabled = gamePreferences.fastMode
   const withFastMode = useCallback(
@@ -1524,7 +1523,7 @@ export default function LiveGame() {
   })()
   const displayedMatchCompleteWinner = visibleMatchWinner ?? devMatchCompleteScreenWinner
   const isDevMatchCompleteScreen = visibleMatchWinner == null && devMatchCompleteScreenWinner != null
-  const { playSound, previewSound, previewThemeReel, primeSound } = useTableSoundFx({
+  const { playPaper, playSound, previewSound, previewThemeReel, primeSound } = useTableSoundFx({
     enabled: didHydrateStoredUiSettings && soundSettings.soundEnabled,
     volume: soundSettings.soundVolume,
     themeId: soundSettings.soundTheme,
@@ -2942,7 +2941,9 @@ export default function LiveGame() {
   const displayedPendingRaise = (isResolvedRoundPreviewActive || stakeResponseRevealBlocked)
     ? null
     : pendingRaise
+  const firstGuide = introMatchId != null && introMatchId === session?.matchId && needsStrengthGuideIntro(strengthGuideDiscovery)
   const canAct =
+    !firstGuide && !strengthGuideOpen &&
     !remoteMatchOffline &&
     sessionFailure?.code !== 'MATCH_CHANGED' &&
     session?.publicView.hand_in_progress &&
@@ -3576,6 +3577,7 @@ export default function LiveGame() {
       setStagedFaceDownCardIds(new Set<string>())
       setUsePostPayoffNextHandDelay(false)
       startLearning(attempt.learn ? nextSession.matchId : null)
+      setIntroMatchId(nextSession.matchId)
       applySessionSnapshot(nextSession, 'create')
       syncSessionUrl(nextSession.matchId)
       startAttemptRef.current = null
@@ -4001,8 +4003,9 @@ export default function LiveGame() {
 
   useEffect(() => {
     if (!didHydrateStoredUiSettings) return
-    setStrengthGuideDiscovery((current) => markStrengthGuideHandSeen(current, session?.matchId, dealerMarkHandKey))
-  }, [dealerMarkHandKey, didHydrateStoredUiSettings, session?.matchId])
+    // A resumed game belongs to a returning player, even on another browser.
+    if (session && session.matchId !== introMatchId) setStrengthGuideDiscovery(markStrengthGuideOpened)
+  }, [didHydrateStoredUiSettings, session, introMatchId])
 
   useEffect(() => {
     if (!session || remoteMatchOffline || sessionFailure || pendingNewMatchRequest || isPending || isAutoStartingHand || isHandEndSequenceRunning || isResolvedRoundPreviewActive) return undefined
@@ -4495,11 +4498,6 @@ export default function LiveGame() {
   const strengthGuideAvailable = isStrengthGuideAvailable(strengthGuideAvailability)
   const strengthGuidePeekStowed = isStrengthGuidePeekStowed(strengthGuideAvailability)
   const strengthGuidePanelTurnup = turnupCard && !turnupFaceDown ? turnupCard : null
-  const strengthGuideShouldShimmer = strengthGuideAvailable && shouldPulseStrengthGuide(strengthGuideDiscovery, session?.matchId)
-  const strengthGuideTurnupKey = strengthGuideAvailable && turnupCard
-    ? [session?.matchId ?? 'match', dealerMarkHandKey ?? 'hand', turnupCard.rank, turnupCard.suit].join(':')
-    : null
-  const strengthGuidePulse = strengthGuideShouldShimmer && strengthGuideShimmerActive
   const strengthGuideShellClassName = [
     'live-arena__strength-shell',
     strengthGuideOpen && strengthGuideAvailable ? 'is-open' : '',
@@ -4507,22 +4505,16 @@ export default function LiveGame() {
   ].filter(Boolean).join(' ')
 
   useEffect(() => {
-    if (!strengthGuideShouldShimmer || !strengthGuideTurnupKey) {
-      setStrengthGuideShimmerActive(false)
-      return undefined
-    }
-
-    setStrengthGuideShimmerActive(true)
-    const timeoutId = window.setTimeout(() => {
-      setStrengthGuideShimmerActive(false)
-    }, 6000)
-
-    return () => { window.clearTimeout(timeoutId) }
-  }, [strengthGuideShouldShimmer, strengthGuideTurnupKey])
+    if (!firstGuide || strengthGuideOpen || !strengthGuideAvailable || isDealingCards ||
+        showLauncherOverlay || settingsDrawerOpen || pendingNewMatchRequest || sessionFailure) return
+    const timer = window.setTimeout(openStrengthGuide, 780)
+    return () => window.clearTimeout(timer)
+  }, [firstGuide, strengthGuideOpen, strengthGuideAvailable, isDealingCards, showLauncherOverlay,
+    settingsDrawerOpen, pendingNewMatchRequest, sessionFailure, openStrengthGuide])
 
   useEffect(() => {
     if (!strengthGuideAvailable && strengthGuideOpen) {
-      setStrengthGuideOpen(false)
+      setGuidePhase('closed')
     }
   }, [strengthGuideAvailable, strengthGuideOpen])
 
@@ -5073,10 +5065,12 @@ export default function LiveGame() {
                 />
               </div>
               <StrengthGuidePanel
-                open={strengthGuideOpen && strengthGuideAvailable}
+                phase={strengthGuideAvailable ? guidePhase : 'closed'}
+                first={firstGuide}
+                onFinish={finishGuideMotion}
+                playPaper={playPaper}
                 turnup={strengthGuidePanelTurnup}
                 deckSystem={deckSystem}
-                pulse={strengthGuidePulse}
                 peekPortalRef={turnupRef}
                 peekDisabled={!strengthGuideAvailable}
                 onOpen={openStrengthGuide}

@@ -6,12 +6,11 @@ import {
   isStrengthGuideAvailable,
   isStrengthGuidePeekStowed,
   manilhaRankOf,
-  markStrengthGuideHandSeen,
   markStrengthGuideOpened,
   persistStrengthGuideDiscovery,
   rankingForTurnup,
   rankLabel,
-  shouldPulseStrengthGuide,
+  needsStrengthGuideIntro,
 } from './strength-guide.ts'
 
 test('strength guide discovery remains usable when browser storage is denied', () => {
@@ -93,19 +92,9 @@ test('strength guide access stows during hand-end transitions', () => {
   assert.equal(isStrengthGuidePeekStowed(deckVisibleState), true)
 })
 
-test('strength guide discovery pulses for the first three hands of the first match until opened', () => {
-  let discovery = buildDefaultStrengthGuideDiscovery()
-
-  discovery = markStrengthGuideHandSeen(discovery, 'match-1', 'hand-1')
-  discovery = markStrengthGuideHandSeen(discovery, 'match-1', 'hand-2')
-  discovery = markStrengthGuideHandSeen(discovery, 'match-1', 'hand-3')
-
-  assert.equal(shouldPulseStrengthGuide(discovery, 'match-1'), true)
-
-  discovery = markStrengthGuideHandSeen(discovery, 'match-1', 'hand-4')
-  assert.equal(shouldPulseStrengthGuide(discovery, 'match-1'), false)
-  assert.equal(shouldPulseStrengthGuide(discovery, 'match-2'), false)
-
-  discovery = markStrengthGuideOpened(discovery)
-  assert.equal(shouldPulseStrengthGuide(discovery, 'match-1'), false)
+test('only new players see the automatic guide', () => {
+  const fresh = buildDefaultStrengthGuideDiscovery()
+  assert.equal(needsStrengthGuideIntro(fresh), true)
+  assert.equal(needsStrengthGuideIntro({ ...fresh, firstMatchId: 'previous' }), false)
+  assert.equal(needsStrengthGuideIntro(markStrengthGuideOpened(fresh)), false)
 })

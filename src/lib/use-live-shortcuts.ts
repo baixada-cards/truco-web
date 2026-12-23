@@ -179,6 +179,7 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
           ? getLiveShortcutAction(c.shortcuts, shortcutKey.slice(6)) : null
         const shortcutAction = binding ?? (unshifted === 'select_left' || unshifted === 'select_right' ||
           unshifted === 'arrow_left' || unshifted === 'arrow_right' ? unshifted : null)
+        if (c.guideOpen && shortcutAction !== 'toggle_strength_guide') return
         if (shortcutAction) setKeyboardActive(true)
         if (shortcutAction === 'toggle_shortcuts') {
           event.preventDefault()

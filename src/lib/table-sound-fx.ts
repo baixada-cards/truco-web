@@ -2243,7 +2243,46 @@ export function useTableSoundFx({ enabled, volume, themeId = DEFAULT_SOUND_THEME
     if (!context) return
 
     void context.resume().catch(() => {})
+    void loadSampleBuffer(context, sampleBufferCacheRef.current, samplePath('paper-fold.wav'))
     primeSampleTheme(context, sampleBufferCacheRef.current, getTableSoundTheme(themeIdRef.current))
+  }, [getAudioContext])
+
+  // Three 300 ms slices: slide, horizontal crease, vertical crease.
+  // Trim the tails on quick reopens without pitching the recording up.
+  const playPaper = useCallback((opening: boolean, from: number, duration: number) => {
+    if (!enabledRef.current || !volumeRef.current || document.hidden) return
+    const context = getAudioContext()
+    if (!context) return
+    const sources: AudioBufferSourceNode[] = []
+    const started = context.currentTime
+    let cancelled = false
+    void loadSampleBuffer(context, sampleBufferCacheRef.current, samplePath('paper-fold.wav')).then(buffer => {
+      if (!buffer || cancelled || context.state !== 'running') return
+      const length = Math.min(.29, duration * .00034)
+      for (const [position, slice, accent, level] of [
+        [.095, 0, .09, .24], [.485, 1, .132, .60], [.765, 2, .138, opening ? .38 : .45],
+      ]) {
+        const delay = (position - from) * (opening ? 1 : -1) * duration / 1000
+        if (delay < 0 || started + delay < context.currentTime) continue
+        const span = slice === 0 ? length * .72 : length
+        const lead = Math.min(delay, accent, span * .46)
+        const start = started + delay - lead
+        const source = context.createBufferSource()
+        const gain = context.createGain()
+        source.buffer = buffer
+        source.connect(gain).connect(context.destination)
+        gain.gain.setValueAtTime(0, start)
+        gain.gain.linearRampToValueAtTime(level * volumeRef.current, start + span * .18)
+        gain.gain.setValueAtTime(level * volumeRef.current, start + span * .6)
+        gain.gain.linearRampToValueAtTime(0, start + span)
+        source.start(start, slice * .3 + accent - lead, Math.min(span, .3 - accent + lead))
+        sources.push(source)
+      }
+    })
+    return () => {
+      cancelled = true
+      for (const source of sources) source.stop()
+    }
   }, [getAudioContext])
 
   const performSound = useCallback((
@@ -2316,6 +2355,7 @@ export function useTableSoundFx({ enabled, volume, themeId = DEFAULT_SOUND_THEME
 
   return {
     playSound,
+    playPaper,
     previewSound,
     previewThemeReel,
     primeSound,
