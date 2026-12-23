@@ -25,7 +25,10 @@ type HeroPlayOverlayProbeState = {
 // These fixtures exercise the hosted transport and mock its HTTP responses.
 // Real browser-engine games are covered in offline.spec.ts.
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => Object.defineProperty(window, 'Worker', { value: undefined }))
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'Worker', { value: undefined })
+    localStorage.setItem('truco.live.strengthGuide.discovery', JSON.stringify({ opened: true }))
+  })
 })
 
 const LIVE_GAME_TEST_URL = process.env.LIVE_GAME_BASE_URL ?? 'http://127.0.0.1:3002'
@@ -5450,14 +5453,12 @@ test('deals French directly and lets settings and deck hold switch decks', async
   const deckBox = await deckSwitch.boundingBox()
   if (!deckBox) throw new Error('Missing deck switch geometry.')
 
-  const deckPeekTranslateY = async () => page.getByTestId('strength-guide-peek').evaluate((element) => {
-    const transform = getComputedStyle(element).transform
-    if (transform === 'none') return 0
-    return new DOMMatrixReadOnly(transform).m42
+  const deckPeekTranslateY = async () => page.locator('.sg3-packet').evaluate((element) => {
+    return parseFloat(getComputedStyle(element).translate.split(' ')[1]) || 0
   })
 
   await page.mouse.move(deckBox.x + deckBox.width / 2, deckBox.y + deckBox.height / 2)
-  await expect.poll(deckPeekTranslateY).toBeLessThan(-8)
+  await expect.poll(deckPeekTranslateY).toBeGreaterThan(5)
   await page.mouse.down()
   await expect(page.locator('.sg2-press-ring')).toBeVisible()
   await page.mouse.move(24, 24)
@@ -5467,15 +5468,12 @@ test('deals French directly and lets settings and deck hold switch decks', async
   await expect(page.getByTestId('deck-switch-toast')).toHaveAttribute('data-previous-system', 'spanish')
   await expect(page.locator('.hand.player-hand .fcard')).toHaveCount(3)
   await expect(page.getByTestId('strength-guide-peek')).toBeVisible()
-  await expect.poll(deckPeekTranslateY).toBeGreaterThan(-4)
+  await expect.poll(deckPeekTranslateY).toBeLessThan(2)
   await page.getByTestId('deck-switch-toast').getByRole('button', { name: 'undo' }).click()
   await expect(page.locator('.hand.player-hand .spcard')).toHaveCount(3)
 })
 
 test('strength guide keeps the full rank order and separates the four manilhas', async ({ page }, testInfo) => {
-  await page.addInitScript(() => {
-    window.localStorage.removeItem('truco.live.strengthGuide.discovery')
-  })
   const session = buildHeroLeadReadySession()
   session.state.current_hand!.state.turnup = { rank: 'A', suit: 'SPADES' }
 
@@ -5495,7 +5493,8 @@ test('strength guide keeps the full rank order and separates the four manilhas',
   await page.getByTestId('deck-longpress').click()
   const guide = page.getByTestId('strength-guide-panel')
   await expect(guide).toBeVisible()
-  await expect(page.getByTestId('strength-guide-peek')).toHaveCount(0)
+  await expect(page.getByTestId('strength-guide-host')).toHaveAttribute('data-phase', 'open')
+  await expect(peek).toBeHidden()
   await expect.poll(async () => guide.evaluate((element) => getComputedStyle(element).animationName)).toBe('none')
   const guideBox = await guide.boundingBox()
   if (!guideBox) throw new Error('Missing strength guide geometry.')
@@ -5592,6 +5591,7 @@ for (const deckSystem of ['french', 'spanish']) {
     await startMockedMatch(page)
     await page.getByTestId('deck-longpress').click()
     const guide = page.getByTestId('strength-guide-panel')
+    await expect(page.getByTestId('strength-guide-host')).toHaveAttribute('data-phase', 'open')
     await expect(guide.locator('.sg3-rcard.is-manilha')).toHaveText('7')
     await expect(guide.locator(deckSystem === 'spanish' ? '.sg3-mcard .spcard' : '.sg3-mcard .fcard')).toHaveCount(4)
     for (const [width, height] of [[1280, 820], [390, 844], [320, 568], [568, 320]]) {

@@ -1,7 +1,6 @@
 import type { DeckSystem } from './deck-system'
 
 export const STRENGTH_GUIDE_DISCOVERY_STORAGE_KEY = 'truco.live.strengthGuide.discovery'
-export const STRENGTH_GUIDE_DISCOVERY_HAND_LIMIT = 3
 
 export const STRENGTH_RANK_ORDER = ['4', '5', '6', '7', 'Q', 'J', 'K', 'A', '2', '3'] as const
 export const STRENGTH_SUIT_ORDER = ['DIAMONDS', 'SPADES', 'HEARTS', 'CLUBS'] as const
@@ -42,7 +41,6 @@ export type StrengthGuideRanking = {
 export type StrengthGuideDiscovery = {
   opened: boolean
   firstMatchId: string | null
-  handKeys: string[]
 }
 
 export type StrengthGuideAvailability = {
@@ -230,7 +228,6 @@ export function buildDefaultStrengthGuideDiscovery(): StrengthGuideDiscovery {
   return {
     opened: false,
     firstMatchId: null,
-    handKeys: [],
   }
 }
 
@@ -243,16 +240,9 @@ export function sanitizeStrengthGuideDiscovery(value: unknown): StrengthGuideDis
   const firstMatchId = typeof candidate.firstMatchId === 'string' && candidate.firstMatchId.length > 0
     ? candidate.firstMatchId
     : null
-  const handKeys = Array.isArray(candidate.handKeys)
-    ? candidate.handKeys
-      .filter((handKey): handKey is string => typeof handKey === 'string' && handKey.length > 0)
-      .slice(-STRENGTH_GUIDE_DISCOVERY_HAND_LIMIT - 1)
-    : []
-
   return {
     opened: candidate.opened === true,
     firstMatchId,
-    handKeys,
   }
 }
 
@@ -280,33 +270,6 @@ export function persistStrengthGuideDiscovery(discovery: StrengthGuideDiscovery)
   }
 }
 
-export function markStrengthGuideHandSeen(
-  discovery: StrengthGuideDiscovery,
-  matchId: string | null | undefined,
-  handKey: string | null | undefined,
-): StrengthGuideDiscovery {
-  if (!matchId || !handKey) return discovery
-
-  const firstMatchId = discovery.firstMatchId ?? matchId
-  if (matchId !== firstMatchId) {
-    return discovery.firstMatchId === firstMatchId
-      ? discovery
-      : { ...discovery, firstMatchId }
-  }
-
-  if (discovery.handKeys.includes(handKey)) {
-    return discovery.firstMatchId === firstMatchId
-      ? discovery
-      : { ...discovery, firstMatchId }
-  }
-
-  return {
-    ...discovery,
-    firstMatchId,
-    handKeys: [...discovery.handKeys, handKey].slice(-STRENGTH_GUIDE_DISCOVERY_HAND_LIMIT - 1),
-  }
-}
-
 export function markStrengthGuideOpened(discovery: StrengthGuideDiscovery): StrengthGuideDiscovery {
   if (discovery.opened) return discovery
   return {
@@ -315,11 +278,7 @@ export function markStrengthGuideOpened(discovery: StrengthGuideDiscovery): Stre
   }
 }
 
-export function shouldPulseStrengthGuide(
-  discovery: StrengthGuideDiscovery,
-  matchId?: string | null,
-): boolean {
-  if (discovery.opened) return false
-  if (matchId && discovery.firstMatchId && discovery.firstMatchId !== matchId) return false
-  return discovery.handKeys.length <= STRENGTH_GUIDE_DISCOVERY_HAND_LIMIT
+export function needsStrengthGuideIntro(discovery: StrengthGuideDiscovery): boolean {
+  // Older clients tracked the first match even if the guide was never opened.
+  return !discovery.opened && !discovery.firstMatchId
 }
