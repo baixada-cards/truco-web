@@ -6,8 +6,8 @@ export { SessionRequestError } from './session-error.ts'
 
 const sessionApiBasePath = '/api/game/session'
 
-export type Persona = 'bento' | 'zeca' | 'lucia' | 'helena'
-export type BotKind = Persona | 'random' | 'simple' | 'heuristic' | 'solver' | 'openai' | 'anthropic' | 'openrouter'
+export type Persona = 'simple' | 'bento' | 'zeca' | 'lucia' | 'helena'
+export type BotKind = Persona | 'random' | 'heuristic' | 'solver' | 'openai' | 'anthropic' | 'openrouter'
 export type LlmBotKind = Extract<BotKind, 'openai' | 'anthropic' | 'openrouter'>
 export type BotProfile = 'conservative' | 'balanced' | 'aggressive' | 'tricky'
 export type WeightedBotChoice = {

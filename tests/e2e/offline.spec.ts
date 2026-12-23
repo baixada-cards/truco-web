@@ -16,7 +16,7 @@ async function install(page: Page, bot: string) {
   await expect(page.locator('html')).toHaveAttribute('data-offline-shell', 'ready', { timeout: 30000 })
 }
 
-for (const bot of ['bento', 'zeca', 'lucia', 'helena']) {
+for (const bot of ['bento', 'zeca', 'lucia', 'simple']) {
   test(`${bot} plays without the session service and survives offline reload`, async ({ page, context }, info) => {
     const calls: string[] = []
     page.on('request', request => {
@@ -45,7 +45,7 @@ for (const bot of ['bento', 'zeca', 'lucia', 'helena']) {
     await page.reload({ waitUntil: 'domcontentloaded' })
     await expect(page.locator('.player-hand .card')).toHaveCount(2)
     await page.goto('/en/history')
-    await expect(page.locator('article h2')).toContainText(({ bento: 'Augusto', zeca: 'Dante', lucia: 'Clara', helena: 'Helena' })[bot]!, { ignoreCase: true })
+    await expect(page.locator('article h2')).toContainText(({ bento: 'Augusto', zeca: 'Dante', lucia: 'Clara', simple: 'Nico' })[bot]!, { ignoreCase: true })
     await page.getByRole('button', { name: 'Replay' }).click()
     const replay = page.getByRole('dialog', { name: 'Replay' })
     const cards = replay.locator('[data-hand="hero"] .fcard')
@@ -417,14 +417,42 @@ test('main menu resumes the same offline hand and only replaces on confirmation'
   await expect(id('live-game-settings-button')).toBeVisible()
 })
 
-test('the roster selects a deck before dealing with no first-run interruption', async ({ page }, info) => {
+test('arcade previews rivals, returns from filtered history and leaves deck selection in Settings', async ({ page }, info) => {
   await page.setViewportSize({ width: 375, height: 667 })
   await page.goto('/en')
   await page.getByTestId('launcher-play').click()
-  await expect(page.getByTestId('roster-deck-french')).toHaveAttribute('aria-pressed', 'true')
-  await page.getByTestId('roster-deck-spanish').click()
+  const roster = page.getByTestId('opponent-roster')
+  await expect(roster.locator('select, .roster-deck')).toHaveCount(0)
+  await expect(roster.locator('.roster-players button')).toHaveText(['Nico', 'Dante', 'Vega', 'Augusto', 'Clara'])
+  const hero = page.getByTestId('live-game-launcher-start-button')
+  await expect(hero).toHaveText('Dante')
+  await page.screenshot({ path: info.outputPath('arcade.png') })
+  const box = (await hero.boundingBox())!
+  await page.mouse.move(box.x + box.width * .8, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * .2, box.y + box.height / 2)
+  await page.mouse.up()
+  await expect(hero).toHaveText('Vega')
+  await roster.getByRole('button', { name: 'Previous rival' }).click()
+  await expect(hero).toHaveText('Dante')
+  await roster.getByRole('button', { name: 'Vega' }).click()
+  await expect(hero).toHaveText('Vega')
+  await roster.getByRole('button', { name: 'Nico' }).click()
+  await expect(hero).toHaveText('Nico')
+  await roster.locator('.rival-history').click()
+  await expect(page.locator('select')).toHaveValue('simple')
+  await page.getByRole('link', { name: /Choose an opponent/i }).click()
+  await expect(hero).toHaveText('Nico')
+  await roster.locator('.rival-history').click()
+  await expect(page.locator('select')).toHaveValue('simple')
+  await page.goBack()
+  await expect(hero).toHaveText('Nico')
+  await hero.click()
+  await expect(page.locator('.player-hand .fcard')).toHaveCount(3)
+  await page.getByTestId('live-game-settings-button').click()
+  await page.getByTestId('live-settings-section-deck-toggle').click()
+  await page.getByTestId('deck-settings-spanish').click()
   await page.screenshot({ path: info.outputPath('deck-setup.png') })
-  await page.getByTestId('live-game-launcher-start-button').click()
   await expect(page.locator('.player-hand .spcard')).toHaveCount(3)
   await expect(page.getByTestId('first-run-deck-picker')).toHaveCount(0)
   await page.reload()

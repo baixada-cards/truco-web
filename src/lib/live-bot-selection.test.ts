@@ -71,8 +71,8 @@ function withWindow<T>(storage: StorageStub, run: () => T): T {
 }
 
 test('public roster offers four personas and the solved strategy, keeping old IDs readable', () => {
-  assert.deepEqual(BOT_KIND_OPTIONS, ['bento', 'zeca', 'lucia', 'helena', 'solver'])
-  assert.deepEqual(BOT_KIND_OPTIONS.filter(isLocalOpponent), ['bento', 'zeca', 'lucia', 'helena'])
+  assert.deepEqual(BOT_KIND_OPTIONS, ['simple', 'zeca', 'solver', 'bento', 'lucia'])
+  assert.deepEqual(BOT_KIND_OPTIONS.filter(isLocalOpponent), ['simple', 'zeca', 'bento', 'lucia'])
   for (const id of BOT_KIND_OPTIONS) assert.ok(isBotKind(id))
   assert.equal(BOT_KIND_OPTIONS.some(isLlmBotKind), false)
   assert.equal(isLlmBotKind('openrouter'), true)

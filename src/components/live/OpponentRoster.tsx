@@ -1,13 +1,12 @@
 'use client'
 
 import { useSearchParams } from 'next/navigation'
-import { DECK_SYSTEMS, type DeckSystem } from '../../lib/deck-system'
 import { FrenchCard } from '../farol/FrenchCard'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import type { RecentLiveMatch } from '../../lib/live-recent-match'
 import { isLocalMatch } from '../../lib/offline-session'
-import { isPersona, PERSONAS, NEW_MATCH_DEALER_OPTIONS, type DealerChoice } from '../../lib/live-bot-selection'
+import { isPersona, ARCADE_RIVALS, NEW_MATCH_DEALER_OPTIONS, type DealerChoice } from '../../lib/live-bot-selection'
 import { listScorebook } from '../../lib/offline-store'
 import { summarizeScorebook, type ScorebookOpponent, type ScorebookSummary } from '../../lib/scorebook'
 import { LanguagePicker } from './LanguagePicker'
@@ -39,8 +38,6 @@ export function ResumeButton({ recent, onResume, online }: ResumeProps) {
 }
 
 interface Props extends ResumeProps {
-  deckSystem: DeckSystem
-  setDeck: (deck: DeckSystem) => void
   chooseOpponent: boolean
   selected: ScorebookOpponent
   choose: (id: ScorebookOpponent) => void
@@ -52,9 +49,8 @@ interface Props extends ResumeProps {
   status: string | null
 }
 
-export default function OpponentRoster({ deckSystem, setDeck, chooseOpponent, recent, onResume, selected, choose, dealer, setDealer, start, disabled, online, study, status }: Props) {
+export default function OpponentRoster({ chooseOpponent, recent, onResume, selected, choose, dealer, setDealer, start, disabled, online, study, status }: Props) {
   const t = useTranslations('Live.roster')
-  const deck = useTranslations('Live.deck')
   const bot = useTranslations('Bot')
   const launcher = useTranslations('Live.launcher')
   const common = useTranslations('Common')
@@ -63,7 +59,53 @@ export default function OpponentRoster({ deckSystem, setDeck, chooseOpponent, re
   const params = useSearchParams()
   const [mode, setMode] = useState<'play' | 'solution' | 'learn' | null>(() =>
     chooseOpponent ? 'play' : params.get('bot') === 'solver' ? 'solution' : null)
-  const [last, setLast] = useState<ScorebookOpponent>('bento')
+  const [last, setLast] = useState<ScorebookOpponent>('zeca')
+  const swipe = useRef<number | null>(null)
+  const thumbs = useRef<HTMLDivElement>(null)
+  const [edges, setEdges] = useState({ left: false, right: false })
+  const rivals: readonly ScorebookOpponent[] = ARCADE_RIVALS
+  const index = rivals.indexOf(selected)
+  const labelFor = (id: ScorebookOpponent) => id === 'solver' ? 'Vega' : bot(`kind.${id}.label`)
+
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.hash.slice(1)).get('rival')
+    const rival = rivals.find(kind => kind === id)
+    if (rival) {
+      choose(rival)
+      setMode('play')
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+    }
+  }, [choose, rivals])
+
+  useEffect(() => {
+    if (mode === 'play') thumbs.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [selected, mode])
+
+  useEffect(() => {
+    const row = thumbs.current
+    if (!row || rivals.length <= 5) return
+    const sync = () => setEdges({
+      left: row.scrollLeft > 1,
+      right: row.scrollWidth - row.clientWidth - row.scrollLeft > 1,
+    })
+    const observer = new ResizeObserver(sync)
+    observer.observe(row)
+    row.addEventListener('scroll', sync)
+    return () => {
+      observer.disconnect()
+      row.removeEventListener('scroll', sync)
+    }
+  }, [mode, rivals.length])
+
+  function scrollRow(direction: number) {
+    const row = thumbs.current
+    if (row) row.scrollBy({ left: direction * row.clientWidth / 5 })
+  }
+
+  function move(delta: number) {
+    const next = rivals[index + delta]
+    if (next) choose(next)
+  }
   useEffect(() => {
     if (!mode || summary) return
     let active = true
@@ -83,7 +125,7 @@ export default function OpponentRoster({ deckSystem, setDeck, chooseOpponent, re
   const record = summary?.opponents[selected]
   const solved = mode !== 'play'
   const learning = mode === 'learn'
-  const label = bot(`kind.${selected}.label`)
+  const label = labelFor(selected)
   const openMode = (next: NonNullable<typeof mode>) => {
     if (next === 'play') {
       if (selected === 'solver') choose(last)
@@ -123,45 +165,71 @@ export default function OpponentRoster({ deckSystem, setDeck, chooseOpponent, re
       <button type="button" className="roster-back" data-testid="launcher-back" onClick={() => setMode(null)}>← {t('menu')}</button>
       <h1 className="roster-heading">{learning ? t('learn') : solved ? bot('kind.solver.label') : t('choose')}</h1>
       {solved ? <div className="roster-solution"><span>10 × 10</span>{learning && <em>{t('learnTitle')}</em>}</div> :
-        <div className="roster-players" role="group" aria-label={launcher('opponent')}>
-          {PERSONAS.map(kind => <button key={kind} type="button" aria-pressed={kind === selected}
-            data-testid={`live-game-launcher-bot-option-${kind}`} onClick={() => choose(kind)}>
-            <img src={`/portraits/${kind}.png`} alt="" width="128" height="128" />
-            <span>{bot(`kind.${kind}.label`)}</span>
-          </button>)}
-        </div>}
+        <>
+          <p className="rival-hint">{t('tapPortrait')}</p>
+          <div className="rival-stage" onKeyDown={event => {
+            if (event.key === 'ArrowLeft') move(-1)
+            if (event.key === 'ArrowRight') move(1)
+          }} onPointerDown={event => {
+            swipe.current = event.clientX
+            if (event.target instanceof Element) event.target.setPointerCapture(event.pointerId)
+          }} onPointerCancel={() => { swipe.current = null }} onPointerUp={event => {
+            if (swipe.current === null) return
+            const delta = event.clientX - swipe.current
+            if (Math.abs(delta) > 32) {
+              swipe.current = null
+              move(delta < 0 ? 1 : -1)
+            }
+          }} onClickCapture={event => {
+            if (event.detail && swipe.current === null) event.stopPropagation()
+          }}>
+            <button type="button" aria-label={t('previousRival')} disabled={index <= 0} onClick={() => move(-1)}>‹</button>
+            <button type="button" className="rival-hero" aria-label={launcher('startAria')}
+              data-testid="live-game-launcher-start-button" disabled={disabled} onClick={() => void start(false)}>
+              <img src={`/portraits/${selected}.png`} alt="" draggable={false} width="180" height="180" />
+              <span>{label}</span>
+            </button>
+            <button type="button" aria-label={t('nextRival')} disabled={index === rivals.length - 1} onClick={() => move(1)}>›</button>
+          </div>
+        </>}
       <div className="roster-bio" aria-live="polite">
-        <strong>{learning ? t('feedback') : solved ? t('online') : bot(`kind.${selected}.summary`)}</strong>
-        <p>{learning ? t('learnBody') : bot(`kind.${selected}.description`)}</p>
+        <strong>{learning ? t('feedback') : solved ? t('online') : selected === 'solver' ? bot('kind.solver.label') : bot(`kind.${selected}.summary`)}</strong>
+        <p>{learning ? t('learnBody') : !solved && selected === 'solver' ? t('visitor') : bot(`kind.${selected}.description`)}</p>
       </div>
-      <div className="roster-line">
+      <a className="roster-line rival-history" href={`/${locale}/history#rival=${selected}`}
+        onClick={() => {
+          if (!solved) window.history.replaceState(window.history.state, '', '#rival=' + selected)
+        }}>
         <span>{t('record')}</span>
         {record && record.winRate != null ? <div className="roster-result">
           {record.wins} – {record.losses} ({Math.round(record.winRate * 100)}%)
           <span className="roster-form">{record.lastFive.map((result, i) => <i key={i} className={result} />)}</span>
         </div> : <em>{t('none')}</em>}
-      </div>
-      <label className="roster-line">
+        <span aria-hidden="true">›</span>
+      </a>
+      {!solved && <div className="rival-strip">
+        {edges.left && <button className="rival-edge" type="button" aria-label={t('previousRival')} onClick={() => scrollRow(-1)}>‹</button>}
+        <div className="roster-players" ref={thumbs} role="group" aria-label={launcher('opponent')}>
+          {rivals.map(kind => <button key={kind} type="button" aria-pressed={kind === selected}
+            data-testid={`live-game-launcher-bot-option-${kind}`} onClick={() => choose(kind)}>
+            <img src={`/portraits/${kind}.png`} alt="" width="64" height="64" />
+            <span>{labelFor(kind)}</span>
+          </button>)}
+        </div>
+        {edges.right && <button className="rival-edge" type="button" aria-label={t('nextRival')} onClick={() => scrollRow(1)}>›</button>}
+      </div>}
+      {learning && <label className="roster-line">
         <span>{launcher('firstDealer')}</span>
         <select value={dealer} onChange={event => setDealer(event.target.value === 'random' ? 'random' : event.target.value === '1' ? 1 : 0)}>
           {NEW_MATCH_DEALER_OPTIONS.map(({ value }) => <option key={value} value={value}>{common(value === 'random' ? 'random' : value === 0 ? 'you' : 'them')}</option>)}
         </select>
-      </label>
-      <div className="roster-line">
-        <span>{deck('title')}</span>
-        <div className="roster-deck" role="group" aria-label={deck('title')}>
-          {DECK_SYSTEMS.map(system => <button key={system} type="button" aria-pressed={deckSystem === system}
-            data-testid={`roster-deck-${system}`} onClick={() => setDeck(system)}>
-            {deck(`${system}.name`)}
-          </button>)}
-        </div>
-      </div>
-      <div className="roster-start">
+      </label>}
+      {solved && <div className="roster-start">
         <button type="button" className="paper-action" aria-label={learning ? t('practice') : launcher('startAria')} data-testid="live-game-launcher-start-button" disabled={disabled || solved !== (selected === 'solver')} onClick={() => void start(learning)}>
-          {learning ? t('practice') : solved ? launcher('start') : t('playName', { name: label })}
+          {learning ? t('practice') : launcher('start')}
         </button>
-      </div>
-      <div className="roster-status" data-testid="live-match-connection-note" role="status">{status}</div>
+      </div>}
+      <div className="roster-status" data-testid="live-match-connection-note" role="status">{disabled || solved ? status : selected === 'solver' ? t('endgame') : null}</div>
     </div>
   )
 
