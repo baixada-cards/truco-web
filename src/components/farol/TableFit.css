@@ -125,7 +125,6 @@
   }
   .ft-root .ft-deck-slot { transform: translate(-25%, -50%) scale(.46); }
   .ft-root .ft-stake-caption-group { max-width: 76px; }
-  .ft-root .ft-stake-whose, .ft-root .ft-stake-caption { font-size: 10px; }
   .ft-root .td-rail-inner.is-answering { padding-block: 6px 12px; }
   .ft-root .td-decision button { font-size: 19px; }
 }

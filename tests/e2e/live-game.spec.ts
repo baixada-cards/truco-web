@@ -4286,8 +4286,9 @@ test('villain raise after hero play waits for the hero card to finish landing', 
   expect(timings?.stakeFxAt).not.toBeNull()
   expect((timings?.stakeFxAt ?? 0) - (timings?.heroSettledAt ?? 0)).toBeGreaterThanOrEqual(40)
   await expect(page.locator('.live-arena__board')).toHaveClass(/is-response-focus/)
-  await expect(page.locator('.ft-stake-caption')).toContainText(/truco/i)
-  await expect(page.locator('.ft-stake-whose')).toContainText('they called')
+  await expect(page.getByTestId('live-stake-indicator')).toHaveAccessibleName('Accept raise')
+  await expect(page.locator('.ft-stake .peg-num')).toHaveText('3')
+  await expect(page.locator('.ft-stake-caption-group')).toHaveCount(0)
 })
 
 test('villain advances from the completed trace into the next Farol lead without duplicating cards', async ({ page }) => {
@@ -4405,14 +4406,15 @@ test('villain post-round raise waits until the round preview beat finishes', asy
   await page.waitForTimeout(150)
   await expect(page.locator('.live-arena__board')).not.toHaveClass(/is-response-focus/)
   await expect(page.getByTestId('decision-strip')).toHaveCount(0)
-  await expect(page.locator('.ft-stake-caption')).toHaveCount(0)
+  await expect(page.locator('.ft-stake-caption-group')).toHaveCount(0)
 
   await expect(farolRound(page, 0)).toContainText('7')
   await expect(farolRound(page, 0)).toContainText('4')
 
   await expect(page.locator('.live-arena__board')).toHaveClass(/is-response-focus/)
-  await expect(page.locator('.ft-stake-caption')).toContainText(/truco/i)
-  await expect(page.locator('.ft-stake-whose')).toContainText('they called')
+  await expect(page.getByTestId('live-stake-indicator')).toHaveAccessibleName('Accept raise')
+  await expect(page.locator('.ft-stake .peg-num')).toHaveText('3')
+  await expect(page.locator('.ft-stake-caption-group')).toHaveCount(0)
   await expect(page.getByTestId('decision-strip').getByRole('button', { name: 'Accept' })).toHaveAccessibleDescription('Play for 3')
   await expect(page.locator('.live-arena__board')).toHaveClass(/is-response-focus/)
 
@@ -4633,8 +4635,9 @@ test('desktop screenshot coverage captures the reskinned arena states', async ({
   await expect(responseFocusBoard).toBeVisible()
   await waitForMotionOverlaysToSettle(page)
   await waitForFarolIntroToSettle(page)
-  await expect(page.locator('.ft-stake')).toContainText(/truco/i)
-  await expect(page.locator('.ft-stake')).toContainText('they called')
+  await expect(page.getByTestId('live-stake-indicator')).toHaveAccessibleName('Accept raise')
+  await expect(page.locator('.ft-stake .peg-num')).toHaveText('3')
+  await expect(page.locator('.ft-stake-caption-group')).toHaveCount(0)
   await expect(page.getByTestId('decision-strip').getByRole('button', { name: 'Accept' })).toHaveAccessibleDescription('Play for 3')
   await expect(page.locator('.ft-played .card.placeholder')).toHaveCount(0)
   const heroFaces = page.locator('.ft-hero-hand .card-flip__face--front')
@@ -4647,19 +4650,19 @@ test('desktop screenshot coverage captures the reskinned arena states', async ({
     path: testInfo.outputPath('live-arena-response-focus-desktop.png'),
   })
 
-  const caption = page.locator('.ft-stake-caption-group')
+  const responsePeg = page.locator('.ft-stake .peg')
   for (const viewport of [{ width: 1440, height: 960 }, { width: 375, height: 667 }, { width: 320, height: 568 }]) {
     await page.setViewportSize(viewport)
-    await expect(caption).toBeVisible()
+    await expect(responsePeg).toBeVisible()
     await expect(heroFaces).toHaveCount(2)
     await expect.poll(async () => {
-      const captionBox = await caption.boundingBox()
-      if (!captionBox) return false
+      const responsePegBox = await responsePeg.boundingBox()
+      if (!responsePegBox) return false
       const cards = await page.locator('.ft-hero-hand .card, .ft-played-slot .card').all()
       const cardBoxes = await Promise.all(cards.map(card => card.boundingBox()))
-      return captionBox.x >= 0 && captionBox.x + captionBox.width <= viewport.width &&
-        cardBoxes.every(box => !box || !boxesOverlap(captionBox, box))
-    }, { message: `Stake caption must stay clear of cards at ${viewport.width}px` }).toBe(true)
+      return responsePegBox.x >= 0 && responsePegBox.x + responsePegBox.width <= viewport.width &&
+        cardBoxes.every(box => !box || !boxesOverlap(responsePegBox, box))
+    }, { message: `Stake peg must stay clear of cards at ${viewport.width}px` }).toBe(true)
     if (viewport.width <= 375) {
       await expect.poll(async () => {
         const pegBox = await page.locator('.ft-stake .peg').boundingBox()
@@ -4714,6 +4717,20 @@ test('Farol rail exposes the opening raise from stake one', async ({ page }) => 
   }
 })
 
+async function capturePin(pin: Locator, state: string) {
+  const box = await pin.boundingBox()
+  if (!box) throw new Error('Missing stake pin')
+  await pin.page().screenshot({
+    path: test.info().outputPath(state + '.png'),
+    clip: { x: box.x - 90, y: box.y - 40, width: 280, height: 180 },
+  })
+}
+
+async function expectPinTooltip(pin: Locator, text: string) {
+  await expect(pin).toHaveAttribute('data-stake-tooltip', text)
+  await expect.poll(() => pin.evaluate(el => getComputedStyle(el, '::after').opacity)).toBe('1')
+}
+
 test('Farol stake peg raises during a normal legal Hero turn', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 960 })
   const matchId = 'stake-peg-normal-raise'
@@ -4756,6 +4773,7 @@ test('Farol stake peg raises during a normal legal Hero turn', async ({ page }) 
     await expect.poll(() => stakePeg.evaluate((element) => (
       window.getComputedStyle(element, '::after').opacity
     ))).toBe('1')
+    await capturePin(stakePeg, 'raise-hover')
     await stakePeg.click()
 
     await expect.poll(() => requestObserver.actionRequests.length).toBe(1)
@@ -5154,6 +5172,7 @@ test('Farol stake peg is inert when Hero cannot raise and no raise is pending', 
     await expect.poll(() => stakePeg.evaluate((element) => (
       window.getComputedStyle(element, '::after').content
     ))).toBe('none')
+    await capturePin(stakePeg, 'inactive')
     await stakePeg.click()
     await page.waitForTimeout(250)
     expect(requestObserver.actionRequests).toHaveLength(0)
@@ -7380,15 +7399,12 @@ test('hero eleven-hand decision replaces the standard raise controls', async ({ 
   const stakeIndicator = page.getByTestId('live-stake-indicator')
   await expect(stakeIndicator).toHaveAttribute('aria-label', 'Play for 3')
   await expect(stakeIndicator).toHaveClass(/is-actionable/)
-  const elevenStakePegStyle = await stakeIndicator.evaluate((element) => {
-    const pegTop = element.querySelector<HTMLElement>('.peg-top')
-    return {
-      filter: window.getComputedStyle(element).filter,
-      boxShadow: pegTop ? window.getComputedStyle(pegTop).boxShadow : '',
-    }
-  })
-  expect(elevenStakePegStyle.filter).toContain('brightness')
-  expect(elevenStakePegStyle.boxShadow).toContain('240, 193, 91')
+  await expect(stakeIndicator.locator('.ft-stake-caption-group')).toHaveCount(0)
+  await expect(stakeIndicator).toHaveCSS('filter', 'none')
+  await capturePin(stakeIndicator, 'eleven-rest')
+  await stakeIndicator.hover()
+  await expectPinTooltip(stakeIndicator, 'Play for 3')
+  await capturePin(stakeIndicator, 'eleven-hover')
   await stakeIndicator.click()
   await expect(stakeIndicator).toHaveAttribute('data-stake-fx-action', 'accept')
   await expect(decisionPanel).not.toContainText('Eleven-hand decision')
@@ -7798,10 +7814,14 @@ test('pulling the stake back cancels safely, then releasing it down folds once',
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/en?match=stake-pull')
   const peg = page.getByTestId('live-stake-indicator')
-  await expect(peg).toContainText('Pull to fold')
+  await expect(peg.locator('.ft-stake-caption-group')).toHaveCount(0)
   await expect(peg).toHaveAccessibleName('Accept raise')
   await waitForMotionOverlaysToSettle(page)
   await page.screenshot({ path: info.outputPath('stake-rest.png') })
+  await capturePin(peg, 'answer-rest')
+  await peg.hover()
+  await expectPinTooltip(peg, 'Accept raise')
+  await capturePin(peg, 'answer-hover')
   const observer = observeSessionActionRequests(page)
   const rect = await peg.boundingBox()
   if (!rect) throw new Error('Missing stake')
@@ -7810,17 +7830,23 @@ test('pulling the stake back cancels safely, then releasing it down folds once',
   try {
     await page.mouse.move(x, y)
     await page.mouse.down()
+    await page.mouse.move(x, y + 25, { steps: 4 })
+    await expect(peg).toContainText('Pull to fold')
+    await expect.poll(() => peg.evaluate(el => getComputedStyle(el, '::after').display)).toBe('none')
+    await capturePin(peg, 'pull')
     await page.mouse.move(x, y + 56, { steps: 8 })
+    await capturePin(peg, 'armed')
     await expect(peg).toContainText('Release to fold')
     await page.screenshot({ path: info.outputPath('stake-pull.png') })
     await page.mouse.move(x, y, { steps: 8 })
     await expect(peg).toContainText('Release to cancel')
+    await capturePin(peg, 'cancel')
     await page.mouse.up()
-    await expect(peg).toContainText('Pull to fold')
+    await expect(peg.locator('.ft-stake-caption-group')).toHaveCount(0)
     await page.mouse.down()
     await page.mouse.move(x, y + 25, { steps: 4 })
     await page.mouse.up()
-    await expect(peg).toContainText('Pull to fold')
+    await expect(peg.locator('.ft-stake-caption-group')).toHaveCount(0)
     expect(observer.actionRequests).toHaveLength(0)
     await page.mouse.move(x, y)
     await page.mouse.down()
@@ -7843,7 +7869,8 @@ for (const method of ['touch', 'right-click'] as const) {
     await mockStakeFxScenario(page, { initialSession, nextSessionsByAction: {} })
     await page.goto('/en?match=stake-eleven')
     const peg = page.getByTestId('live-stake-indicator')
-    await expect(peg).toContainText('Pull to fold')
+    await expect(peg.locator('.ft-stake-caption-group')).toHaveCount(0)
+    await expect(peg).toHaveAccessibleName('Play for 3')
     const request = page.waitForRequest('**/actions')
     if (method === 'touch') {
       const rect = await peg.boundingBox()
@@ -7857,7 +7884,8 @@ for (const method of ['touch', 'right-click'] as const) {
       await cdp.detach()
     } else {
       await peg.hover()
-      await expect(peg.getByText('Right-click to fold')).toBeVisible()
+      await expectPinTooltip(peg, 'Play for 3')
+      await expect(peg.locator('.ft-stake-caption-group')).toHaveCount(0)
       await peg.click({ button: 'right' })
     }
     expect((await request).postDataJSON().action).toEqual({ type: 'fold_eleven' })

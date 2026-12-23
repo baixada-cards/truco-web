@@ -71,8 +71,6 @@
 }
 
 /* Transient game state is utility UI, never handwriting. */
-.ft-root-rich-walnut .ft-stake-caption,
-.ft-root-rich-walnut .ft-stake-whose,
 .ft-root-rich-walnut .ft-stake[data-stake-tooltip]::after,
 .ft-root-rich-walnut .ft-stake-fx-callout,
 .ft-root-rich-walnut .ft-stake-fx-live-badge {
@@ -82,8 +80,6 @@
   letter-spacing: 0.09em;
 }
 
-.ft-root-rich-walnut .ft-stake-caption,
-.ft-root-rich-walnut .ft-stake-whose,
 .ft-root-rich-walnut .ft-stake[data-stake-tooltip]::after,
 .ft-root-rich-walnut .ft-stake-fx-callout,
 .ft-root-rich-walnut .ft-stake-fx-live-badge {
