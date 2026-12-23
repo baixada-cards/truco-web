@@ -32,9 +32,9 @@
         "description": "Sirve para pruebas ruidosas: puede acertar, inventar algo raro o retirarse sin aviso."
       },
       "simple": {
-        "label": "Simple",
-        "summary": "Sigue reglas básicas y juega directo.",
-        "description": "Un oponente predecible para probar el flujo, sin faroles ni lectura fina de mesa."
+        "label": "Nico",
+        "summary": "El principiante",
+        "description": "Juega sin picardía. Un buen rival para tu primera partida."
       },
       "heuristic": {
         "label": "Heurístico",
@@ -590,6 +590,10 @@
       "foot": "de la más fuerte a la más débil"
     },
     "roster": {
+      "tapPortrait": "Toca el retrato grande para jugar",
+      "previousRival": "Rival anterior",
+      "nextRival": "Siguiente rival",
+      "visitor": "Vino de lejos para jugar una partida.",
       "choose": "Elige un rival",
       "menu": "Menú",
       "forced": "Jugada obligada. Sin pérdida.",

@@ -16,3 +16,5 @@ Never add those five files to Git, a public release, or a public CI artifact.
 The exact paths are also denied by `.gitignore`.
 
 `zap-slap.wav` is the first impact from an original Sound-generated table slap recording.
+
+`card-brush.wav` is a trimmed and level-adjusted Sound-generated paper brush for tied tricks.

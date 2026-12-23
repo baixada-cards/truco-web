@@ -1291,6 +1291,7 @@ export default function LiveGame() {
   const [usePostPayoffNextHandDelay, setUsePostPayoffNextHandDelay] = useState(false)
   const [stagedFaceDownCardIds, setStagedFaceDownCardIds] = useState<Set<string>>(() => new Set<string>())
   const pendingZap = useRef<StatePlay | undefined>(undefined)
+  const pendingTie = useRef<ResolvedRoundPreview | null>(null)
   const [resolvedRoundPreview, setResolvedRoundPreview] = useState<ResolvedRoundPreview | null>(null)
   const [latchedVillainTableCard, setLatchedVillainTableCard] = useState<CardDisplay | null>(null)
   const [turnupFaceDown, setTurnupFaceDown] = useState(false)
@@ -1782,7 +1783,7 @@ export default function LiveGame() {
 
     // Give each player a cadence independent of hand strength or chosen action.
     // Fast Mode has already returned above.
-    const pace = { bento: 320, zeca: 160, lucia: 480, helena: 385 }
+    const pace = { simple: 350, bento: 320, zeca: 160, lucia: 480, helena: 385 }
     const delay = isPersona(kind) ? pace[kind] + Math.random() * 140 : openingVillainActionDelayMs
     setOpeningVillainActionBlocked(true)
     openingVillainActionDelayTimeoutRef.current = window.setTimeout(() => {
@@ -2320,6 +2321,9 @@ export default function LiveGame() {
       ? null
       : deriveHandEndPayoff(previousSession, nextSession)
     const resolvedRoundTransition = deriveResolvedRoundPreview(previousSession, nextSession)
+    pendingTie.current = source === 'action' && resolvedRoundTransition?.winner === null
+      ? resolvedRoundTransition
+      : null
     const lastHandSummary = previousSession ? buildHandSummary(previousSession, nextSession) : null
     const nextMatchResultKey = nextSession.publicView.winner != null
       ? `${nextSession.matchId}:${nextSession.publicView.winner}`
@@ -3665,15 +3669,16 @@ export default function LiveGame() {
   const startLauncherMatch = useCallback(async (learn = false) => {
     if (launcherTransitioningOut || matchStartDisabled) return
     closeOverlayMenus()
+    const dealerChoice = !learn && opponentOptions().includes('bento') ? 'random' : newMatchDealerChoice
     const saved = readRecentLiveMatch()
     if (saved) {
-      setPendingNewMatchRequest({ dealerChoice: newMatchDealerChoice, fromMenu: saved, learn })
+      setPendingNewMatchRequest({ dealerChoice, fromMenu: saved, learn })
       return
     }
     setLauncherTransitioningOut(true)
     await nextFrame()
     await nextFrame()
-    await startNewGame(newMatchDealerChoice, undefined, learn)
+    await startNewGame(dealerChoice, undefined, learn)
   }, [closeOverlayMenus, launcherTransitioningOut, matchStartDisabled, newMatchDealerChoice, setLauncherTransitioningOut, startNewGame])
 
   const cancelPendingNewMatch = useCallback(() => {
@@ -3946,7 +3951,7 @@ export default function LiveGame() {
     const matchSetupPreferences = readLiveMatchSetupPreferences()
     const roster = opponentOptions()
     const saved = matchSetupPreferences.selectedBotKind
-    setSelectedBotKind(roster.includes(saved) ? saved : roster[0])
+    setSelectedBotKind(roster.includes(saved) ? saved : roster.includes('zeca') ? 'zeca' : roster[0])
     setSelectedBotProfile(matchSetupPreferences.selectedBotProfile)
     setSelectedBotModel(roster.includes(saved) && isLlmBotKind(saved) ? matchSetupPreferences.selectedBotModel : '')
     setNewMatchDealerChoice(matchSetupPreferences.newMatchDealerChoice)
@@ -4572,6 +4577,28 @@ export default function LiveGame() {
     playSound('zap')
   }, [session, fastModeEnabled, displayedHeroTableCard, displayedVillainTableCard,
     shouldHideHeroTableCardForOverlay, shouldHideVillainTableCardForOverlay, playSound])
+
+  useEffect(() => {
+    if (!resolvedRoundPreview || pendingTie.current !== resolvedRoundPreview || fastModeEnabled ||
+        shouldHideHeroTableCardForOverlay || shouldHideVillainTableCardForOverlay) return
+    const { heroCard, villainCard } = resolvedRoundPreview
+    if (!heroCard || !villainCard || heroCard.hidden || villainCard.hidden) return
+    const hero = currentPlayerCardRef.current
+    const opponent = currentOpponentCardRef.current
+    if (!hero || !opponent) return
+
+    pendingTie.current = null
+    playSound('tie')
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    // The slots stay in this column when the preview becomes a completed trick.
+    for (const slot of [hero, opponent]) {
+      slot.animate({
+        filter: ['none', 'brightness(1.18)', 'none', 'brightness(1.12)', 'none'],
+        translate: ['0 0', '0 -3px', '0 0', '0 -1px', '0 0'],
+      }, { id: 'tied-trick', delay: 45, duration: 390, easing: 'ease-in-out' })
+    }
+  }, [resolvedRoundPreview, fastModeEnabled, shouldHideHeroTableCardForOverlay,
+    shouldHideVillainTableCardForOverlay, playSound])
 
   const heroCardsInteractive =
     Boolean(canAct) &&
@@ -5218,8 +5245,6 @@ export default function LiveGame() {
 
         {showLauncherOverlay && (
           <LiveLauncherOverlay
-            deckSystem={deckSystem}
-            setDeck={setPreferredDeckSystem}
             chooseOpponent={chooseOpponent}
             confirming={Boolean(pendingNewMatchRequest)}
             recent={recentLiveMatch}

@@ -32,9 +32,9 @@
         "description": "Bagunça leituras e testes: pode acertar, inventar ou entregar sem aviso."
       },
       "simple": {
-        "label": "Simples",
-        "summary": "Segue regras básicas e joga direto.",
-        "description": "Um adversário previsível para testar o fluxo, sem blefes ou leitura fina."
+        "label": "Nico",
+        "summary": "O iniciante",
+        "description": "Joga sem malícia. Um bom rival para sua primeira partida."
       },
       "heuristic": {
         "label": "Heurístico",
@@ -590,6 +590,10 @@
       "foot": "do mais forte para o mais fraco"
     },
     "roster": {
+      "tapPortrait": "Toque no retrato grande para jogar",
+      "previousRival": "Rival anterior",
+      "nextRival": "Próximo rival",
+      "visitor": "Veio de longe para jogar uma partida.",
       "choose": "Escolha um rival",
       "menu": "Menu",
       "forced": "Jogada obrigatória. Sem perda.",

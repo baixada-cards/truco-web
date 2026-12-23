@@ -13,7 +13,7 @@ export type DealerChoice = Seat | 'random'
 
 export const BOT_PROFILE_OPTIONS: BotProfile[] = ['conservative', 'balanced', 'aggressive', 'tricky']
 
-export const PERSONAS: Persona[] = ['bento', 'zeca', 'lucia', 'helena']
+export const PERSONAS: Persona[] = ['simple', 'bento', 'zeca', 'lucia', 'helena']
 export function isPersona(kind: BotKind | null | undefined): kind is Persona {
   return PERSONAS.some(id => id === kind)
 }
@@ -21,7 +21,6 @@ export function isPersona(kind: BotKind | null | undefined): kind is Persona {
 const BOT_KIND_IDS = new Set<BotKind>([
   ...PERSONAS,
   'random',
-  'simple',
   'heuristic',
   'solver',
   'openai',
@@ -37,16 +36,16 @@ export const heuristicBotKinds: Extract<BotKind, 'random' | 'simple' | 'heuristi
 ]
 
 export function isLocalOpponent(botKind: BotKind) {
-  return isPersona(botKind) || botKind === 'random' || botKind === 'simple' || botKind === 'heuristic'
+  return isPersona(botKind) || botKind === 'random' || botKind === 'heuristic'
 }
 
 // OpenRouter leads: it is the shared-key path that reaches every model
 // (incl. Grok and the Chinese labs) and supports bring-your-own-key.
 export const llmBotKinds: LlmBotKind[] = ['openrouter', 'openai', 'anthropic']
 
-// The solver opponent is listed between the local bots and the LLM providers;
-// UIs filter it out when the engine service reports no policy artifacts.
-export const BOT_KIND_OPTIONS: BotKind[] = [...PERSONAS, 'solver']
+// Keep saved Helena games readable without offering new ones. Vega uses the hosted solver.
+export const ARCADE_RIVALS = ['simple', 'zeca', 'solver', 'bento', 'lucia'] as const satisfies readonly (Persona | 'solver')[]
+export const BOT_KIND_OPTIONS: BotKind[] = [...ARCADE_RIVALS]
 
 export function opponentOptions(): BotKind[] {
   if (process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_SHOW_DEV_CONTROLS !== 'false') {
@@ -95,7 +94,7 @@ export function botKindLabel(botKind: BotKind | null | undefined) {
     case 'lucia': return 'Clara'
     case 'helena': return 'Helena'
     case 'random': return 'Random'
-    case 'simple': return 'Simple'
+    case 'simple': return 'Nico'
     case 'heuristic': return 'Heuristic'
     case 'solver': return 'Solver'
     case 'openai': return 'OpenAI'
@@ -120,8 +119,6 @@ export function botKindDescription(botKind: BotKind) {
   switch (botKind) {
     case 'random':
       return 'Useful for noisy tests: it can find the right move, invent nonsense, or fold oddly.'
-    case 'simple':
-      return 'A predictable opponent for flow checks, with no bluffing or subtle table reading.'
     case 'heuristic':
       return 'The closest table-style opponent: contests, raises, or backs off based on context.'
     case 'solver':
@@ -172,8 +169,6 @@ export function botKindSummary(options: {
   switch (botKind) {
     case 'random':
       return 'Chooses each move without a plan.'
-    case 'simple':
-      return 'Follows basic rules and plays straight.'
     case 'heuristic':
       return 'Reads hand strength, score, and risk.'
     case 'solver':

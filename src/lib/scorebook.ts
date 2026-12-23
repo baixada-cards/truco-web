@@ -1,6 +1,6 @@
 import type { BotProfile, SessionAction, SessionPayload, TurnupCard } from './session-api.ts'
 
-export const personaOpponents = ['bento', 'zeca', 'lucia', 'helena'] as const
+export const personaOpponents = ['simple', 'bento', 'zeca', 'lucia', 'helena'] as const
 export const scorebookOpponents = [...personaOpponents, 'solver'] as const
 export type ScorebookOpponent = typeof scorebookOpponents[number]
 export type Outcome = 'win' | 'loss'
