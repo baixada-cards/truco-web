@@ -4403,6 +4403,39 @@ for (const seat of ['hero', 'opponent'] as const) {
   })
 }
 
+test('tied trick pulses both visible cards once and leaves the next lead playable', async ({ page }) => {
+  const initialSession = buildHeroLeadReadySession()
+  const actionSession = buildHeroLeadIntoVillainLeadSession()
+  const hand = actionSession.state.current_hand.state
+  hand.completed_rounds[0].plays[1].card = { id: 'villain-four', rank: '4', suit: 'SPADES' }
+  for (const view of [hand, actionSession.publicView.hand!, actionSession.playerView.hand!.public_state]) {
+    view.completed_rounds[0].winner = null
+    view.current_round = { leader: 0, plays: [] }
+  }
+  await mockActionSequenceMatch(page, { initialSession, actionSession })
+  await page.goto('/')
+  await ensureLauncherReady(page)
+  await page.getByRole('button', { name: 'Start Match' }).click()
+  await waitForHeroTurn(page)
+  await page.evaluate(() => {
+    const pulses: number[] = []
+    Object.assign(window, { pulses })
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (frames, options) {
+      const animation = animate.call(this, frames, options)
+      if (animation.id === 'tied-trick') {
+        pulses.push(document.querySelectorAll('.ft-played .card').length)
+      }
+      return animation
+    }
+  })
+  await page.locator('.hand.player-hand .card').first().click()
+  await expect(farolRound(page, 0).locator('.card')).toHaveCount(2)
+  await expect(page.locator('.table-status')).toContainText('Your turn')
+  await expect(page.locator('.hand.player-hand .card.is-playable')).toHaveCount(2)
+  expect(await page.evaluate(() => (window as Window & { pulses?: number[] }).pulses)).toEqual([2, 2])
+})
+
 test('round preview hands off into a moving villain lead instead of leaving the table blank', async ({ page }) => {
   await mockActionSequenceMatch(page, {
     initialSession: buildHeroLeadReadySession(),
