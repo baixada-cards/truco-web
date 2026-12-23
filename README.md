@@ -298,3 +298,19 @@ published action q and the chosen q. This estimates play against the Study
 profile, which can differ from the hosted policy. Strategy weights indicate
 mixing only. Unavailable rows, zero opponent reach, excessive strategy
 self-loss and missing chosen actions cannot support a numeric grade.
+
+## Protected CI and web releases
+
+Pull requests run the complete browser suite on four isolated runners.
+The CI run title records the temporary merge commit tested by Actions.
+On the first protected main push, the Browser gate can reuse that result
+only if GitHub confirms the exact merge parents, tree, unchanged workflow,
+all four passing shards and coverage gate within 24 hours. Check and Container
+still run on main. A different tree, missing evidence or a rerun runs all
+four shards again. See the Browser job summary for the originating run.
+
+The integration repository owns the
+[manual web release handoff](https://github.com/baixada-cards/truco/blob/main/deploy/README.md#authorized-web-handoff).
+Use the reviewed web SHA and integration base. Merging a web PR does not
+deploy it. After an authorized release, check the Production summary for
+hosted match continuity and elapsed times.
