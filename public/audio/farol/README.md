@@ -14,3 +14,5 @@ private object storage with `pnpm audio:sync-private`.
 
 Never add those five files to Git, a public release, or a public CI artifact.
 The exact paths are also denied by `.gitignore`.
+
+`zap-slap.wav` is the first impact from an original Sound-generated table slap recording.
