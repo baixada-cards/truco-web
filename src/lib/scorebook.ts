@@ -63,8 +63,12 @@ export function scorebookOpponent(kind: string | null): ScorebookOpponent | null
   return null
 }
 
-// Store only the table's visible cards, even when the transport includes engine state.
+// Hosted snapshots always use the public table, even if the transport includes engine state.
 export function visibleFrame(session: SessionPayload, action?: SessionAction): Frame {
+  return tableFrame(session, action, false)
+}
+
+function tableFrame(session: SessionPayload, action: SessionAction | undefined, reveal: boolean): Frame {
   const hand = session.state.current_hand?.state
   const rounds = hand ? [...hand.completed_rounds, hand.current_round] : []
   return {
@@ -72,7 +76,7 @@ export function visibleFrame(session: SessionPayload, action?: SessionAction): F
     stake: hand?.hand_value,
     turnup: hand?.turnup ? { rank: hand.turnup.rank, suit: hand.turnup.suit } : undefined,
     rounds: rounds.map(round => round.plays.map(({ player, visibility, card }) => ({
-      player, visibility, card: visibility === 'up' && card ? { rank: card.rank, suit: card.suit } : undefined,
+      player, visibility, card: (visibility === 'up' || reveal) && card ? { rank: card.rank, suit: card.suit } : undefined,
     }))).filter(plays => plays.length),
     dealer: hand?.dealer,
     winners: hand?.completed_rounds.map(round => round.winner),
@@ -88,7 +92,9 @@ export function visibleFrame(session: SessionPayload, action?: SessionAction): F
 // Only the offline save already holds the player's private hand. Never copy
 // it from a hosted game or reconstruct it from cards played later.
 export function localFrame(session: SessionPayload, action?: SessionAction): Frame {
-  const frame = visibleFrame(session, action)
+  // Only the final snapshot can disclose face-down plays. A player can
+  // still resume an unfinished hand from the Scorebook.
+  const frame = tableFrame(session, action, session.publicView.hand_in_progress === false)
   if (session.playerView.player === session.humanPlayer) {
     frame.remaining = session.playerView.hand?.hand.map(({ rank, suit }) => ({ rank, suit }))
   }

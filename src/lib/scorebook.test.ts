@@ -74,7 +74,7 @@ test('hosted summary and visible replay omit private card identities, metadata, 
   assert.doesNotMatch(JSON.stringify([record, frame]), /private-/)
 })
 
-test('only local replays record the human seat’s remaining faces, without IDs or hidden plays', () => {
+test('only local replays record the human seat’s remaining faces, without IDs or unfinished hidden plays', () => {
   const visible = { rank: '3', suit: 'SPADES', id: 'private-visible-id' }
   const secret = { rank: 'private-rank', suit: 'DIAMONDS', id: 'private-hidden-id' }
   const session = {
@@ -97,6 +97,11 @@ test('only local replays record the human seat’s remaining faces, without IDs 
   assert.equal(saved.pendingRaise, 6)
   assert.equal(saved.raisedBy, 0)
   assert.doesNotMatch(JSON.stringify([saved, hosted]), /private-/)
+  session.publicView.hand_in_progress = false
+  assert.deepEqual(localFrame(session).rounds[0][0], {
+    player: 0, visibility: 'down', card: { rank: secret.rank, suit: secret.suit },
+  })
+  assert.equal(visibleFrame(session).rounds[0][0].card, undefined)
   session.playerView.player = 0
   assert.equal(localFrame(session).remaining, undefined)
 })
