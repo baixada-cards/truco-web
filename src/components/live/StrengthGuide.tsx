@@ -72,6 +72,7 @@ function SG3Paper({
         </div>
         <div className="sg3-rank-section" role="group" aria-label={t('manilhasAria')}>
           <div className="sg3-manilha-title">{t('higher')}</div>
+          <RankDirection />
           <div className="sg3-manilhas">
             {ranking.manilhas.map(manilha => (
               <div key={manilha.id} className="sg3-mcard" role="img"

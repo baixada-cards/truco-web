@@ -62,6 +62,15 @@
   isolation: isolate;
 }
 .card { display: block; width: calc(84px * var(--size)); height: calc(128px * var(--size)); }
+.wasDown {
+  position: absolute;
+  inset: auto 0 17%;
+  padding: 2px 0;
+  background: #502520;
+  color: #ffefcd;
+  font: 600 clamp(8px, calc(12px * var(--size)), 12px)/1.2 var(--font-sans);
+  text-align: center;
+}
 .card > div { transform: scale(var(--size)); transform-origin: 0 0; }
 .opponentCards, .heroCards, .tricks {
   position: absolute;
