@@ -1,0 +1,28 @@
+name: Run a pinned Chromium shard
+description: Start the locked services on the runner and run Playwright inside its matching browser image
+inputs:
+  shard:
+    description: One-based shard number
+    required: true
+  directory:
+    description: Installed web checkout
+    default: .
+  suite:
+    description: web or smoke
+    default: web
+runs:
+  using: composite
+  steps:
+    - name: Pull Playwright 1.66.0 Noble (linux/amd64) and run shard
+      shell: bash
+      working-directory: ${{ inputs.directory }}
+      env:
+        IMAGE: mcr.microsoft.com/playwright@sha256:53d5d5e3cd8179ce4918b00797931f5bc2c4ea4963349bef423e6d43628308e9
+        LANE: ${{ inputs.shard }}
+        SUITE: ${{ inputs.suite }}
+        STUDY_LAB_MODE: public
+        NEXT_PUBLIC_STUDY_LAB_LINKS: "true"
+      run: |
+        test "$(node -p "require('@playwright/test/package.json').version")" = 1.66.0
+        docker pull --platform linux/amd64 "$IMAGE"
+        node --experimental-strip-types "$GITHUB_ACTION_PATH/run.mjs"
