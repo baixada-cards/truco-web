@@ -7694,7 +7694,7 @@ test('short windows keep the response, player cards and stake in reach', async (
     await expect.poll(() => strip.evaluate(el =>
       window.innerHeight - el.getBoundingClientRect().bottom,
     )).toBeGreaterThanOrEqual(9)
-    await expect(page.locator('.td-rail kbd:visible')).toHaveText(width >= 1280 ? ['Q', 'W', 'E', '?'] : [])
+    await expect(page.locator('.td-rail kbd:visible')).toHaveText(width >= 1280 ? ['Q', 'W', 'E'] : [])
     if (width === 390) await strip.screenshot({ path: info.outputPath('keys-phone-strip.png'), animations: 'disabled' })
     await expect(page.locator('.ft-portrait[data-persona="zeca"]:visible').first()).toBeInViewport()
     const peg = page.getByTestId('live-stake-indicator')
