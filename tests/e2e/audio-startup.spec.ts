@@ -31,7 +31,12 @@ for (const mode of ['audible', 'muted', 'unavailable'] as const) {
 test('normal deal plays six separate slides in three pairs', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('truco-live-sound-settings-v1', JSON.stringify({ soundEnabled: true }))
-    localStorage.setItem('truco-live-match-setup-v1', JSON.stringify({ selectedBotKind: 'bento', newMatchDealerChoice: 1 }))
+    localStorage.setItem('truco-live-match-setup-v1', JSON.stringify({ selectedBotKind: 'bento' }))
+    // Arcade picks a random dealer. Seed 42 lets the human lead, so the
+    // bot's opening play cannot add sounds to the six dealing slides.
+    const random = crypto.getRandomValues.bind(crypto)
+    Object.defineProperty(crypto, 'getRandomValues', { value: (buffer: Uint32Array) =>
+      buffer instanceof Uint32Array && buffer.length === 1 ? buffer.fill(42) : random(buffer) })
     const slides: { at: number; duration: number }[] = []
     Object.assign(window, { slides })
     const start = AudioBufferSourceNode.prototype.start
