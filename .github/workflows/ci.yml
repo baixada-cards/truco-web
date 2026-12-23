@@ -80,7 +80,9 @@ jobs:
         run: python3 scripts/sync_private_audio.py --check-manifest
 
       - name: Check
-        run: make check
+        run: |
+          python3 -m unittest scripts.test_run_test_server
+          make check
 
   container:
     name: Container
@@ -96,8 +98,17 @@ jobs:
       - name: Build production container
         run: docker build --tag baixada/truco-web:test .
 
-  e2e:
-    name: Browser
+  shards:
+    name: Browser shard ${{ matrix.shard }}/4
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    outputs:
+      part1: ${{ steps.coverage.outputs.part1 }}
+      part2: ${{ steps.coverage.outputs.part2 }}
+      part3: ${{ steps.coverage.outputs.part3 }}
+      part4: ${{ steps.coverage.outputs.part4 }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
 
@@ -131,19 +142,50 @@ jobs:
       - name: Install dependencies
         run: sfw pnpm install --frozen-lockfile
 
-      - name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+      - name: Run browser shard
+        uses: ./.github/actions/browser
+        with:
+          shard: ${{ matrix.shard }}
 
-      - name: Run browser tests
-        run: pnpm test:e2e
+      - name: Record passing test IDs
+        id: coverage
+        run: echo "part${{ matrix.shard }}=$(cat "$RUNNER_TEMP/playwright-results/coverage.json")" >> "$GITHUB_OUTPUT"
 
       - name: Upload failure artifacts
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: playwright-artifacts
+          name: playwright-${{ matrix.shard }}-${{ github.run_attempt }}
           path: |
             playwright-report
             test-results
           retention-days: 7
           if-no-files-found: ignore
+
+  e2e:
+    name: Browser
+    if: always()
+    needs: shards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require all four shards and exact coverage
+        env:
+          RESULT: ${{ needs.shards.result }}
+          PARTS: ${{ toJSON(needs.shards.outputs) }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os
+          if os.environ['RESULT'] != 'success':
+              raise SystemExit('A browser shard failed, was skipped or was cancelled')
+          outputs = json.loads(os.environ['PARTS'])
+          parts = [json.loads(outputs[f'part{i}']) for i in range(1, 5)]
+          expected = sorted(parts[0]['expected'])
+          if not expected or len(expected) != len(set(expected)):
+              raise SystemExit('Invalid test discovery')
+          if any(not p['actual'] or sorted(p['expected']) != expected for p in parts):
+              raise SystemExit('Empty shard or inconsistent test discovery')
+          if sorted(case for p in parts for case in p['actual']) != expected:
+              raise SystemExit('Missing or duplicate tests')
+          print(f'{len(expected)} tests passed exactly once across four shards')
+          PYTHON
