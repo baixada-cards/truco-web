@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { SessionPayload } from './session-api.ts'
-import { countAction, emptyBehavior, makeScorebookMatch, scorebookOpponent, summarizeScorebook, visibleFrame, type Outcome, type ScorebookMatch, type ScorebookOpponent } from './scorebook.ts'
+import { replayHands, replaySummary, scoreChange } from './replay.ts'
+import { countAction, emptyBehavior, localFrame, type Frame, makeScorebookMatch, scorebookOpponent, summarizeScorebook, visibleFrame, type Outcome, type ScorebookMatch, type ScorebookOpponent } from './scorebook.ts'
 
 function match(opponent: ScorebookOpponent | null, outcome: Outcome | null, index: number): ScorebookMatch {
   return {
@@ -71,4 +72,61 @@ test('hosted summary and visible replay omit private card identities, metadata, 
   assert.deepEqual(frame.rounds[0][0], { player: 0, visibility: 'down', card: undefined })
   assert.deepEqual(frame.rounds[0][1].card, { rank: '7', suit: 'HEARTS' })
   assert.doesNotMatch(JSON.stringify([record, frame]), /private-/)
+})
+
+test('only local replays record the human seat’s remaining faces, without IDs or hidden plays', () => {
+  const visible = { rank: '3', suit: 'SPADES', id: 'private-visible-id' }
+  const secret = { rank: 'private-rank', suit: 'DIAMONDS', id: 'private-hidden-id' }
+  const session = {
+    humanPlayer: 1, botPlayer: 0,
+    playerView: { player: 1, hand: { hand: [visible] } },
+    state: { current_hand: { state: {
+      dealer: 0, hands: [[secret], [visible]],
+      completed_rounds: [{ winner: 1, plays: [{ player: 0, visibility: 'down', card: secret }] }],
+      current_round: { plays: [] },
+    } } },
+    publicView: { score: { 0: 1, 1: 3 }, hand: { pending_raise: { to: 6, raised_by: 0 } } },
+  } as unknown as SessionPayload
+  const hosted = visibleFrame(session)
+  const saved = localFrame(session, { type: 'raise', to: 3 })
+  assert.equal(hosted.remaining, undefined)
+  assert.deepEqual(saved.remaining, [{ rank: '3', suit: 'SPADES' }])
+  assert.deepEqual(saved.winners, [1])
+  assert.equal(saved.dealer, 0)
+  assert.equal(saved.raiseTo, 3)
+  assert.equal(saved.pendingRaise, 6)
+  assert.equal(saved.raisedBy, 0)
+  assert.doesNotMatch(JSON.stringify([saved, hosted]), /private-/)
+  session.playerView.player = 0
+  assert.equal(localFrame(session).remaining, undefined)
+})
+
+test('hand boundaries survive draws and repeated turnups, decision links stop before the action', () => {
+  const deal: Frame = { score: { 0: 0, 1: 0 }, rounds: [], inProgress: true, turnup: { rank: '4', suit: 'SPADES' } }
+  const frames: Frame[] = [
+    deal, { ...deal, action: 'play_face_up', inProgress: false },
+    { ...deal, pendingRaise: 3 }, { ...deal, action: 'raise', pendingRaise: 9 },
+    { ...deal, action: 'fold', score: { 0: 6, 1: 0 }, inProgress: false },
+    { ...deal, score: { 0: 6, 1: 0 } },
+    { ...deal, score: { 0: 6, 1: 9 }, inProgress: false },
+  ]
+  const hands = replayHands(frames)
+  assert.deepEqual(hands.map(h => [h.start, h.end]), [[0, 1], [2, 4], [5, 6]])
+  assert.deepEqual(hands[1].decisions, [2, 3])
+  assert.deepEqual(hands[1].raises, [2, 3])
+  assert.deepEqual(hands[1].fold, [4])
+  assert.deepEqual(scoreChange(frames[4], frames[3]), { player: 0, points: 6 })
+  assert.equal(scoreChange(frames[5], frames[4]), undefined)
+  assert.deepEqual(replaySummary(frames, 1), {
+    hands: 3, scores: [[0, 0], [0, 6], [9, 6]], comeback: [0, 6], biggest: 9,
+  })
+})
+
+test('legacy frames and 10–10 openings never invent a starting score or decision', () => {
+  const start: Frame = { score: { 0: 10, 1: 10 }, rounds: [] }
+  const frames = [start, { score: { 0: 12, 1: 10 }, rounds: [] }]
+  assert.deepEqual(replayHands(frames), [{ start: 0, end: 1, raises: [], decisions: [], fold: [] }])
+  assert.deepEqual(replaySummary(frames, 0).scores, [[10, 10], [12, 10]])
+  assert.equal(scoreChange(start), undefined)
+  assert.deepEqual(replayHands([]), [])
 })

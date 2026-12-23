@@ -1,6 +1,6 @@
 import type { SessionAction, SessionPayload } from './session-api.ts'
 import { SessionRequestError } from './session-error.ts'
-import { makeScorebookMatch, visibleFrame, type Frame, type ScorebookMatch } from './scorebook.ts'
+import { localFrame, makeScorebookMatch, visibleFrame, type Frame, type ScorebookMatch } from './scorebook.ts'
 export type { Frame } from './scorebook.ts'
 
 export type LocalRecord = { session: SessionPayload; streams: unknown }
@@ -87,7 +87,7 @@ export async function commitSave(id: string, revision: number, record?: LocalRec
           if (signal?.aborted) { tx.abort(); return }
           const updatedAt = Date.now()
           matches.put({ record, revision: revision + 1, updatedAt }, id)
-          frames.put(visibleFrame(record.session, action), [id, revision + 1])
+          frames.put(localFrame(record.session, action), [id, revision + 1])
           history.put(makeScorebookMatch(record.session, 'local', updatedAt, revision + 1, existing.result, action), id)
         }
       } else {
@@ -102,7 +102,8 @@ export async function commitSave(id: string, revision: number, record?: LocalRec
 }
 
 function snapshotKey(frame: Frame) {
-  return JSON.stringify({ ...frame, action: undefined })
+  // Keep the same identity for pre-upgrade saves and resumed snapshots.
+  return JSON.stringify({ ...frame, action: undefined, raiseTo: undefined, dealer: undefined, winners: undefined, raisedBy: undefined })
 }
 
 /** Hosted games store only the visible table and compact statistics. */

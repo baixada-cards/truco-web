@@ -27,7 +27,12 @@ export type Frame = {
   rounds: ReplayPlay[][]
   stake?: number
   turnup?: TurnupCard
+  dealer?: 0 | 1
+  remaining?: TurnupCard[]
+  winners?: (0 | 1 | null)[]
   pendingRaise?: number
+  raisedBy?: 0 | 1
+  raiseTo?: number
   currentPlayer?: 0 | 1 | null
   inProgress?: boolean
   action?: SessionAction['type']
@@ -69,11 +74,25 @@ export function visibleFrame(session: SessionPayload, action?: SessionAction): F
     rounds: rounds.map(round => round.plays.map(({ player, visibility, card }) => ({
       player, visibility, card: visibility === 'up' && card ? { rank: card.rank, suit: card.suit } : undefined,
     }))).filter(plays => plays.length),
+    dealer: hand?.dealer,
+    winners: hand?.completed_rounds.map(round => round.winner),
     pendingRaise: session.publicView.hand?.pending_raise?.to,
+    raisedBy: session.publicView.hand?.pending_raise?.raised_by,
+    raiseTo: action?.type === 'raise' ? action.to : undefined,
     currentPlayer: session.publicView.current_player,
     inProgress: session.publicView.hand_in_progress,
     action: action?.type,
   }
+}
+
+// Only the offline save already holds the player's private hand. Never copy
+// it from a hosted game or reconstruct it from cards played later.
+export function localFrame(session: SessionPayload, action?: SessionAction): Frame {
+  const frame = visibleFrame(session, action)
+  if (session.playerView.player === session.humanPlayer) {
+    frame.remaining = session.playerView.hand?.hand.map(({ rank, suit }) => ({ rank, suit }))
+  }
+  return frame
 }
 
 export function makeScorebookMatch(session: SessionPayload, source: ScorebookMatch['source'], updatedAt: number,
