@@ -4,7 +4,7 @@ import { PaperConfirmation } from './components/live/PaperConfirmation'
 import { useTranslations } from 'next-intl'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AppLocale } from './i18n/locales'
-import { replaySummary } from './lib/replay'
+import { decisionKind, ledger, replaySummary, type Decision } from './lib/replay'
 import { ScorebookReplay } from './ScorebookReplay'
 import { clearStoredLastHandReview } from './lib/live-hand-review'
 import { clearRecentLiveMatch, readRecentLiveMatch } from './lib/live-recent-match'
@@ -23,8 +23,8 @@ const copy = {
     win: 'Win', loss: 'Loss', progress: 'In progress', record: 'Record', solver: 'The Solution', solverDetail: '10–10 challenge',
     all: 'All matches', others: 'Other opponents', noResults: 'Play a match to start your record.', noReplay: 'No replay recorded.',
     trend: 'Your form over time', rolling: 'Win rate after each match, using up to 10 recent results', streak: 'Current streak', best: 'Best win streak',
-    behavior: 'At play', calls: 'Truco calls', raiseAccept: 'Raises accepted', raised: 'Total raises', fold: 'Raises folded to', hidden: 'Cards played face down',
-    observed: 'Based on recorded decisions.', none: '—', action: 'Your move',
+    behavior: 'At play', calls: 'Truco calls', raiseAccept: 'Raises accepted', raised: 'Reraises', fold: 'Raises folded to', hidden: 'Cards played face down',
+    observed: 'Select a count to review your decisions.', none: '—', action: 'Your move',
     actions: { play_face_up: 'Played a card', play_face_down: 'Played face down', raise: 'Raised', accept_raise: 'Accepted raise', fold: 'Folded', accept_eleven: 'Played at eleven', concede_hand: 'Conceded hand', fold_eleven: 'Folded at eleven' },
   },
   'pt-BR': {
@@ -37,8 +37,8 @@ const copy = {
     win: 'Vitória', loss: 'Derrota', progress: 'Em andamento', record: 'Histórico', solver: 'A Solução', solverDetail: 'Desafio 10–10',
     all: 'Todas as partidas', others: 'Outros adversários', noResults: 'Jogue uma partida para começar seu registro.', noReplay: 'Nenhum replay registrado.',
     trend: 'Seu desempenho ao longo do tempo', rolling: 'Taxa de vitórias após cada partida, com até 10 resultados recentes', streak: 'Sequência atual', best: 'Maior sequência de vitórias',
-    behavior: 'Seu estilo de jogo', calls: 'Pedidos de truco', raiseAccept: 'Aumentos aceitos', raised: 'Total de aumentos', fold: 'Aumentos recusados', hidden: 'Cartas jogadas cobertas',
-    observed: 'Com base nas decisões registradas.', none: '—', action: 'Sua jogada',
+    behavior: 'Seu estilo de jogo', calls: 'Pedidos de truco', raiseAccept: 'Aumentos aceitos', raised: 'Repiques', fold: 'Aumentos recusados', hidden: 'Cartas jogadas cobertas',
+    observed: 'Selecione um número para rever suas decisões.', none: '—', action: 'Sua jogada',
     actions: { play_face_up: 'Jogou uma carta', play_face_down: 'Jogou coberta', raise: 'Aumentou', accept_raise: 'Aceitou aumento', fold: 'Correu', accept_eleven: 'Jogou a mão de onze', concede_hand: 'Entregou a mão', fold_eleven: 'Recusou a mão de onze' },
   },
   es: {
@@ -51,8 +51,8 @@ const copy = {
     win: 'Victoria', loss: 'Derrota', progress: 'En curso', record: 'Historial', solver: 'La Solución', solverDetail: 'Desafío 10–10',
     all: 'Todas las partidas', others: 'Otros rivales', noResults: 'Juega una partida para inaugurar tu registro.', noReplay: 'No hay repetición registrada.',
     trend: 'Tu rendimiento a lo largo del tiempo', rolling: 'Tasa de victorias tras cada partida, con hasta 10 resultados recientes', streak: 'Racha actual', best: 'Mejor racha de victorias',
-    behavior: 'Tu estilo de juego', calls: 'Cantos de truco', raiseAccept: 'Subidas aceptadas', raised: 'Total de subidas', fold: 'Subidas rechazadas', hidden: 'Cartas jugadas boca abajo',
-    observed: 'Según las decisiones registradas.', none: '—', action: 'Tu jugada',
+    behavior: 'Tu estilo de juego', calls: 'Cantos de truco', raiseAccept: 'Subidas aceptadas', raised: 'Resubidas', fold: 'Subidas rechazadas', hidden: 'Cartas jugadas boca abajo',
+    observed: 'Selecciona una cifra para revisar tus decisiones.', none: '—', action: 'Tu jugada',
     actions: { play_face_up: 'Jugó una carta', play_face_down: 'Jugó boca abajo', raise: 'Subió', accept_raise: 'Aceptó la subida', fold: 'Se retiró', accept_eleven: 'Jugó a once', concede_hand: 'Cedió la mano', fold_eleven: 'Rechazó la mano de once' },
   },
 }
@@ -90,7 +90,8 @@ function RivalCard({ opponent, summary, t, locale, onSelect }: {
     <div className={styles.rivalDetails}>
       <h3>{opponent === 'solver' ? t.solver : names[opponent]}</h3>
       {opponent === 'solver' && <span>{t.solverDetail}</span>}
-      <strong className={styles.rivalRate}>{percent(summary.winRate, locale)}</strong>
+      <strong className={styles.rivalRate}>{summary.wins}–{summary.losses}</strong>
+      {summary.winRate != null && <span>{percent(summary.winRate, locale)}</span>}
       <span>{countResult(summary.wins, 'win', t)}, {countResult(summary.losses, 'loss', t)}</span>
       <Form summary={summary} t={t} />
       <span className={styles.seeMatches}>{t.total} →</span>
@@ -121,9 +122,19 @@ function Trend({ summary, t, locale }: { summary: OpponentSummary; t: Copy; loca
   </div>
 }
 
-function MatchTrace({ match, t }: { match: ScorebookMatch; t: Copy }) {
+function traceData(frames: Parameters<typeof ledger>[0], hero: 0 | 1) {
+  const hands = ledger(frames, hero)
+  const { comeback } = replaySummary(frames, hero)
+  const highlight = hands.reduce((best, h) => (h.award?.points ?? 0) > (best.award?.points ?? 0) ? h : best)
+  return { hands, highlight, comeback, opening: [frames[0].score[hero], frames[0].score[hero === 0 ? 1 : 0]] }
+}
+
+function MatchTrace({ match, t, opponent, open }: {
+  match: ScorebookMatch; t: Copy; opponent: string; open: (index: number) => void
+}) {
   const node = useRef<HTMLDivElement>(null)
-  const [summary, setSummary] = useState<ReturnType<typeof replaySummary>>()
+  const [summary, setSummary] = useState<ReturnType<typeof traceData>>()
+  const [hover, setHover] = useState<number>()
   // Histories can span years. Read only visible rows, retain just the trace.
   useEffect(() => {
     let current = true
@@ -131,27 +142,65 @@ function MatchTrace({ match, t }: { match: ScorebookMatch; t: Copy }) {
       if (!entries.some(entry => entry.isIntersecting)) return
       observer.disconnect()
       readFrames(match.id).then(frames => {
-        if (current && frames.length) setSummary(replaySummary(frames, match.humanPlayer))
+        if (current && frames.length) setSummary(traceData(frames, match.humanPlayer))
       }).catch(() => { /* The result can still be read without a replay. */ })
     }, { rootMargin: '120px' })
     observer.observe(node.current!)
     return () => { current = false; observer.disconnect() }
   }, [match.id, match.humanPlayer, match.frameCount])
-  const scores = summary?.scores ?? []
+  const hands = summary?.hands ?? []
+  const scores = hands.map(h => h.score)
+  if (summary) scores.unshift(summary.opening)
+  const h = hover == null ? summary?.highlight : hands[hover]
   return <div className={styles.trace} ref={node}>
-    {scores.length > 1 && <svg viewBox="0 0 118 36" aria-label={t.progression} role="img">
+    {scores.length > 1 && <svg viewBox="0 0 118 36" aria-label={t.progression} role="img"
+      onPointerMove={event => {
+        const rect = event.currentTarget.getBoundingClientRect()
+        setHover(Math.max(0, Math.min(hands.length - 1, Math.round(((event.clientX - rect.left) / rect.width * 118 - 3) * hands.length / 112) - 1)))
+      }}
+      onPointerLeave={() => setHover(undefined)}
+      onClick={() => { if (h) open(h.start) }}>
+      {hover != null && <path d={'M' + (3 + 112 * (hover + 1) / hands.length) + ' 0v36'} stroke="currentColor" />}
       {[1, 0].map(player => {
         const points = scores.map((score, i) => [3 + 112 * i / (scores.length - 1), 33 - score[player] * 2.5])
         return <g key={player} style={{ color: player ? 'var(--red)' : 'var(--green)' }}>
-          <title>{player ? t.bot : t.hero} {scores.map(score => score[player]).join(' → ')}</title>
+
           <polyline points={points.join(' ')} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeDasharray={player ? '3 2' : undefined} />
           <circle cx="115" cy={points.at(-1)![1]} r="2.5" fill="currentColor" />
         </g>
       })}
     </svg>}
-    {summary && <span>{summary.hands} {summary.hands === 1 ? t.hand : t.hands}
-      {match.outcome === 'win' && summary.comeback ? <em>{t.comeback} {summary.comeback.join('–')}</em>
-        : summary.biggest >= 6 && <em>{t.points.replace('#', String(summary.biggest))}</em>}</span>}
+    {summary && h && <span>{hover == null ? <>{hands.length} {hands.length === 1 ? t.hand : t.hands}
+      {match.outcome === 'win' && summary.comeback && <> / {t.comeback} {summary.comeback.join('–')}</>}</> :
+      <>{t.hand} {h.number} / {h.score.join('–')}</>}
+      {h.award && (hover != null || h.award.points >= 3) && <button onClick={() => open(h.start)}>
+        {h.award.player === match.humanPlayer ? t.hero : opponent} +{h.award.points}, {t.hand} {h.number} ›
+      </button>}</span>}
+  </div>
+}
+
+function counts(b: ScorebookMatch['behavior']) {
+  return { calls: b.trucoCalls, raised: b.raises - b.trucoCalls, raiseAccept: b.accepted, fold: b.folded, hidden: b.hiddenPlays }
+}
+
+function Positions({ match, kind, t, title, open }: {
+  match: ScorebookMatch; kind: Decision; t: Copy; title: string; open: (index: number) => void
+}) {
+  const [entries, setEntries] = useState<{ hand: number; at: number; stake?: number; target?: number }[]>()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let active = true
+    readFrames(match.id).then(frames => {
+      if (active) setEntries(ledger(frames, match.humanPlayer).flatMap(h => h.decisions
+        .filter(at => decisionKind(frames[at + 1]) === kind)
+        .map(at => ({ hand: h.number, at, target: frames[at + 1].raiseTo, stake: frames[at].pendingRaise ?? frames[at].stake }))))
+    }).catch(() => { if (active) setFailed(true) })
+    return () => { active = false }
+  }, [kind, match.id, match.humanPlayer, match.frameCount])
+  return <div className={styles.positions}>
+    <strong>{title}</strong>
+    {failed ? t.error : !entries ? t.waiting : !entries.length ? t.noReplay : entries.map(({ hand, at, stake, target }) =>
+      <button key={at} onClick={() => open(at)}>{t.hand} {hand}, {t.step} {at + 1}{stake ? ' / ' + t.stake + ' ' + stake : ''}{target && ' → ' + target} ›</button>)}
   </div>
 }
 
@@ -188,6 +237,9 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
   const [originRival, setOriginRival] = useState<ScorebookOpponent | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
   const [section, setSection] = useState<Section>('matches')
+  const [kind, setKind] = useState<Decision>()
+  const [limit, setLimit] = useState(8)
+  const [initialIndex, setInitialIndex] = useState<number>()
   const [replayId, setReplayId] = useState<string>()
   // A fragment opens a local replay without changing the cached offline route.
   useEffect(() => {
@@ -198,6 +250,8 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
     }
     const syncReplay = () => {
       const id = new URLSearchParams(window.location.hash.slice(1)).get('match')
+      const step = Number(new URLSearchParams(window.location.hash.slice(1)).get('step'))
+      setInitialIndex(Number.isSafeInteger(step) && step > 0 ? step - 1 : undefined)
       setReplayId(id || undefined)
     }
     syncReplay()
@@ -205,9 +259,10 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
     return () => window.removeEventListener('hashchange', syncReplay)
   }, [])
 
-  function openReplay(id?: string) {
+  function openReplay(id?: string, at?: number) {
+    setInitialIndex(at)
     if (id) {
-      window.history.pushState({ fromScorebook: true }, '', '#match=' + encodeURIComponent(id))
+      window.history.pushState({ fromScorebook: true }, '', '#match=' + encodeURIComponent(id) + (at == null ? '' : '&step=' + (at + 1)))
     } else if (window.history.state?.fromScorebook) {
       window.history.back()
       return
@@ -219,6 +274,8 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
 
   function changeView(next: Section, opponent: Filter = filter) {
     if (replayId) openReplay()
+    setKind(undefined)
+    setLimit(8)
     setSection(next)
     setFilter(opponent)
   }
@@ -245,7 +302,8 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
   const behavior = selected.behavior
   const stats = section === 'statistics'
   const streak = selected.currentStreak
-  const showChart = selected.rolling.length >= 2
+  const showChart = selected.rolling.length >= 10
+  const relevant = kind ? visible.filter(m => (filter !== 'all' || (m.opponent && m.opponent !== 'solver')) && counts(m.behavior)[kind]) : []
 
   async function remove(id: string) {
     setDeleting(undefined)
@@ -307,6 +365,23 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
               <div><strong>{percent(selected.winRate, locale)}</strong><span>{t.winRate}</span></div>
             </div>
             {matches && !selected.rolling.length && <p className={styles.empty}>{t.noResults}</p>}
+            {behavior.actions > 0 && <section className={styles.behavior} aria-label={t.behavior}>
+              <div className={styles.sectionTitle}><h2>{t.behavior}</h2><span>{t.observed}</span></div>
+              <div className={styles.metrics}>
+                {(Object.keys(counts(behavior)) as Decision[]).map(key => {
+                  const count = counts(behavior)[key]
+                  return <button key={key} disabled={!count} aria-pressed={key === kind}
+                    onClick={() => { setKind(key === kind ? undefined : key); setLimit(8) }}>
+                    <strong>{count}{key === 'hidden' && ' / ' + behavior.cardsPlayed}</strong>
+                    <span>{t[key]}{count > 0 && (key === kind ? ' ▴' : ' ▾')}</span>
+                  </button>
+                })}
+              </div>
+              {kind && relevant.slice(0, limit).map(m => <Positions key={kind + m.id} match={m} kind={kind} t={t}
+                title={label(m) + '  ' + m.score.join('–') + ' / ' + dates.format(m.updatedAt) + ' ' + times.format(m.updatedAt)}
+                open={at => openReplay(m.id, at)} />)}
+              {limit < relevant.length && <button onClick={() => setLimit(limit + 8)}>{t.next} →</button>}
+            </section>}
             {selected.rolling.length > 0 && <div className={styles.insights}>
               {showChart && <Trend summary={selected} t={t} locale={locale} />}
               <div className={styles.streakPanel}>
@@ -315,23 +390,15 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
                 <div><span>{t.form}</span><Form summary={selected} t={t} /></div>
               </div>
             </div>}
-            {behavior.actions > 0 && <section className={styles.behavior} aria-label={t.behavior}>
-              <div className={styles.sectionTitle}><h2>{t.behavior}</h2><span>{t.observed}</span></div>
-              <dl>
-                <div><dt>{t.calls}</dt><dd>{behavior.trucoCalls}</dd></div>
-                <div><dt>{t.raiseAccept}</dt><dd>{behavior.accepted}</dd></div>
-                <div><dt>{t.raised}</dt><dd>{behavior.raises}</dd></div>
-                <div><dt>{t.fold}</dt><dd>{behavior.folded}</dd></div>
-                <div><dt>{t.hidden}</dt><dd>{behavior.hiddenPlays} / {behavior.cardsPlayed}</dd></div>
-              </dl>
-            </section>}
           </> : <>
             {visible.length > 0 && <div className={styles.legend}><span>{t.hero}</span><span>{t.bot}</span></div>}
             {matches && !visible.length && <p className={styles.empty}>{t.empty}</p>}
             {visible.map((match, i) => <article key={match.id} className={styles.match}>
               {(!i || dates.format(match.updatedAt) !== dates.format(visible[i - 1].updatedAt)) &&
                 <h3 className={styles.date}>{dates.format(match.updatedAt)}</h3>}
-              <div className={styles.matchEntry}>
+              <div className={styles.matchEntry} onClick={event => {
+                if (!(event.target as Element).closest('button,a,details,svg')) openReplay(match.id)
+              }}>
                 <div className={styles.matchDescription}>
                   {match.opponent && match.opponent !== 'solver' && <img src={`/portraits/${match.opponent}.png`} alt="" loading="lazy" />}
                   <div><h2>{label(match)}</h2><time dateTime={new Date(match.updatedAt).toISOString()}>{times.format(match.updatedAt)}{match.opponent === 'solver' && `   ${t.solverDetail}`}</time></div>
@@ -340,7 +407,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
                   <div className={styles.matchResult} data-result={match.outcome ?? 'progress'}>{match.outcome ? t[match.outcome] : active === match.id ? t.progress : t.archived}</div>
                   <div className={styles.matchScore} aria-label={`${t.hero} ${match.score[0]}, ${label(match)} ${match.score[1]}`}>{match.score[0]} <span>–</span> {match.score[1]}</div>
                 </div>
-                <MatchTrace match={match} t={t} />
+                <MatchTrace match={match} t={t} opponent={label(match)} open={at => openReplay(match.id, at)} />
                 <div className={styles.matchActions}>
                   {!match.outcome && active === match.id && <a href={`/${locale}?match=${encodeURIComponent(match.id)}`}>{t.resume}</a>}
                   <button className={styles.watch} onClick={() => openReplay(match.id)} aria-label={t.replay}>
@@ -356,7 +423,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
         <footer className={styles.note}>{t.note}</footer>
       </div>
     </div>
-    {replay && <ScorebookReplay key={replay.id} match={replay} locale={locale} opponent={label(replay)} t={t}
+    {replay && <ScorebookReplay initialIndex={initialIndex} key={replay.id} match={replay} locale={locale} opponent={label(replay)} t={t}
       resumable={!replay.outcome && active === replay.id} onClose={() => openReplay()} />}
     {deleting && <PaperConfirmation
       title={t.confirm}

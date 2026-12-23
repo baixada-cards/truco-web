@@ -51,3 +51,27 @@ export function replaySummary(frames: readonly Frame[], hero: 0 | 1) {
   })
   return { scores, biggest, comeback: deficit >= 3 ? low : undefined, hands: hands.length }
 }
+
+export function ledger(frames: readonly Frame[], hero: 0 | 1) {
+  return replayHands(frames).map((hand, i) => {
+    const end = frames[hand.end]
+    const award = scoreChange(end, frames[hand.start])
+    const swept = award && end.winners?.[0] === award.player && end.winners[1] === award.player
+    const rivalFold = end.action === 'raise' && award?.player === hero && end.inProgress === false
+    return {
+      ...hand, number: i + 1, award, swept, rivalFold,
+      score: [end.score[hero], end.score[hero === 0 ? 1 : 0]],
+    }
+  })
+}
+
+export type Decision = 'calls' | 'raised' | 'raiseAccept' | 'fold' | 'hidden'
+
+export function decisionKind(frame: Frame): Decision | undefined {
+  switch (frame.action) {
+    case 'raise': return frame.raiseTo === 3 ? 'calls' : frame.raiseTo ? 'raised' : undefined
+    case 'accept_raise': return 'raiseAccept'
+    case 'fold': return 'fold'
+    case 'play_face_down': return 'hidden'
+  }
+}
