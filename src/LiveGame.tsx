@@ -105,6 +105,7 @@ import { FarolTable } from './components/farol/FarolTable'
 import { DeckCard } from './components/farol/DeckCard'
 import { LiveHeroHand, LiveVillainHand } from './components/live/LiveHand'
 import { StrengthGuidePanel } from './components/live/StrengthGuide'
+import { slamZap, visibleZap } from './lib/live-zap'
 import { nextManilhaRank } from './components/farol/farol-card-utils'
 import { LiveMatchNotFound, type MatchNotFoundReason } from './components/live/LiveMatchNotFound'
 import { LiveSessionFailureNote } from './components/live/LiveSessionFailureNote'
@@ -192,9 +193,10 @@ const RAISE_LADDER = [1, 3, 6, 9, 12] as const
 const STAKE_LEVELS = RAISE_LADDER
 const LAYOUT_MOVE_DURATION_S = 0.15
 // Each pair still takes 300 ms, with a breath between pairs.
-const DEAL_ANIM_DURATION_MS = 110
-const DEAL_WITHIN_PAIR_PAUSE_MS = 10
-const DEAL_BETWEEN_PAIRS_PAUSE_MS = 70
+// Launch on the paired beat, independently of how long a card stays airborne.
+const DEAL_ANIM_DURATION_MS = 330
+const DEAL_WITHIN_PAIR_MS = 91
+const DEAL_BETWEEN_PAIRS_MS = 151
 const HERO_DEAL_FLIP_DELAY_MS = 80
 const OPPONENT_PLAY_OVERLAY_MS = 300
 const OPENING_VILLAIN_ACTION_DELAY_MS = 650
@@ -1271,7 +1273,7 @@ export default function LiveGame() {
   const [heroDealSlotsVisible, setHeroDealSlotsVisible] = useState([true, true, true])
   const [heroDealSlotsFaceDown, setHeroDealSlotsFaceDown] = useState([false, false, false])
   const [opponentDealSlotsVisible, setOpponentDealSlotsVisible] = useState([true, true, true])
-  const [dealAnim, setDealAnim] = useState<DealAnimation | null>(null)
+  const [dealAnimations, setDealAnimations] = useState<DealAnimation[]>([])
   const [heroPlayOverlay, setHeroPlayOverlay] = useState<OverlayAnimation | null>(null)
   const [heroPlayOverlayReadyCardId, setHeroPlayOverlayReadyCardId] = useState<string | null>(null)
   const [opponentPlayOverlay, setOpponentPlayOverlay] = useState<(OverlayAnimation & { onLand: () => void }) | null>(null)
@@ -1288,6 +1290,7 @@ export default function LiveGame() {
   const soundedResult = useRef<string | null>(null)
   const [usePostPayoffNextHandDelay, setUsePostPayoffNextHandDelay] = useState(false)
   const [stagedFaceDownCardIds, setStagedFaceDownCardIds] = useState<Set<string>>(() => new Set<string>())
+  const pendingZap = useRef<StatePlay | undefined>(undefined)
   const [resolvedRoundPreview, setResolvedRoundPreview] = useState<ResolvedRoundPreview | null>(null)
   const [latchedVillainTableCard, setLatchedVillainTableCard] = useState<CardDisplay | null>(null)
   const [turnupFaceDown, setTurnupFaceDown] = useState(false)
@@ -2062,7 +2065,7 @@ export default function LiveGame() {
 
     if (fastModeEnabled) {
       clearBetweenHandsDeck()
-      setDealAnim(null)
+      setDealAnimations([])
       setIsDealingCards(false)
       syncDealVisibilityFromSession(nextSession, { opponentCountOverride: opponentCount })
       options?.onComplete?.()
@@ -2081,7 +2084,7 @@ export default function LiveGame() {
 
     setIsDealingCards(true)
     setTurnupFaceDown(true)
-    setDealAnim(null)
+    setDealAnimations([])
     setHeroDealSlotsVisible([false, false, false])
     setHeroDealSlotsFaceDown([false, false, false])
     setOpponentDealSlotsVisible([false, false, false])
@@ -2091,6 +2094,7 @@ export default function LiveGame() {
       await nextFrame()
       await nextFrame()
 
+      const landings: Promise<void>[] = []
       for (let step = 0; step < DEAL_ORDER.length; step += 1) {
         if (dealRunIdRef.current !== runId) return
 
@@ -2106,19 +2110,20 @@ export default function LiveGame() {
           animation = computeDealAnimation(step)
         }
 
-        setDealAnim(animation)
+        const flight = animation
+        if (flight) setDealAnimations(previous => [...previous, flight])
         playSound('deal')
-        await sleep(dealAnimDurationMs)
-        if (dealRunIdRef.current !== runId) return
-
-        setDealAnim(null)
-        revealDealtSlot(deal.target, deal.index)
-        await sleep(deal.target === 'player' ? DEAL_WITHIN_PAIR_PAUSE_MS : DEAL_BETWEEN_PAIRS_PAUSE_MS)
+        landings.push(sleep(dealAnimDurationMs).then(() => {
+          if (dealRunIdRef.current !== runId) return
+          setDealAnimations(previous => previous.filter(card => card.step !== step))
+          revealDealtSlot(deal.target, deal.index)
+        }))
+        await sleep(deal.target === 'player' ? DEAL_WITHIN_PAIR_MS : DEAL_BETWEEN_PAIRS_MS)
       }
 
+      await Promise.all(landings)
       if (dealRunIdRef.current !== runId) return
 
-      setDealAnim(null)
       setIsDealingCards(false)
       setTurnupFaceDown(false)
       debugLog('startDealSequence.complete', {
@@ -2341,6 +2346,12 @@ export default function LiveGame() {
       source,
     )
     const nextStakeFx = forcedStakeResponseFx ?? skippedStakeResponseFx ?? confirmedStakeFx
+    // A single response can contain both the reply and the next lead.
+    // Hold the impact until the corresponding face is actually on the table.
+    pendingZap.current = source !== 'load' && !fastModeEnabled
+      ? visibleZap(flattenHandPlays(nextSession).slice(shouldDealNewHand ? 0 : flattenHandPlays(previousSession).length),
+        nextSession.state.current_hand?.state.turnup?.rank)
+      : undefined
     const rawSoundCues = deriveSessionSoundCues(previousSession, nextSession, source)
     const heroFaceDownPlaySoundOverride = source === 'action'
       ? heroFaceDownPlaySoundOverrideRef.current
@@ -2707,7 +2718,7 @@ export default function LiveGame() {
 
     clearHeroFlipTimeouts()
     dealRunIdRef.current += 1
-    setDealAnim(null)
+    setDealAnimations([])
     setIsDealingCards(false)
     syncDealVisibilityFromSession(nextSession)
 
@@ -3368,7 +3379,7 @@ export default function LiveGame() {
     clearScorePulseTimeout()
     dispatchEngineEvent({ type: 'reset', displayScore: { hero: 0, villain: 0 } })
     setLatchedVillainTableCard(null)
-    setDealAnim(null)
+    setDealAnimations([])
     setOpponentPlayOverlay(null)
     setPendingVillainRevealCardId(null)
     setOpponentRevealInFlight(false)
@@ -4548,6 +4559,21 @@ export default function LiveGame() {
   const displayedCompletedRounds = resolvedRoundPreview
     ? completedRounds.slice(0, Math.max(0, completedRounds.length - 1))
     : completedRounds
+  useEffect(() => {
+    const zap = pendingZap.current
+    if (!zap || !session || fastModeEnabled) return
+    const hero = zap.player === session.humanPlayer
+    const card = hero ? displayedHeroTableCard : displayedVillainTableCard
+    const slot = hero ? currentPlayerCardRef.current : currentOpponentCardRef.current
+    if (!slot || !card || card.hidden || card.id !== zap.card.id ||
+        card.rank !== zap.card.rank || card.suit !== zap.card.suit) return
+    if (hero ? shouldHideHeroTableCardForOverlay : shouldHideVillainTableCardForOverlay) return
+    pendingZap.current = undefined
+    slamZap(slot)
+    playSound('zap')
+  }, [session, fastModeEnabled, displayedHeroTableCard, displayedVillainTableCard,
+    shouldHideHeroTableCardForOverlay, shouldHideVillainTableCardForOverlay, playSound])
+
   const heroCardsInteractive =
     Boolean(canAct) &&
     !isPending &&
@@ -5079,7 +5105,7 @@ export default function LiveGame() {
           />
         )}
 
-        {isDealingCards && dealAnim && (
+        {isDealingCards && dealAnimations.map(dealAnim => (
           <motion.div
             key={`deal-${dealAnim.step}`}
             className={motionCardBackClassName}
@@ -5112,7 +5138,7 @@ export default function LiveGame() {
           >
             <MotionCardBackGraphic deckSystem={deckSystem} />
           </motion.div>
-        )}
+        ))}
 
         {heroPlayOverlay && (
           <motion.div

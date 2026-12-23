@@ -48,6 +48,8 @@ test('normal deal plays six separate slides in three pairs', async ({ page }) =>
   await page.goto('/en')
   await page.getByTestId('launcher-play').click()
   await page.getByTestId('live-game-launcher-start-button').click()
+  const flights = page.getByTestId('deal-overlay-card')
+  await expect.poll(() => flights.count(), { intervals: [16, 32] }).toBeGreaterThan(1)
   const readSlides = () => page.evaluate(() =>
     (window as Window & { slides?: { at: number; duration: number }[] }).slides ?? [])
   await expect.poll(async () => (await readSlides()).length).toBe(6)
@@ -58,4 +60,8 @@ test('normal deal plays six separate slides in three pairs', async ({ page }) =>
   const within = (gaps[0] + gaps[2] + gaps[4]) / 3
   const between = (gaps[1] + gaps[3]) / 2
   expect(between).toBeGreaterThan(within)
+  await expect(flights).toHaveCount(0)
+  await expect(page.locator('.hand.player-hand .card')).toHaveCount(3)
+  await expect(page.locator('.hand.opponent-hand .card')).toHaveCount(3)
+  await page.screenshot({ path: test.info().outputPath('paired-deal.png') })
 })
