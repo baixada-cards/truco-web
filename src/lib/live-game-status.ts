@@ -32,7 +32,7 @@ function botKindLabel(botKind: BotKind | null | undefined) {
     case 'helena': return 'Helena'
     case 'solver': return 'The Solution'
     case 'random': return 'Random'
-    case 'simple': return 'Simple'
+    case 'simple': return 'Nico'
     case 'heuristic': return 'Heuristic'
     case 'openai': return 'OpenAI'
     case 'anthropic': return 'Anthropic'
@@ -62,7 +62,7 @@ export function formatLiveBotSummary(
     parts.push(botProfileLabel(session.botProfile))
   } else if (session.botModel) {
     parts.push(session.botModel)
-  } else if (session.botProfile && !['bento', 'zeca', 'lucia', 'helena', 'solver'].includes(session.botKind)) {
+  } else if (session.botProfile && !['bento', 'zeca', 'lucia', 'helena', 'simple', 'solver'].includes(session.botKind)) {
     parts.push(botProfileLabel(session.botProfile))
   }
 

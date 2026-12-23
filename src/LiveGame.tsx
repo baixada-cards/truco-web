@@ -1783,7 +1783,7 @@ export default function LiveGame() {
 
     // Give each player a cadence independent of hand strength or chosen action.
     // Fast Mode has already returned above.
-    const pace = { bento: 320, zeca: 160, lucia: 480, helena: 385 }
+    const pace = { simple: 350, bento: 320, zeca: 160, lucia: 480, helena: 385 }
     const delay = isPersona(kind) ? pace[kind] + Math.random() * 140 : openingVillainActionDelayMs
     setOpeningVillainActionBlocked(true)
     openingVillainActionDelayTimeoutRef.current = window.setTimeout(() => {
@@ -3669,15 +3669,16 @@ export default function LiveGame() {
   const startLauncherMatch = useCallback(async (learn = false) => {
     if (launcherTransitioningOut || matchStartDisabled) return
     closeOverlayMenus()
+    const dealerChoice = !learn && opponentOptions().includes('bento') ? 'random' : newMatchDealerChoice
     const saved = readRecentLiveMatch()
     if (saved) {
-      setPendingNewMatchRequest({ dealerChoice: newMatchDealerChoice, fromMenu: saved, learn })
+      setPendingNewMatchRequest({ dealerChoice, fromMenu: saved, learn })
       return
     }
     setLauncherTransitioningOut(true)
     await nextFrame()
     await nextFrame()
-    await startNewGame(newMatchDealerChoice, undefined, learn)
+    await startNewGame(dealerChoice, undefined, learn)
   }, [closeOverlayMenus, launcherTransitioningOut, matchStartDisabled, newMatchDealerChoice, setLauncherTransitioningOut, startNewGame])
 
   const cancelPendingNewMatch = useCallback(() => {
@@ -3950,7 +3951,7 @@ export default function LiveGame() {
     const matchSetupPreferences = readLiveMatchSetupPreferences()
     const roster = opponentOptions()
     const saved = matchSetupPreferences.selectedBotKind
-    setSelectedBotKind(roster.includes(saved) ? saved : roster[0])
+    setSelectedBotKind(roster.includes(saved) ? saved : roster.includes('zeca') ? 'zeca' : roster[0])
     setSelectedBotProfile(matchSetupPreferences.selectedBotProfile)
     setSelectedBotModel(roster.includes(saved) && isLlmBotKind(saved) ? matchSetupPreferences.selectedBotModel : '')
     setNewMatchDealerChoice(matchSetupPreferences.newMatchDealerChoice)
@@ -5244,8 +5245,6 @@ export default function LiveGame() {
 
         {showLauncherOverlay && (
           <LiveLauncherOverlay
-            deckSystem={deckSystem}
-            setDeck={setPreferredDeckSystem}
             chooseOpponent={chooseOpponent}
             confirming={Boolean(pendingNewMatchRequest)}
             recent={recentLiveMatch}
