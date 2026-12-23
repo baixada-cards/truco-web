@@ -153,7 +153,9 @@
       "preferencesGroup": "Preferências",
       "settingsNeeded": "configurações necessárias",
       "studySpot": "estudar este lance",
+      "arrival": "A chegada",
       "section": {
+        "extras": "Extras",
         "bot": "Próximo oponente",
         "playback": "Jogo e som",
         "deck": "Baralho",

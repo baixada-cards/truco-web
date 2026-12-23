@@ -153,7 +153,9 @@
       "preferencesGroup": "Preferences",
       "settingsNeeded": "settings needed",
       "studySpot": "study this spot",
+      "arrival": "The Arrival",
       "section": {
+        "extras": "Extras",
         "bot": "Next opponent",
         "playback": "Game & sound",
         "deck": "Deck",

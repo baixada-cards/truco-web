@@ -82,6 +82,7 @@ test('reopens a saved game in an offline browser after restart', async ({ baseUR
   let context = await launch(false)
   try {
     let page = await context.newPage()
+    await page.addInitScript(() => localStorage.setItem('baixada-arrival-seen-v1', '1'))
     await install(page, 'bento')
     await page.getByTestId('launcher-play').click()
     await page.getByRole('button', { name: 'Start Match' }).click()

@@ -153,7 +153,9 @@
       "preferencesGroup": "Preferencias",
       "settingsNeeded": "ajustes necesarios",
       "studySpot": "estudiar esta jugada",
+      "arrival": "La llegada",
       "section": {
+        "extras": "Extras",
         "bot": "Próximo rival",
         "playback": "Juego y sonido",
         "deck": "Mazo",

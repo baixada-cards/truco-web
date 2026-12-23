@@ -25,6 +25,14 @@ export default defineConfig({
   retries: 0,
   use: {
     baseURL: 'http://127.0.0.1:3002',
+    // Gameplay tests start as returning visitors. First-run tests opt out.
+    storageState: {
+      cookies: [],
+      origins: [{
+        origin: 'http://127.0.0.1:3002',
+        localStorage: [{ name: 'baixada-arrival-seen-v1', value: '1' }],
+      }],
+    },
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
