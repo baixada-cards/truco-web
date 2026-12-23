@@ -4370,6 +4370,39 @@ for (const scenario of ['bot opens', 'hero already played', 'hero opens', 'publi
   })
 }
 
+for (const seat of ['hero', 'opponent'] as const) {
+  test(`Zap lands once for the ${seat} after the face is shown`, async ({ page }) => {
+    const initialSession = buildHeroLeadReadySession()
+    const actionSession = buildHeroLeadVillainResponseSession()
+    const zap = { rank: 'A', suit: 'CLUBS' }
+    if (seat === 'hero') Object.assign(initialSession.playerView.hand!.hand[0], zap)
+    const plays = actionSession.state.current_hand.state.current_round.plays
+    Object.assign(plays[seat === 'hero' ? 0 : 1].card, zap)
+    await mockActionSequenceMatch(page, { initialSession, actionSession })
+    await page.goto('/')
+    await ensureLauncherReady(page)
+    await page.getByRole('button', { name: 'Start Match' }).click()
+    await waitForHeroTurn(page)
+    await page.evaluate(() => {
+      const impacts: boolean[] = []
+      Object.assign(window, { impacts })
+      new MutationObserver(records => {
+        for (const record of records) for (const node of record.addedNodes) {
+          if (node instanceof Element && node.matches('.ft-zap-impact')) {
+            impacts.push(Boolean(document.querySelector('.ft-played .fcard-manilha')))
+          }
+        }
+      }).observe(document.body, { childList: true })
+    })
+    await page.locator('.hand.player-hand .card').first().click()
+    const impacts = () => page.evaluate(() => (window as Window & { impacts?: boolean[] }).impacts)
+    await expect.poll(impacts).toEqual([true])
+    await expect(page.locator('.ft-zap-impact')).toHaveCount(0)
+    await expect(farolRound(page, 0).locator('.card')).toHaveCount(2)
+    expect(await impacts()).toEqual([true])
+  })
+}
+
 test('round preview hands off into a moving villain lead instead of leaving the table blank', async ({ page }) => {
   await mockActionSequenceMatch(page, {
     initialSession: buildHeroLeadReadySession(),

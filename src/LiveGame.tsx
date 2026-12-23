@@ -105,6 +105,7 @@ import { FarolTable } from './components/farol/FarolTable'
 import { DeckCard } from './components/farol/DeckCard'
 import { LiveHeroHand, LiveVillainHand } from './components/live/LiveHand'
 import { StrengthGuidePanel } from './components/live/StrengthGuide'
+import { slamZap, visibleZap } from './lib/live-zap'
 import { nextManilhaRank } from './components/farol/farol-card-utils'
 import { LiveMatchNotFound, type MatchNotFoundReason } from './components/live/LiveMatchNotFound'
 import { LiveSessionFailureNote } from './components/live/LiveSessionFailureNote'
@@ -1289,6 +1290,7 @@ export default function LiveGame() {
   const soundedResult = useRef<string | null>(null)
   const [usePostPayoffNextHandDelay, setUsePostPayoffNextHandDelay] = useState(false)
   const [stagedFaceDownCardIds, setStagedFaceDownCardIds] = useState<Set<string>>(() => new Set<string>())
+  const pendingZap = useRef<StatePlay | undefined>(undefined)
   const [resolvedRoundPreview, setResolvedRoundPreview] = useState<ResolvedRoundPreview | null>(null)
   const [latchedVillainTableCard, setLatchedVillainTableCard] = useState<CardDisplay | null>(null)
   const [turnupFaceDown, setTurnupFaceDown] = useState(false)
@@ -2344,6 +2346,12 @@ export default function LiveGame() {
       source,
     )
     const nextStakeFx = forcedStakeResponseFx ?? skippedStakeResponseFx ?? confirmedStakeFx
+    // A single response can contain both the reply and the next lead.
+    // Hold the impact until the corresponding face is actually on the table.
+    pendingZap.current = source !== 'load' && !fastModeEnabled
+      ? visibleZap(flattenHandPlays(nextSession).slice(shouldDealNewHand ? 0 : flattenHandPlays(previousSession).length),
+        nextSession.state.current_hand?.state.turnup?.rank)
+      : undefined
     const rawSoundCues = deriveSessionSoundCues(previousSession, nextSession, source)
     const heroFaceDownPlaySoundOverride = source === 'action'
       ? heroFaceDownPlaySoundOverrideRef.current
@@ -4550,6 +4558,21 @@ export default function LiveGame() {
   const displayedCompletedRounds = resolvedRoundPreview
     ? completedRounds.slice(0, Math.max(0, completedRounds.length - 1))
     : completedRounds
+  useEffect(() => {
+    const zap = pendingZap.current
+    if (!zap || !session || fastModeEnabled) return
+    const hero = zap.player === session.humanPlayer
+    const card = hero ? displayedHeroTableCard : displayedVillainTableCard
+    const slot = hero ? currentPlayerCardRef.current : currentOpponentCardRef.current
+    if (!slot || !card || card.hidden || card.id !== zap.card.id ||
+        card.rank !== zap.card.rank || card.suit !== zap.card.suit) return
+    if (hero ? shouldHideHeroTableCardForOverlay : shouldHideVillainTableCardForOverlay) return
+    pendingZap.current = undefined
+    slamZap(slot)
+    playSound('zap')
+  }, [session, fastModeEnabled, displayedHeroTableCard, displayedVillainTableCard,
+    shouldHideHeroTableCardForOverlay, shouldHideVillainTableCardForOverlay, playSound])
+
   const heroCardsInteractive =
     Boolean(canAct) &&
     !isPending &&
