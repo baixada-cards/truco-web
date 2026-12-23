@@ -4213,39 +4213,39 @@ test('villain raise after hero play waits for the hero card to finish landing', 
 
   await waitForHeroTurn(page)
 
-  await page.evaluate(() => {
-    const globalWindow = window as typeof window & {
-      __liveStakeSequencingTimings?: {
-        heroSettledAt: number | null
-        stakeFxAt: number | null
-      }
-    }
-
+  await expect(page.locator('.hand.player-hand .card').first()).toHaveClass(/is-playable/)
+  await page.evaluate(async () => {
+    await document.fonts.ready
+    // Observe both commits and animation frames. A busy browser can batch
+    // multiple DOM changes into one frame, which must still fail the test.
     const timings = {
       heroSettledAt: null as number | null,
       stakeFxAt: null as number | null,
+      removedAt: null as number | null,
+      insertedAt: null as number | null,
     }
-    globalWindow.__liveStakeSequencingTimings = timings
+    Object.assign(window, { __liveStakeSequencingTimings: timings })
+
+    const overlay = () => document.querySelector('[data-testid="hero-play-overlay"]')
+    const callout = () => document.querySelector('[data-testid="live-stake-fx-callout"]')
+    let mounted = false
+    const observer = new MutationObserver(() => {
+      if (overlay()) mounted = true
+      else if (mounted) timings.removedAt ??= performance.now()
+      if (callout()) timings.insertedAt ??= performance.now()
+      if (timings.removedAt != null && timings.insertedAt != null) observer.disconnect()
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
 
     let sawHeroOverlay = false
-
     const tick = () => {
-      const heroOverlay = document.querySelector('[data-testid="hero-play-overlay"]')
-      if (heroOverlay) {
-        sawHeroOverlay = true
-      } else if (sawHeroOverlay && timings.heroSettledAt == null) {
-        timings.heroSettledAt = performance.now()
-      }
-
-      if (timings.stakeFxAt == null && document.querySelector('[data-testid="live-stake-fx-callout"]')) {
-        timings.stakeFxAt = performance.now()
-      }
-
+      if (overlay()) sawHeroOverlay = true
+      else if (sawHeroOverlay) timings.heroSettledAt ??= performance.now()
+      if (callout()) timings.stakeFxAt ??= performance.now()
       if (timings.heroSettledAt == null || timings.stakeFxAt == null) {
         window.requestAnimationFrame(tick)
       }
     }
-
     window.requestAnimationFrame(tick)
   })
 
@@ -4255,35 +4255,22 @@ test('villain raise after hero play waits for the hero card to finish landing', 
   await expect(page.getByTestId('live-stake-fx-callout')).toHaveCount(0)
   await expect(page.locator('.live-arena__board')).not.toHaveClass(/is-response-focus/)
 
-  await page.waitForFunction(() => {
-    const globalWindow = window as typeof window & {
-      __liveStakeSequencingTimings?: {
+  const result = await page.waitForFunction(() => {
+    const timings = (window as typeof window & {
+      __liveStakeSequencingTimings: {
         heroSettledAt: number | null
         stakeFxAt: number | null
+        removedAt: number | null
+        insertedAt: number | null
       }
-    }
-
-    return Boolean(
-      globalWindow.__liveStakeSequencingTimings &&
-      globalWindow.__liveStakeSequencingTimings.heroSettledAt != null &&
-      globalWindow.__liveStakeSequencingTimings.stakeFxAt != null,
-    )
+    }).__liveStakeSequencingTimings
+    const { heroSettledAt, stakeFxAt, removedAt, insertedAt } = timings
+    if (heroSettledAt == null || stakeFxAt == null || removedAt == null || insertedAt == null) return null
+    return { frameGap: stakeFxAt - heroSettledAt, domGap: insertedAt - removedAt }
   })
-
-  const timings = await page.evaluate(() => {
-    const globalWindow = window as typeof window & {
-      __liveStakeSequencingTimings?: {
-        heroSettledAt: number | null
-        stakeFxAt: number | null
-      }
-    }
-
-    return globalWindow.__liveStakeSequencingTimings ?? null
-  })
-
-  expect(timings?.heroSettledAt).not.toBeNull()
-  expect(timings?.stakeFxAt).not.toBeNull()
-  expect((timings?.stakeFxAt ?? 0) - (timings?.heroSettledAt ?? 0)).toBeGreaterThanOrEqual(40)
+  const gaps = await result.jsonValue()
+  expect(gaps.frameGap, JSON.stringify(gaps)).toBeGreaterThanOrEqual(40)
+  expect(gaps.domGap, JSON.stringify(gaps)).toBeGreaterThanOrEqual(40)
   await expect(page.locator('.live-arena__board')).toHaveClass(/is-response-focus/)
   await expect(page.locator('.ft-stake-caption')).toContainText(/truco/i)
   await expect(page.locator('.ft-stake-whose')).toContainText('they called')

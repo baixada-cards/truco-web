@@ -8,6 +8,8 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
+import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +23,31 @@ def run(*args: str, cwd: Path | None = None) -> None:
 
 def output(*args: str, cwd: Path | None = None) -> str:
     return subprocess.check_output(args, cwd=cwd, text=True).strip()
+
+
+def fetch_locked(sfw: str, manifest: Path) -> None:
+    args = [sfw, "cargo", "fetch", "--locked", "--manifest-path", str(manifest)]
+    for attempt in range(3):
+        # sfw can print a connection timeout and still return zero. Never
+        # continue to the offline build on that signal, even with a warm cache.
+        result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        print(result.stdout, file=sys.stderr, end="", flush=True)
+        errors = [line for line in result.stdout.splitlines()
+                  if "Socket Firewall encountered an unexpected error:" in line]
+        if not errors:
+            result.check_returncode()
+            break
+        if attempt == 2 or not all("[ETIMEDOUT]" in line for line in errors):
+            raise SystemExit("Socket Firewall failed during locked Cargo fetch")
+        print("Retrying locked fetch through sfw after connection timeout", file=sys.stderr)
+        time.sleep(2 ** attempt)
+
+    # Resolve the entire locked graph without allowing Cargo network access.
+    subprocess.run(
+        ["cargo", "metadata", "--offline", "--locked", "--format-version", "1",
+         "--manifest-path", str(manifest)],
+        stdout=subprocess.DEVNULL, check=True,
+    )
 
 
 def main() -> None:
@@ -67,7 +94,7 @@ def main() -> None:
         raise SystemExit("Socket Firewall (sfw) is required to fetch Rust dependencies")
     manifest = checkout / "Cargo.toml"
     os.environ.setdefault("CARGO_NET_GIT_FETCH_WITH_CLI", "true")
-    run(sfw, "cargo", "fetch", "--locked", "--manifest-path", str(manifest))
+    fetch_locked(sfw, manifest)
 
     environment = os.environ.copy()
     environment["CARGO_NET_OFFLINE"] = "true"
