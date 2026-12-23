@@ -952,7 +952,7 @@ function reraiseLampCreakLayers(gainScale = 1): readonly SampleLayer[] {
   }))
 }
 
-const DEAL_SLIDE_SECONDS = 0.105
+const DEAL_SLIDE_SECONDS = 0.082
 const DEAL_SLIDE: readonly SampleLayer[] = [
   { src: samplePath('card-slide-el-boss-571581.mp3'), gain: 0.34, offset: 0.01, duration: DEAL_SLIDE_SECONDS, filterType: 'lowpass', filterFrequency: 4100, variation: CARD_SLIDE_SAMPLE_VARIATION },
 ]
