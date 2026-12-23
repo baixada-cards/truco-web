@@ -1,0 +1,98 @@
+name: Playwright scaling pilot
+
+on:
+  push:
+    branches: [bench/playwright-four-20261223]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+  CI: "true"
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        trial: [1, 2, 3]
+        lane: [control, 1, 2, 3, 4]
+    name: Trial ${{ matrix.trial }} lane ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.12.0
+
+      - name: Install Socket Firewall
+        env:
+          SFW_SHA256: 4dc46b626a7c5b81c0b54e1984ee53be5a628dbfb2f55ab14e9b04c8a134db6a
+          SFW_URL: https://github.com/SocketDev/sfw-free/releases/download/v1.13.1/sfw-free-linux-x86_64
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl --fail --location --proto '=https' --tlsv1.2 \
+            "$SFW_URL" \
+            --output "$RUNNER_TEMP/sfw"
+          echo "$SFW_SHA256  $RUNNER_TEMP/sfw" | sha256sum --check -
+          install -m 0755 "$RUNNER_TEMP/sfw" "$RUNNER_TEMP/bin/sfw"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Install pnpm
+        run: sfw npm install --global pnpm@10.26.2
+
+      - name: Install dependencies
+        run: sfw pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run browser tests
+        env:
+          LANE: ${{ matrix.lane }}
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/results.json
+        run: |
+          args=()
+          if [[ "$LANE" != control ]]; then
+            args+=("--shard=$LANE/4")
+          fi
+          pnpm test:e2e --reporter=dot,json "${args[@]}"
+
+      - name: Record case identities and first attempts
+        if: always()
+        run: |
+          node <<'JS'
+          const report = require(process.env.RUNNER_TEMP + '/results.json')
+          const cases = []
+          function walk(suite) {
+            for (const spec of suite.specs ?? []) {
+              for (const test of spec.tests) {
+                cases.push([spec.id, test.results.map(r => r.status), test.results[0]?.duration])
+              }
+            }
+            for (const child of suite.suites ?? []) walk(child)
+          }
+          walk(report)
+          console.log('BENCH_DATA ' + JSON.stringify(cases))
+          if (!cases.length || cases.some(([, results]) =>
+            results.length !== 1 || results[0] !== 'passed')) process.exitCode = 1
+          JS
+
+      - name: Upload failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pilot-${{ matrix.trial }}-${{ matrix.lane }}-${{ github.run_attempt }}
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+          if-no-files-found: ignore
