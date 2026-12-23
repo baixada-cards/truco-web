@@ -80,7 +80,9 @@ export function buildStudySpotString(session: SessionPayload): StudySpot {
   ]
   const tokens: string[] = []
   for (const play of plays) {
-    if (!play.card?.rank) {
+    // The local engine has both hands. A Lab URL must only use cards the
+    // player knows, even if the transport includes the opponent's hidden face.
+    if ((play.player !== session.humanPlayer && play.visibility === 'down') || !play.card?.rank) {
       return { ok: false, code: 'hidden-card', reason: 'a face-down card is still unknown' }
     }
     tokens.push(cardTokenFor(play.card, viraRank) + (play.visibility === 'down' ? '*' : ''))

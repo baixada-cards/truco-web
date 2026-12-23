@@ -303,13 +303,7 @@ function ScoreRail({
           </button>
         )}
         {active && studyButton && (
-          <FarolStudyButton
-            className="ft-score-rail-study"
-            variant="outline"
-            label={studyButton.label}
-            href={studyButton.href}
-            disabledReason={studyButton.disabledReason}
-          />
+          <FarolStudyButton className="ft-score-rail-study" variant="outline" {...studyButton} />
         )}
         {active && (
           <FarolSettingsButton

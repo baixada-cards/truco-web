@@ -391,10 +391,7 @@
       "studyLastHand": "Estudiar la última mano →"
     },
     "study": {
-      "button": "estudiar esta mano",
-      "notSolved": "El laboratorio cubre el juego desde 10 × 10 (y manos de once). Desde ahí, toda continuación está resuelta. Este marcador aún no está en la región resuelta.",
-      "viraUnavailable": "Este marcador está resuelto, pero las cartas cargadas aquí no incluyen esta vira. Una versión más completa del laboratorio la tendría.",
-      "notReconstructable": "Esta mano tuvo un truco resuelto, que el laboratorio aún no puede reconstruir."
+      "button": "estudiar esta mano"
     },
     "newMatch": {
       "subtitle": "confirmar",

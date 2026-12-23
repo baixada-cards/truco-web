@@ -391,10 +391,7 @@
       "studyLastHand": "Study the last hand →"
     },
     "study": {
-      "button": "study this hand",
-      "notSolved": "The solution lab covers the game from 10 × 10 up (and mão de onze hands). From there, every continuation is solved. This score is not in the solved region yet.",
-      "viraUnavailable": "This score is solved, but the charts loaded here don't include this vira. A fuller build of the lab would have it.",
-      "notReconstructable": "This hand had a resolved raise, which the lab cannot rebuild yet."
+      "button": "study this hand"
     },
     "newMatch": {
       "subtitle": "confirm",

@@ -62,7 +62,6 @@ export type LiveShortcutsContext = {
 
 export type LiveShortcutsState = {
   shortcutSheetOpen: boolean
-  openShortcutSheet: () => void
   closeShortcutSheet: () => void
   shortcutCaptureAction: LiveShortcutAction | null
   setShortcutCaptureAction: Dispatch<SetStateAction<LiveShortcutAction | null>>
@@ -218,11 +217,6 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
 
   return {
     shortcutSheetOpen,
-    openShortcutSheet: () => {
-      if (ctx.gameShortcutsBlocked || !ctx.shortcutsEnabled) return
-      ctx.closeStrengthGuide()
-      setShortcutSheetOpen(true)
-    },
     closeShortcutSheet: () => setShortcutSheetOpen(false),
     shortcutCaptureAction,
     setShortcutCaptureAction,

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page, type Request } from '@playwright/test'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
+import { gunzipSync } from 'node:zlib'
 
 type ObservedSessionAction = {
   type: string
@@ -4948,6 +4949,86 @@ test('decision strip at twelve warns of a match-losing fold and offers no furthe
   await expect(strip.getByRole('button', { name: 'Fold' })).toHaveAccessibleDescription('They win the match')
 })
 
+test('study lens opens the exact deal from both table layouts and drops out offline', async ({ page, context }, info) => {
+  const initialSession = buildStakeFxScenarioSession({
+    matchId: 'study-exact', score: { 0: 11, 1: 11 }, handValue: 1, currentPlayer: 0,
+    legalActions: [{ type: 'play_face_up', card_id: 'stake-fx-hero-1' }],
+  })
+  initialSession.state.current_hand.state.turnup.rank = '4'
+  await mockStakeFxScenario(page, { initialSession, nextSessionsByAction: {} })
+  const file = '11x11-tc0-d0.json'
+  const fixture = await readFile(new URL('../../src/guide/fixtures/study-guide-data.json.gz', import.meta.url))
+  const chart = JSON.parse(gunzipSync(fixture).toString('utf8')).docs[file]
+  await context.addInitScript(() => localStorage.setItem('truco-study-tour-v3', '1'))
+  await context.route('**/study/manifest.json', route => route.fulfill({
+    json: { format: 'study-manifest/v1', spots: [{ score: [11, 11], dealer: 0, tc: 0, file }], queued: [] },
+  }))
+  await context.route(`**/study/${file}`, route => route.fulfill({ json: chart }))
+  await page.goto('/en?match=study-exact')
+  const lens = page.getByTestId('live-game-study-hand-button')
+  const hand = '11x11 v4 pe![a 7 4]'
+  const target = '/en/lab/study?s=' + encodeURIComponent(hand)
+  for (const [width, height] of [[1280, 800], [390, 844]]) {
+    await page.setViewportSize({ width, height })
+    const rail = page.locator(width === 1280 ? '.td-rail' : '.ft-score-rail')
+    await expect(rail.getByRole('link', { name: 'study this hand' })).toHaveAttribute('href', target)
+    await expect(lens).toHaveCount(1)
+    await expect(lens).toBeInViewport({ ratio: 1 })
+    await page.evaluate(() => document.fonts.ready)
+    await page.screenshot({ path: info.outputPath(`study-${width}.png`), animations: 'disabled' })
+    const opened = context.waitForEvent('page')
+    await lens.click()
+    const tab = await opened
+    await expect(tab).toHaveURL(target)
+    await expect(tab.getByRole('toolbar', { name: 'Spot selector' })).toBeVisible()
+    await expect(tab.getByLabel('Hand string', { exact: true })).toHaveValue(hand)
+    await tab.setViewportSize({ width, height })
+    await tab.screenshot({ path: info.outputPath(`lab-${width}.png`), animations: 'disabled' })
+    await tab.close()
+    await expect(page).toHaveURL('/en?match=study-exact')
+  }
+  await context.setOffline(true)
+  await expect(lens).toHaveCount(0)
+  await page.route('**/study/manifest.json', route => route.fulfill({ status: 503 }), { times: 1 })
+  const unavailable = page.waitForResponse(response =>
+    response.url().endsWith('/study/manifest.json') && response.status() === 503)
+  await context.setOffline(false)
+  await unavailable
+  await expect(lens).toHaveCount(0)
+  await context.setOffline(true)
+  await expect(page.getByTestId('live-match-not-found')).toBeVisible()
+  await context.setOffline(false)
+  await expect(lens).toHaveAttribute('href', target)
+})
+
+test('study lens leaves no inert control for unavailable charts or a resolved raise', async ({ page }, info) => {
+  const initialSession = buildStakeFxScenarioSession({
+    matchId: 'study-unsupported', score: { 0: 10, 1: 10 }, handValue: 1, currentPlayer: 0,
+    legalActions: [{ type: 'raise', to: 3 }, { type: 'concede_hand' }],
+  })
+  const raised = buildStakeFxScenarioSession({ matchId: initialSession.matchId,
+    score: initialSession.state.score, handValue: 3, currentPlayer: 0, lastRaisedBy: 0 })
+  await mockStakeFxScenario(page, { initialSession, nextSessionsByAction: { raise: raised } })
+  let tc = 0
+  await page.route('**/study/manifest.json', route => route.fulfill({
+    json: { spots: [{ score: [10, 10], dealer: 0, tc, file: 'test.json' }] },
+  }))
+  await page.goto('/en?match=study-unsupported')
+  const rail = page.getByTestId('live-decision-panel')
+  const lens = page.getByTestId('live-game-study-hand-button')
+  await expect(rail.getByRole('button', { name: 'Truco' })).toBeEnabled()
+  await expect(lens).toHaveCount(0)
+  await expect(rail.getByRole('button', { name: 'Keyboard shortcuts' })).toHaveCount(0)
+  await expect(rail.locator('.td-rail-sep')).toHaveCount(0)
+  await rail.screenshot({ path: info.outputPath('unavailable.png'), animations: 'disabled' })
+  tc = 7
+  await page.reload()
+  await expect(lens).toBeVisible()
+  await rail.getByRole('button', { name: 'Truco' }).click()
+  await expect(lens).toHaveCount(0)
+  await expect(rail.locator('.td-rail-sep')).toHaveCount(0)
+})
+
 test('decision keys follow button order, current bindings and the shortcuts switch', async ({ page }, info) => {
   const initialSession = buildStakeFxScenarioSession({
     matchId: 'decision-keys', handValue: 1, currentPlayer: 0,
@@ -4959,11 +5040,12 @@ test('decision keys follow button order, current bindings and the shortcuts swit
   const rail = page.getByTestId('live-decision-panel')
   const strip = page.getByTestId('decision-strip')
   const help = rail.getByRole('button', { name: 'Keyboard shortcuts' })
-  await expect(help).toHaveText('?')
+  await expect(strip).toBeVisible()
+  await expect(help).toHaveCount(0)
   await page.evaluate(() => document.fonts.ready)
   await rail.screenshot({ path: info.outputPath('keys-desktop.png'), animations: 'disabled' })
   await strip.screenshot({ path: info.outputPath('keys-desktop-strip.png'), animations: 'disabled' })
-  await help.click()
+  await page.keyboard.press('?')
   const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
   await expect(sheet).toBeVisible()
   await page.keyboard.press('Escape')
@@ -4992,7 +5074,11 @@ test('decision keys follow button order, current bindings and the shortcuts swit
   await page.reload()
   await expect(strip.locator('kbd:visible')).toHaveText(['R', 'Shift+P'])
   await expect(buttons.nth(2)).not.toHaveAttribute('aria-keyshortcuts')
-  await expect(help).toHaveText('H')
+  await expect(help).toHaveCount(0)
+  await page.keyboard.press('h')
+  await expect(sheet).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
   await rail.screenshot({ path: info.outputPath('keys-remapped.png'), animations: 'disabled' })
   const remapped = page.waitForRequest('**/decision-keys/actions')
   await page.keyboard.press('Shift+KeyP')
@@ -5003,7 +5089,8 @@ test('decision keys follow button order, current bindings and the shortcuts swit
   await closeSettingsDrawer(page)
   await expect(strip).toBeVisible()
   await expect(rail.locator('kbd')).toHaveCount(0)
-  await expect(help).toBeHidden()
+  await page.keyboard.press('h')
+  await expect(sheet).toBeHidden()
 })
 
 for (const locale of ['en', 'pt-BR', 'es']) {
@@ -7607,7 +7694,7 @@ test('short windows keep the response, player cards and stake in reach', async (
     await expect.poll(() => strip.evaluate(el =>
       window.innerHeight - el.getBoundingClientRect().bottom,
     )).toBeGreaterThanOrEqual(9)
-    await expect(page.locator('.td-rail kbd:visible')).toHaveText(width >= 1280 ? ['Q', 'W', 'E', '?'] : [])
+    await expect(page.locator('.td-rail kbd:visible')).toHaveText(width >= 1280 ? ['Q', 'W', 'E'] : [])
     if (width === 390) await strip.screenshot({ path: info.outputPath('keys-phone-strip.png'), animations: 'disabled' })
     await expect(page.locator('.ft-portrait[data-persona="zeca"]:visible').first()).toBeInViewport()
     const peg = page.getByTestId('live-stake-indicator')
