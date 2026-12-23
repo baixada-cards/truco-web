@@ -1291,6 +1291,7 @@ export default function LiveGame() {
   const [usePostPayoffNextHandDelay, setUsePostPayoffNextHandDelay] = useState(false)
   const [stagedFaceDownCardIds, setStagedFaceDownCardIds] = useState<Set<string>>(() => new Set<string>())
   const pendingZap = useRef<StatePlay | undefined>(undefined)
+  const pendingTie = useRef<ResolvedRoundPreview | null>(null)
   const [resolvedRoundPreview, setResolvedRoundPreview] = useState<ResolvedRoundPreview | null>(null)
   const [latchedVillainTableCard, setLatchedVillainTableCard] = useState<CardDisplay | null>(null)
   const [turnupFaceDown, setTurnupFaceDown] = useState(false)
@@ -2320,6 +2321,9 @@ export default function LiveGame() {
       ? null
       : deriveHandEndPayoff(previousSession, nextSession)
     const resolvedRoundTransition = deriveResolvedRoundPreview(previousSession, nextSession)
+    pendingTie.current = source === 'action' && resolvedRoundTransition?.winner === null
+      ? resolvedRoundTransition
+      : null
     const lastHandSummary = previousSession ? buildHandSummary(previousSession, nextSession) : null
     const nextMatchResultKey = nextSession.publicView.winner != null
       ? `${nextSession.matchId}:${nextSession.publicView.winner}`
@@ -4572,6 +4576,28 @@ export default function LiveGame() {
     playSound('zap')
   }, [session, fastModeEnabled, displayedHeroTableCard, displayedVillainTableCard,
     shouldHideHeroTableCardForOverlay, shouldHideVillainTableCardForOverlay, playSound])
+
+  useEffect(() => {
+    if (!resolvedRoundPreview || pendingTie.current !== resolvedRoundPreview || fastModeEnabled ||
+        shouldHideHeroTableCardForOverlay || shouldHideVillainTableCardForOverlay) return
+    const { heroCard, villainCard } = resolvedRoundPreview
+    if (!heroCard || !villainCard || heroCard.hidden || villainCard.hidden) return
+    const hero = currentPlayerCardRef.current
+    const opponent = currentOpponentCardRef.current
+    if (!hero || !opponent) return
+
+    pendingTie.current = null
+    playSound('tie')
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    // The slots stay in this column when the preview becomes a completed trick.
+    for (const slot of [hero, opponent]) {
+      slot.animate({
+        filter: ['none', 'brightness(1.18)', 'none', 'brightness(1.12)', 'none'],
+        translate: ['0 0', '0 -3px', '0 0', '0 -1px', '0 0'],
+      }, { id: 'tied-trick', delay: 45, duration: 390, easing: 'ease-in-out' })
+    }
+  }, [resolvedRoundPreview, fastModeEnabled, shouldHideHeroTableCardForOverlay,
+    shouldHideVillainTableCardForOverlay, playSound])
 
   const heroCardsInteractive =
     Boolean(canAct) &&
