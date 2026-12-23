@@ -1129,20 +1129,6 @@
   content: attr(data-label);
 }
 
-.ft-study-lens.is-disabled {
-  color: rgba(255, 240, 210, 0.26);
-  /* Honest cursor: a click does nothing here, so signal that rather than the
-     '?' help cursor, which reads as interactive. The reason lives in the
-     title tooltip. */
-  cursor: not-allowed;
-}
-
-.ft-study-lens.is-disabled:hover,
-.ft-study-lens.is-disabled:focus-visible {
-  color: rgba(255, 240, 210, 0.4);
-  filter: none;
-}
-
 .app-shell[data-compact-play="true"] .ft-score-rail .dm-dock-inset {
   display: none;
 }

@@ -115,6 +115,19 @@ test('buildStudySpotString: face-down plays keep the * marker', () => {
   assert.equal(spot.text, '11x10 v4 mao![3 2 6] : 6*')
 })
 
+test('a local opponent discard cannot put its hidden rank in the Lab URL', () => {
+  const s = session({
+    completed: [[
+      { player: 0, visibility: 'up', card: card('4') },
+      { player: 1, visibility: 'down', card: card('5') },
+    ]],
+    remaining: [card('3'), card('2')],
+  })
+  const spot = buildStudySpotString(s)
+  assert.ok(!spot.ok)
+  assert.equal(spot.code, 'hidden-card')
+})
+
 test('buildStudySpotString: resolved raises refuse honestly', () => {
   const s = session({ score: { '0': 10, '1': 10 }, handValue: 3 })
   const spot = buildStudySpotString(s)

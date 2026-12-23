@@ -51,7 +51,6 @@ export function FarolActionRail({
   finished,
   responses,
   shortcuts,
-  onShowShortcuts,
   disabled,
   displayedStake,
   raiseAction,
@@ -70,7 +69,6 @@ export function FarolActionRail({
   finished: { mainMenu: () => void; viewResult: () => void } | null
   responses: DecisionChoice[] | null
   shortcuts: LiveShortcutMap | null
-  onShowShortcuts: () => void
   disabled: boolean
   displayedStake: number
   raiseAction: Extract<SessionAction, { type: 'raise' }> | undefined
@@ -86,7 +84,6 @@ export function FarolActionRail({
   const foldDisabled = disabled || !concedeHandAction
   const menu = useTranslations('Live.roster')
   const result = useTranslations('Live.result')
-  const keys = useTranslations('Live.settings.shortcuts')
   return (
     <div
       className="td-rail"
@@ -153,21 +150,7 @@ export function FarolActionRail({
           {!finished && !responses && studyButton && (
             <div className="td-rail-sep td-rail-study-sep" />
           )}
-          {!finished && shortcuts?.toggle_shortcuts && (
-            <button type="button" className="td-shortcuts" aria-haspopup="dialog"
-              title={keys('title')} aria-label={keys('title')}
-              aria-keyshortcuts={shortcuts.toggle_shortcuts} onClick={onShowShortcuts}>
-              <kbd>{shortcuts.toggle_shortcuts}</kbd>
-            </button>
-          )}
-          {studyButton && (
-            <FarolStudyButton
-              className="td-rail-study"
-              label={studyButton.label}
-              href={studyButton.href}
-              disabledReason={studyButton.disabledReason}
-            />
-          )}
+          {studyButton && <FarolStudyButton className="td-rail-study" {...studyButton} />}
         </div>
       </div>
     </div>

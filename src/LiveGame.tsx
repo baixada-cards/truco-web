@@ -30,7 +30,7 @@ import {
   type SessionPayload,
 } from './lib/session-api'
 import { debugLog } from './lib/debug-log-client.ts'
-import { buildStudySpotString, studySpotAvailability, studySpotSolved } from './lib/study-link.ts'
+import { buildStudySpotString, studySpotSolved } from './lib/study-link.ts'
 import {
   findLlmProviderCatalog,
   isLocalOpponent,
@@ -1217,14 +1217,16 @@ export default function LiveGame() {
     spots: Array<{ score: [number, number]; tc: number; dealer: number }>
   } | null>(null)
   useEffect(() => {
-    if (!STUDY_LAB_LINKS_ENABLED) return
-    let cancelled = false
-    fetch(STUDY_MANIFEST_URL)
+    if (!STUDY_LAB_LINKS_ENABLED || !isBrowserOnline || !getInitialBrowserOnline()) return
+    const controller = new AbortController()
+    fetch(STUDY_MANIFEST_URL, { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data) => { if (!cancelled && data?.spots) setStudyManifest(data) })
+      .then((data) => {
+        if (!controller.signal.aborted && Array.isArray(data?.spots)) setStudyManifest(data)
+      })
       .catch(() => {})
-    return () => { cancelled = true }
-  }, [])
+    return () => controller.abort()
+  }, [isBrowserOnline])
   // Whether the engine service has solver policy artifacts mounted; gates the
   // solved-strategy opponent option in the launcher.
   useEffect(() => {
@@ -1254,35 +1256,16 @@ export default function LiveGame() {
     solverDeepLinkAppliedRef.current = true
     setSelectedBotKind('solver')
   }, [searchParams, solverAvailable])
-  const studySpot = useMemo(() => {
-    if (!STUDY_LAB_LINKS_ENABLED || !session) return null
-    return buildStudySpotString(session)
-  }, [session])
+  // Only offer a shortcut to the Lab when it can open this exact hand.
   const studySpotText = useMemo(() => {
-    if (!studySpot?.ok) return null
-    return studySpotSolved(studyManifest, studySpot) ? studySpot.text : null
-  }, [studySpot, studyManifest])
-  // The table's study lens: a live link when the exact spot is shipped,
-  // otherwise a visible-but-inert lens whose tooltip explains precisely why —
-  // an unreconstructable hand, a vira the loaded charts don't cover (a
-  // data-availability gap, common locally where only turn-up class 0 ships),
-  // or a score genuinely outside the solved region.
-  const studyButton = useMemo(() => {
-    if (!studySpot) return null
-    const label = tStudy('button')
-    if (studySpotText) {
-      return { label, href: `/${locale}/lab/study?s=${encodeURIComponent(studySpotText)}` }
-    }
-    if (!studySpot.ok) {
-      if (studySpot.code === 'no-hand') return null
-      return { label, disabledReason: tStudy('notReconstructable') }
-    }
-    const availability = studySpotAvailability(studyManifest, studySpot)
-    const reason = availability === 'vira-unavailable'
-      ? tStudy('viraUnavailable')
-      : tStudy('notSolved')
-    return { label, disabledReason: reason }
-  }, [studySpot, studySpotText, studyManifest, locale, tStudy])
+    if (!isBrowserOnline || !session || !studyManifest) return null
+    const spot = buildStudySpotString(session)
+    return spot.ok && studySpotSolved(studyManifest, spot) ? spot.text : null
+  }, [session, studyManifest, isBrowserOnline])
+  const studyButton = useMemo(() => studySpotText ? {
+    label: tStudy('button'),
+    href: `/${locale}/lab/study?s=${encodeURIComponent(studySpotText)}`,
+  } : null, [studySpotText, locale, tStudy])
   const [isLoadingProviders, setIsLoadingProviders] = useState(false)
   const [isDealingCards, setIsDealingCards] = useState(false)
   const [heroDealSlotsVisible, setHeroDealSlotsVisible] = useState([true, true, true])
@@ -1439,7 +1422,9 @@ export default function LiveGame() {
 
   useEffect(() => {
     const updateOnlineState = () => {
-      setIsBrowserOnline(getInitialBrowserOnline())
+      const online = getInitialBrowserOnline()
+      setIsBrowserOnline(online)
+      if (!online) setStudyManifest(null)
     }
 
     updateOnlineState()
@@ -4700,7 +4685,7 @@ export default function LiveGame() {
   const selectHeroCard = faceDownMode ? handleHideCardChoice : submitHeroCardAction
 
   const {
-    shortcutCaptureAction, setShortcutCaptureAction, shortcutSheetOpen, openShortcutSheet, closeShortcutSheet,
+    shortcutCaptureAction, setShortcutCaptureAction, shortcutSheetOpen, closeShortcutSheet,
   } = useLiveShortcuts({
     shortcutsEnabled: gamePreferences.shortcutsEnabled,
     shortcuts: gamePreferences.shortcuts,
@@ -5012,7 +4997,6 @@ export default function LiveGame() {
                       onToggleFaceDown={canHide ? () => setHideForSession(faceDownMode ? null : session) : null}
                       responses={responses}
                       shortcuts={gamePreferences.shortcutsEnabled ? gamePreferences.shortcuts : null}
-                      onShowShortcuts={openShortcutSheet}
                       disabled={!canAct || stakeAcceptTransitionActive}
                       displayedStake={displayedStake}
                       raiseAction={availableGroupedActions?.raise}

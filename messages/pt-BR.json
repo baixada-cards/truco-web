@@ -391,10 +391,7 @@
       "studyLastHand": "Estudar a última mão →"
     },
     "study": {
-      "button": "estudar esta mão",
-      "notSolved": "O laboratório cobre o jogo a partir de 10 × 10 (e mãos de onze). Dali em diante, toda continuação está resolvida. Este placar ainda não está na região resolvida.",
-      "viraUnavailable": "Este placar está resolvido, mas as cartas carregadas aqui não incluem esta vira. Uma versão mais completa do laboratório teria.",
-      "notReconstructable": "Esta mão teve um truco resolvido, que o laboratório ainda não consegue reconstruir."
+      "button": "estudar esta mão"
     },
     "newMatch": {
       "subtitle": "confirmar",
