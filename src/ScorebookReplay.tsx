@@ -93,6 +93,8 @@ function Playback({ match, locale, opponent, t, frames }: Props & { frames: Fram
   const handIndex = hands.findIndex(hand => hand.end >= index)
   const hand = hands[handIndex]
   const frame = frames[index]
+  const finalFrame = frames[hand.end]
+  const revealed = match.source === 'local' && finalFrame.inProgress === false ? finalFrame.rounds : undefined
   const previous = frames[index - 1]
   const last = frames.length - 1
   const hero = match.humanPlayer
@@ -175,12 +177,13 @@ function Playback({ match, locale, opponent, t, frames }: Props & { frames: Fram
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   })
-  function card(value?: TurnupCard, highlight = false, lost = false) {
+  function card(value?: TurnupCard, highlight = false, lost = false, wasDown = false) {
     const manilha = !!value && !!turned && highlight && value.rank === nextManilhaRank(turned.rank)
-    return <span className={styles.card} role="img" aria-label={value ? cardLabel(value, deck) : l.back}>
+    return <span className={styles.card} role="img" aria-label={value ? cardLabel(value, deck) + (wasDown ? ', ' + l.back : '') : l.back}>
       <DeckCard system={deck} faceDown={!value} lost={lost} isManilha={manilha}
         manilhaSuitStrength={manilha ? MANILHA_SUIT_STRENGTH[value.suit] : undefined}
         rank={value ? toFarolRank(value.rank) : 1} suit={value ? toFarolSuit(value.suit) : 'oros'} />
+      {wasDown && value && <span className={styles.wasDown}>{l.back}</span>}
     </span>
   }
   const playerScore = <div className={styles.score}>
@@ -227,9 +230,11 @@ function Playback({ match, locale, opponent, t, frames }: Props & { frames: Fram
           <span>{round}</span>
           {frame.rounds[i]?.map(play => {
             const delay = newPlays.indexOf(play)
+            const down = play.visibility === 'down'
+            const value = down ? revealed?.[i]?.find(p => p.player === play.player && p.visibility === 'down')?.card : play.card
             return <div key={play.player} data-side={play.player === hero ? 'hero' : 'rival'}
               className={animate && delay >= 0 ? styles.arrive : undefined} style={{ animationDelay: Math.max(0, delay) * 130 + 'ms' }}>
-              {card(play.visibility === 'up' ? play.card : undefined, true, frame.winners?.[i] != null && frame.winners[i] !== play.player)}
+              {card(value, !down, frame.winners?.[i] != null && frame.winners[i] !== play.player, down)}
             </div>
           })}
         </div>)}
