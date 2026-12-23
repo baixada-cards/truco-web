@@ -594,7 +594,7 @@ test('game screens resist browser selection and dragging while controls still wo
   await page.getByRole('slider').press('ArrowRight')
   await expect(page.getByRole('dialog', { name: 'Replay' })).toContainText('Step 2')
   await page.getByRole('slider').press('End')
-  await expect(page.getByRole('dialog', { name: 'Replay' })).toContainText('Played face down')
+  await expect(page.getByRole('dialog', { name: 'Replay' }).getByRole('img', { name: '3♦, Face down' })).toBeVisible()
 })
 
 test('match recovery keeps native text editing and context menus', async ({ page }) => {
