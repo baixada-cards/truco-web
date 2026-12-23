@@ -4176,29 +4176,45 @@ for (const fastMode of [false, true]) {
     next.matchId = finished.matchId
     next.legalActions = next.playerView.hand!.hand.map((card) => ({ type: 'play_face_up' as const, card_id: card.id }))
     let requests = 0
+    const pending = Promise.withResolvers<void>()
     await page.route(`**/api/game/session/${finished.matchId}/resume`, (route) => route.fulfill({ json: finished }))
     await page.route(`**/api/game/session/${finished.matchId}/start-hand`, async (route) => {
       requests += 1
-      await page.waitForTimeout(900)
+      await Promise.all([page.waitForTimeout(900), pending.promise])
       await route.fulfill({ json: next })
     })
-    await page.goto(`/?match=${finished.matchId}`)
-    await expectPendingAnnouncement(page)
-    await expect(page.getByTestId('table-announcement')).toContainText('Waiting for the next hand')
-    await expect(page.locator('.player-hand .card.is-playable')).toHaveCount(0)
-    await page.screenshot({ path: testInfo.outputPath('deal-pending.png') })
-    const nextInputDelay = await page.evaluate(() => new Promise<number>((resolve) => {
-      const tick = () => {
-        const response = performance.getEntriesByType('resource').find((entry) => entry.name.endsWith('/start-hand')) as PerformanceResourceTiming | undefined
-        if (response && document.querySelector('.player-hand .card.is-playable')) resolve(performance.now() - response.responseEnd)
-        else window.requestAnimationFrame(tick)
-      }
-      window.requestAnimationFrame(tick)
-    }))
-    await testInfo.attach('next-input-delay-ms', { body: String(nextInputDelay), contentType: 'text/plain' })
-    expect(nextInputDelay).toBeLessThan(fastMode ? 200 : 1600)
-    expect(requests).toBe(1)
-    if (fastMode) await expect(page.getByTestId('deal-overlay-card')).toHaveCount(0)
+    try {
+      await page.goto(`/?match=${finished.matchId}`)
+      await expectPendingAnnouncement(page)
+      await expect(page.getByTestId('table-announcement')).toContainText('Waiting for the next hand')
+      await expect(page.locator('.player-hand .card.is-playable')).toHaveCount(0)
+      await page.screenshot({ path: testInfo.outputPath('deal-pending.png') })
+
+      // Arm the frame probe before releasing the response. Screenshot and
+      // Playwright transport time must not count as application latency.
+      const probe = await page.evaluateHandle(() => ({
+        delay: new Promise<number>((resolve) => {
+          const tick = () => {
+            const response = performance.getEntriesByType('resource').find((entry) => entry.name.endsWith('/start-hand')) as PerformanceResourceTiming | undefined
+            if (response && document.querySelector('.player-hand .card.is-playable')) {
+              resolve(performance.now() - response.responseEnd)
+            } else {
+              window.requestAnimationFrame(tick)
+            }
+          }
+          window.requestAnimationFrame(tick)
+        }),
+      }))
+      pending.resolve()
+      const nextInputDelay = await probe.evaluate(({ delay }) => delay)
+      await probe.dispose()
+      await testInfo.attach('next-input-delay-ms', { body: String(nextInputDelay), contentType: 'text/plain' })
+      expect(nextInputDelay).toBeLessThan(fastMode ? 200 : 1600)
+      expect(requests).toBe(1)
+      if (fastMode) await expect(page.getByTestId('deal-overlay-card')).toHaveCount(0)
+    } finally {
+      pending.resolve()
+    }
   })
 }
 
@@ -5697,11 +5713,16 @@ test.describe('compact touch interactions', () => {
 test('dragging a hero card away leaves it in hand', async ({ page }) => {
   await page.goto('/')
   await ensureLauncherReady(page)
+  // Keep the real hosted match, but give the player the opening lead.
+  await page.getByTestId('live-game-launcher-dealer-trigger').click()
+  await page.getByTestId('live-game-launcher-dealer-option-1').click()
   await page.getByRole('button', { name: 'Start Match' }).click()
 
-  await waitForHeroTurn(page)
-
   const heroHandCards = page.locator('.hand.player-hand .card')
+  await expect(page.locator('.hand.player-hand .card.is-playable')).toHaveCount(3, { timeout: 12_000 })
+  const cardIds = () => heroHandCards.evaluateAll(cards => cards.map(card => card.getAttribute('data-card-id')))
+  const before = await cardIds()
+  const requests = observeSessionActionRequests(page)
   const heroTableSlot = page.getByTestId('hero-table-slot')
   const firstHeroCard = heroHandCards.first()
   await firstHeroCard.scrollIntoViewIfNeeded()
@@ -5717,6 +5738,9 @@ test('dragging a hero card away leaves it in hand', async ({ page }) => {
 
   await expect(heroHandCards).toHaveCount(3)
   await expect(heroTableSlot.locator('.hero-slot-placeholder')).toHaveCount(1)
+  expect(await cardIds()).toEqual(before)
+  expect(requests.actionRequests).toHaveLength(0)
+  requests.dispose()
 })
 
 test('inactive hero cards tone down while the empty hero slot stays neutral', async ({ page }) => {
