@@ -2466,3 +2466,12 @@ button.ft-stake {
 @keyframes high-call {
   30% { text-shadow: 0 0 10px #ffc476, 0 2px 3px #130902; letter-spacing: .15em; }
 }
+
+.ft-zap-impact {
+  position: fixed;
+  z-index: 1001;
+  pointer-events: none;
+  opacity: 0;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, transparent 53%, #ffd17d22 73%, #ffdb8977 81%, transparent 90%);
+}
