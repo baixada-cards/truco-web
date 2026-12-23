@@ -1,7 +1,7 @@
 .key-sheet {
   position: fixed;
   inset: 0;
-  width: min(450px, 94vw);
+  width: min(480px, 94vw);
   max-width: none;
   max-height: calc(100dvh - 24px);
   margin: auto;
@@ -44,6 +44,10 @@
   margin: 0 20px 16px;
 }
 
+.key-sheet section { margin-bottom: 12px; }
+.key-sheet section dl { margin: 0; padding: 0; border: none; }
+.key-sheet section p { color: #785334; font-size: 13px; margin: 6px 0; }
+.key-sheet dd { text-align: right; }
 .key-sheet table { width: 100%; border-collapse: collapse; }
 .key-sheet th { text-align: left; font-weight: 500; }
 .key-sheet td, .key-sheet th:not(:first-child) { text-align: center; width: 18%; }
@@ -67,7 +71,7 @@
   gap: 14px;
   align-items: center;
   justify-content: space-between;
-  min-height: 38px;
+  min-height: 34px;
 }
 
 .key-sheet dt::first-letter { text-transform: uppercase; }
@@ -93,6 +97,12 @@
 }
 
 .app-shell[data-compact-play="true"] .key-sheet footer { display: none; }
+
+@media (max-height: 760px) {
+  .key-sheet-paper { padding-block: 14px; }
+  .key-sheet dl, .key-sheet footer { margin-top: 8px; padding-top: 8px; }
+  .key-sheet h2 { margin-bottom: 10px; }
+}
 
 @media (max-width: 500px), (max-height: 600px) {
   .key-sheet { font-size: 14px; }

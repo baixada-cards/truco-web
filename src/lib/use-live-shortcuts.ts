@@ -27,6 +27,10 @@ import type { SessionAction } from './session-api.ts'
  * effect never needs to re-register when these values change.
  */
 export type LiveShortcutsContext = {
+  handKey: string | null
+  openSettings: () => void
+  guideOpen: boolean
+  faceDownMode: boolean
   shortcutsEnabled: boolean
   shortcuts: LiveShortcutMap
   hideCardPlaysImmediately: boolean
@@ -61,6 +65,9 @@ export type LiveShortcutsContext = {
 // ---------------------------------------------------------------------------
 
 export type LiveShortcutsState = {
+  keyboardActive: boolean
+  selection: number | null
+  previewDown: boolean
   shortcutSheetOpen: boolean
   closeShortcutSheet: () => void
   shortcutCaptureAction: LiveShortcutAction | null
@@ -81,6 +88,13 @@ export type LiveShortcutsState = {
  *   reads the latest values via a ref on every keydown event.
  */
 export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState {
+  const [keyboardActive, setKeyboardActive] = useState(false)
+  const [shiftHeld, setShiftHeld] = useState(false)
+  const [choice, setChoice] = useState<{ hand: string | null; id: string } | null>(null)
+  const occupied = ctx.heroCardSlots.flatMap((slot, i) => slot.cardId ? [i] : [])
+  const chosen = choice?.hand === ctx.handKey ? ctx.heroCardSlots.findIndex(slot => slot.cardId === choice.id) : -1
+  const selected = chosen >= 0 ? chosen : occupied.includes(1) ? 1 : occupied[0]
+  const navigation = Boolean(ctx.shortcuts.play_selected || ctx.shortcuts.play_primary || ctx.shortcuts.hide_selected || ctx.shortcuts.hide_primary)
   const [shortcutCaptureAction, setShortcutCaptureAction] = useState<LiveShortcutAction | null>(null)
   const [shortcutSheetOpen, setShortcutSheetOpen] = useState(false)
   const sheetOpenRef = useRef(shortcutSheetOpen)
@@ -92,8 +106,9 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
 
   // Keep a ref so the keydown handler always sees current values without
   // needing to be re-registered every render.
-  const ctxRef = useRef(ctx)
-  ctxRef.current = ctx
+  const current = { ...ctx, selected, occupied, keyboardActive, navigation }
+  const ctxRef = useRef(current)
+  ctxRef.current = current
 
   // Also keep a ref to shortcutCaptureAction so the handler can read it
   // without being in its own dep array.
@@ -147,13 +162,24 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
         return
       }
 
-      if (isTextEntry || event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.isComposing) return
-
-      const shortcutKey = getLiveShortcutFromKeyboardEvent(event)
-      if (!shortcutKey) return
+      if (event.defaultPrevented || isTextEntry || event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.isComposing) return
 
       if (c.shortcutsEnabled && !c.gameShortcutsBlocked) {
-        const shortcutAction = getLiveShortcutAction(c.shortcuts, shortcutKey)
+        if (event.key === 'Shift' && c.navigation && !sheetOpenRef.current && !c.guideOpen &&
+            c.shortcuts.hide_primary === 'Shift+Space') {
+          setKeyboardActive(true)
+          setShiftHeld(true)
+          return
+        }
+        const shortcutKey = getLiveShortcutFromKeyboardEvent(event)
+        if (!shortcutKey) return
+        const answering = Boolean(c.groupedActions?.acceptRaise || c.groupedActions?.acceptEleven)
+        const binding = getLiveShortcutAction(c.shortcuts, shortcutKey, answering)
+        const unshifted = !binding && event.shiftKey
+          ? getLiveShortcutAction(c.shortcuts, shortcutKey.slice(6)) : null
+        const shortcutAction = binding ?? (unshifted === 'select_left' || unshifted === 'select_right' ||
+          unshifted === 'arrow_left' || unshifted === 'arrow_right' ? unshifted : null)
+        if (shortcutAction) setKeyboardActive(true)
         if (shortcutAction === 'toggle_shortcuts') {
           event.preventDefault()
           c.closeStrengthGuide()
@@ -171,7 +197,20 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
             return
           }
 
+          // Consume even an illegal hidden play. Shift+Space must never
+          // activate a focused Accept button or scroll the table.
+          event.preventDefault()
+          if (shortcutAction === 'select_left' || shortcutAction === 'arrow_left' ||
+              shortcutAction === 'select_right' || shortcutAction === 'arrow_right') {
+            if (!c.occupied.length) return
+            const delta = shortcutAction.endsWith('left') ? -1 : 1
+            const index = (c.occupied.indexOf(c.selected) + delta + c.occupied.length) % c.occupied.length
+            const id = c.heroCardSlots[c.occupied[index]].cardId
+            if (id) setChoice({ hand: c.handKey, id })
+            return
+          }
           const intent = resolveLiveShortcutIntent({
+            selectedIndex: c.selected,
             shortcutAction,
             heroCardSlots: c.heroCardSlots,
             groupedActions: c.groupedActions ?? {},
@@ -185,7 +224,6 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
           })
 
           if (intent) {
-            event.preventDefault()
 
             if (intent.kind === 'toggle_face_down') {
               c.handleHideCardChoice(intent.cardId)
@@ -193,7 +231,13 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
             }
 
             if (intent.action.type === 'play_face_up' || intent.action.type === 'play_face_down') {
-              c.submitHeroCardAction(intent.action.card_id, intent.action.type)
+              // Explicit face keys bypass the pointer toggle. Space and
+              // positional plays still honor the armed face-down mode.
+              if (c.faceDownMode && (shortcutAction === 'play_primary' || shortcutAction.startsWith('play_card_'))) {
+                c.handleHideCardChoice(intent.action.card_id)
+              } else {
+                c.submitHeroCardAction(intent.action.card_id, intent.action.type)
+              }
               return
             }
 
@@ -205,8 +249,60 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
 
     }
 
+    // The previously clicked card may still have focus. A bound Space
+    // belongs to the current selection, before a card's own key handler.
+    const captureTableKey = (event: KeyboardEvent) => {
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"]')) return
+      if (event.key === 'Escape' && !event.repeat && !event.isComposing && !event.defaultPrevented &&
+          !event.metaKey && !event.ctrlKey && !event.altKey && !sheetOpenRef.current) {
+        // Check overlays before document handlers dismiss them, so a single
+        // Escape never both cancels an action and opens settings.
+        const c = ctxRef.current
+        if (!c.shortcutsEnabled || c.gameShortcutsBlocked || c.guideOpen || c.faceDownMode) return
+        event.preventDefault()
+        event.stopPropagation()
+        if (c.keyboardActive && c.navigation) {
+          setKeyboardActive(false)
+          setChoice(null)
+          setShiftHeld(false)
+        } else c.openSettings()
+        return
+      }
+      const c = ctxRef.current
+      if (event.key !== ' ' || event.ctrlKey || event.metaKey || event.altKey || !c.shortcutsEnabled || c.gameShortcutsBlocked || sheetOpenRef.current) return
+      if (event.repeat) {
+        if (getLiveShortcutAction(c.shortcuts, event.shiftKey ? 'Shift+Space' : 'Space')) event.preventDefault()
+        return
+      }
+      handleKeyDown(event)
+      if (event.defaultPrevented) event.stopPropagation()
+    }
+    const release = (event: KeyboardEvent) => {
+      if (event.key === 'Shift') setShiftHeld(false)
+    }
+    const pointer = (event: PointerEvent) => {
+      if (event.type === 'pointermove' && !event.movementX && !event.movementY) return
+      setKeyboardActive(false)
+      setShiftHeld(false)
+      const target = event.target instanceof Element ? event.target.closest('[data-hand-card]') : null
+      const id = target?.getAttribute('data-hand-card')
+      if (id && ctxRef.current.navigation && ctxRef.current.heroCardSlots[ctxRef.current.selected]?.cardId !== id) {
+        setChoice({ hand: ctxRef.current.handKey, id })
+      }
+    }
+    const blur = () => setShiftHeld(false)
+    window.addEventListener('keydown', captureTableKey, true)
+    window.addEventListener('blur', blur)
+    window.addEventListener('pointermove', pointer)
+    window.addEventListener('pointerdown', pointer)
+    window.addEventListener('keyup', release)
     window.addEventListener('keydown', handleKeyDown)
     return () => {
+      window.removeEventListener('keydown', captureTableKey, true)
+      window.removeEventListener('blur', blur)
+      window.removeEventListener('pointermove', pointer)
+      window.removeEventListener('pointerdown', pointer)
+      window.removeEventListener('keyup', release)
       window.removeEventListener('keydown', handleKeyDown)
     }
   }, []) // registered once — all live state accessed via ctxRef / captureActionRef
@@ -216,6 +312,10 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
   // -------------------------------------------------------------------------
 
   return {
+    keyboardActive,
+    selection: keyboardActive && navigation && ctx.shortcutsEnabled && !ctx.gameShortcutsBlocked &&
+      !ctx.isDealingCards && !ctx.heroIsResponder && !ctx.humanElevenDecisionPending && !shortcutSheetOpen ? selected ?? null : null,
+    previewDown: shiftHeld && Boolean(ctx.heroCardSlots[selected]?.canPlayFaceDown),
     shortcutSheetOpen,
     closeShortcutSheet: () => setShortcutSheetOpen(false),
     shortcutCaptureAction,

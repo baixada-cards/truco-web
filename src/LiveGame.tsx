@@ -4626,7 +4626,9 @@ export default function LiveGame() {
   const heroShortcutSlots = heroCards.map((card, index) => ({
     cardId: card?.id ?? null,
     isStagedFaceDown: Boolean(heroCardAffordances[index]?.isStagedFaceDown),
-    canPlayFaceUp: Boolean(heroCardAffordances[index]?.canPlayFaceUp),
+    // W explicitly chooses the face, including when a pointer staged a back.
+    canPlayFaceUp: Boolean(card && session && heroCardsInteractive &&
+      legalActionForCard(session.legalActions, card.id, 'play_face_up')),
     canPlayFaceDown: Boolean(heroCardAffordances[index]?.canPlayFaceDown),
   }))
 
@@ -4738,8 +4740,13 @@ export default function LiveGame() {
   const selectHeroCard = faceDownMode ? handleHideCardChoice : submitHeroCardAction
 
   const {
+    keyboardActive, selection, previewDown,
     shortcutCaptureAction, setShortcutCaptureAction, shortcutSheetOpen, closeShortcutSheet,
   } = useLiveShortcuts({
+    handKey: heroHandSlotKey,
+    guideOpen: strengthGuideOpen,
+    faceDownMode,
+    openSettings: toggleSettingsDrawer,
     shortcutsEnabled: gamePreferences.shortcutsEnabled,
     shortcuts: gamePreferences.shortcuts,
     hideCardPlaysImmediately: gamePreferences.hideCardPlaysImmediately,
@@ -4765,7 +4772,7 @@ export default function LiveGame() {
     act,
     assignShortcut,
     handleHideCardChoice,
-    submitHeroCardAction: selectHeroCard,
+    submitHeroCardAction,
     toggleStrengthGuide,
     closeStrengthGuide,
   })
@@ -5020,6 +5027,8 @@ export default function LiveGame() {
                   }
                   heroHandSlot={
                     <LiveHeroHand
+                      selection={selection}
+                      previewDown={previewDown}
                       visibleHeroCards={visibleHeroCards}
                       heroDealSlotsFaceDown={heroDealSlotsFaceDown}
                       heroCardAffordances={heroCardAffordances}
@@ -5037,6 +5046,7 @@ export default function LiveGame() {
                   }
                   decisionRailSlot={
                     <FarolActionRail
+                      keyboardActive={keyboardActive}
                       finished={matchResultKey != null && dismissedMatchResultKey === matchResultKey ? {
                         mainMenu,
                         viewResult: () => {

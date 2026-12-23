@@ -12,7 +12,8 @@ import type { DeckSystem } from '../../lib/deck-system'
 import './LiveSettingsDrawer.css'
 import {
   LIVE_SHORTCUT_ACTIONS,
-  buildDefaultLiveShortcutMap,
+  CLASSIC_SHORTCUTS,
+  DEFAULT_LIVE_SHORTCUTS,
   type LiveShortcutAction,
 } from '../../lib/live-keyboard-shortcuts'
 import { MatchSetupFields } from './MatchSetupFields'
@@ -44,7 +45,18 @@ function SettingsToggle({
   )
 }
 
+const shortcutRows: LiveShortcutAction[][] = [
+  ['select_left', 'arrow_left'], ['select_right', 'arrow_right'],
+  ['play_selected', 'play_primary'], ['hide_selected', 'hide_primary'],
+  ['raise_stake'], ['accept_raise'], ['decline_raise'],
+  ['play_card_1'], ['play_card_2'], ['play_card_3'],
+  ['hide_card_1'], ['hide_card_2'], ['hide_card_3'],
+  ['toggle_strength_guide'], ['toggle_shortcuts'],
+]
+
 function shortcutDisplayValue(value: string | null | undefined) {
+  if (value === 'ArrowLeft') return '←'
+  if (value === 'ArrowRight') return '→'
   return value && value.trim() ? value : '—'
 }
 
@@ -407,37 +419,38 @@ export function LiveSettingsDrawer({
 
             {gamePreferences.shortcutsEnabled && (
               <div className="sp-shortcuts">
-                {LIVE_SHORTCUT_ACTIONS.map((action) => (
-                  <div className="sp-shortcut-row" key={action}>
-                    <span className="sp-shortcut-label">{tSettings(`shortcuts.action.${action}`)}</span>
-                    <button
-                      type="button"
-                      className={`sp-keycap shortcut-key ${shortcutCaptureAction === action ? 'is-listening' : ''}`}
-                      data-testid={`live-shortcut-${action}`}
+                <div className="sp-layouts">
+                  {([['modern', DEFAULT_LIVE_SHORTCUTS], ['classic', CLASSIC_SHORTCUTS]] as const).map(([name, layout]) => (
+                    <button key={name} type="button" className="sp-stamp"
+                      aria-pressed={LIVE_SHORTCUT_ACTIONS.every(action => gamePreferences.shortcuts[action] === layout[action])}
                       onClick={() => {
-                        setShortcutCaptureAction((current) => (current === action ? null : action))
-                      }}
-                    >
-                      {shortcutCaptureAction === action
-                        ? tSettings('shortcuts.pressKey')
-                        : shortcutDisplayValue(gamePreferences.shortcuts[action])}
+                        setShortcutCaptureAction(null)
+                        updateGamePreferences(previous => ({ ...previous, shortcuts: { ...layout } }))
+                      }}>
+                      {tSettings(`shortcuts.${name}`)}
                     </button>
+                  ))}
+                </div>
+                {shortcutRows.map(([label, ...alternates]) => (
+                  <div className="sp-shortcut-row" key={label}>
+                    <span className="sp-shortcut-label">{tSettings(`shortcuts.action.${label}`)}</span>
+                    <div className="sp-bindings">
+                      {[label, ...alternates].map(action => (
+                        <button key={action}
+                          type="button"
+                          aria-label={tSettings(`shortcuts.action.${action}`)}
+                          className={`sp-keycap shortcut-key ${shortcutCaptureAction === action ? 'is-listening' : ''}`}
+                          data-testid={`live-shortcut-${action}`}
+                          onClick={() => setShortcutCaptureAction(current => current === action ? null : action)}
+                        >
+                          {shortcutCaptureAction === action
+                            ? tSettings('shortcuts.pressKey')
+                            : shortcutDisplayValue(gamePreferences.shortcuts[action])}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 ))}
-                <button
-                  type="button"
-                  className="sp-stamp sp-shortcuts-reset"
-                  onClick={() => {
-                    setShortcutCaptureAction(null)
-                    updateGamePreferences((previous) => ({
-                      ...previous,
-                      shortcutsEnabled: true,
-                      shortcuts: buildDefaultLiveShortcutMap(),
-                    }))
-                  }}
-                >
-                  {tSettings('shortcuts.reset')}
-                </button>
               </div>
             )}
           </div>

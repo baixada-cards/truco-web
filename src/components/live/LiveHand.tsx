@@ -75,6 +75,7 @@ export type HeroCardAffordance = {
 }
 
 export function LiveHeroHand({
+  selection, previewDown,
   visibleHeroCards,
   faceDownMode,
   playOnHide,
@@ -89,6 +90,8 @@ export function LiveHeroHand({
   submitHeroCardAction,
   handleHideCardChoice,
 }: {
+  selection: number | null
+  previewDown: boolean
   visibleHeroCards: (SessionCard | null)[]
   faceDownMode: boolean
   playOnHide: boolean
@@ -108,7 +111,7 @@ export function LiveHeroHand({
     <section className="live-arena__player-zone live-arena__hero" aria-label={t('yourHand')}>
       <div className="live-arena__player-hand-wrap">
         <div className="hand-row" data-testid="hero-hand-row" data-face-down-mode={faceDownMode || undefined}>
-          <div className="hand player-hand">
+          <div className="hand player-hand" data-keyboard={selection != null || undefined}>
             {visibleHeroCards.map((card, index) => (
               <div
                 key={card?.id ?? `empty-${index}`}
@@ -116,6 +119,9 @@ export function LiveHeroHand({
                 ref={(el) => {
                   playerSlotRefs.current[index] = el
                 }}
+                data-hand-card={card?.id}
+                data-selected={index === selection || undefined}
+                data-preview-down={(index === selection && previewDown) || undefined}
                 data-testid={`hero-hand-slot-${index}`}
               >
                 {card && (() => {
@@ -132,12 +138,12 @@ export function LiveHeroHand({
                     <Card
                       key={`${card.id}-${index}`}
                       card={card}
-                      faceDown={heroDealSlotsFaceDown[index] || Boolean(affordance?.isStagedFaceDown)}
+                      faceDown={(index === selection && previewDown) || heroDealSlotsFaceDown[index] || Boolean(affordance?.isStagedFaceDown)}
                       isHeroCard={true}
                       deckSystem={deckSystem}
                       cardSize={compactViewportActive ? 'sm' : undefined}
                       handAffordance={affordance?.handAffordance}
-                      enableHoverLift={affordance?.handAffordance === 'playable' && !compactViewportActive}
+                      enableHoverLift={selection == null && affordance?.handAffordance === 'playable' && !compactViewportActive}
                       layoutId={getCardLayoutId(card.id)}
                       motionDurationS={layoutMoveDurationS}
                       manilhaRank={manilhaRank}

@@ -9,6 +9,7 @@ export type LiveShortcutHeroCardState = {
 }
 
 export type GroupedLiveShortcutActions = {
+  concedeHand?: Extract<SessionAction, { type: 'concede_hand' }>
   raise?: Extract<SessionAction, { type: 'raise' }>
   acceptRaise?: Extract<SessionAction, { type: 'accept_raise' }>
   fold?: Extract<SessionAction, { type: 'fold' }>
@@ -21,6 +22,7 @@ export type LiveShortcutIntent =
   | { kind: 'toggle_face_down'; cardId: string }
 
 type ResolveLiveShortcutIntentOptions = {
+  selectedIndex?: number
   shortcutAction: LiveShortcutAction
   heroCardSlots: LiveShortcutHeroCardState[]
   groupedActions: GroupedLiveShortcutActions
@@ -34,6 +36,7 @@ type ResolveLiveShortcutIntentOptions = {
 }
 
 export function resolveLiveShortcutIntent({
+  selectedIndex,
   shortcutAction,
   heroCardSlots,
   groupedActions,
@@ -46,6 +49,18 @@ export function resolveLiveShortcutIntent({
   isDealingCards,
 }: ResolveLiveShortcutIntentOptions): LiveShortcutIntent | null {
   const isInteractionBlocked = isPending || isAutoStartingHand || isDealingCards
+
+  if (isInteractionBlocked) return null
+  if (shortcutAction === 'play_selected' || shortcutAction === 'play_primary' ||
+      shortcutAction === 'hide_selected' || shortcutAction === 'hide_primary') {
+    if (!canAct || heroIsResponder || humanElevenDecisionPending || selectedIndex == null) return null
+    const slot = heroCardSlots[selectedIndex]
+    if (!slot?.cardId) return null
+    const down = shortcutAction === 'hide_selected' || shortcutAction === 'hide_primary' ||
+      (shortcutAction === 'play_primary' && slot.isStagedFaceDown)
+    if (down ? !slot.canPlayFaceDown : !slot.canPlayFaceUp) return null
+    return { kind: 'act', action: { type: down ? 'play_face_down' : 'play_face_up', card_id: slot.cardId } }
+  }
 
   if (shortcutAction.startsWith('play_card_')) {
     const slotIndex = Number.parseInt(shortcutAction.slice(-1), 10) - 1
@@ -83,8 +98,6 @@ export function resolveLiveShortcutIntent({
       cardId: slot.cardId,
     }
   }
-
-  if (isInteractionBlocked) return null
 
   if (shortcutAction === 'raise_stake') {
     if (humanElevenDecisionPending || !groupedActions.raise) return null
@@ -126,6 +139,7 @@ export function resolveLiveShortcutIntent({
         action: groupedActions.foldEleven,
       }
     }
+    if (canAct && groupedActions.concedeHand) return { kind: 'act', action: groupedActions.concedeHand }
   }
 
   return null

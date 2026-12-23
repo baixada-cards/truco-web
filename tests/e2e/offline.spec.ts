@@ -133,10 +133,8 @@ test('play through a local match and start the next deal entirely by keyboard', 
   for (let move = 0; move < 100; move++) {
     const key = await page.waitForFunction(() => {
       if (document.querySelector('[data-testid="match-complete-overlay"]')) return 'done'
-      if (document.querySelector('.td-decision button:enabled[aria-keyshortcuts="W"]')) return 'w'
-      for (let slot = 0; slot < 3; slot++) {
-        if (document.querySelector(`[data-testid="hero-hand-slot-${slot}"] .card.is-playable`)) return String(slot + 1)
-      }
+      if (document.querySelector('.td-decision button:enabled[aria-keyshortcuts="Space"]')) return 'Space'
+      if (document.querySelector('.player-hand .card.is-playable')) return 'w'
       return null
     }, undefined, { timeout: 6000 }).then(handle => handle.jsonValue())
     if (!key || key === 'done') break
@@ -146,7 +144,7 @@ test('play through a local match and start the next deal entirely by keyboard', 
   await expect(result.getByRole('button', { name: 'Rematch' })).toBeFocused()
   await info.attach('keys played', { body: keys.join(' '), contentType: 'text/plain' })
   await page.screenshot({ path: info.outputPath('offline-result.png'), animations: 'disabled' })
-  await page.keyboard.press('Space')
+  await page.keyboard.press('Enter')
   await expect(page).not.toHaveURL(first)
   await expect(page).toHaveURL(/match=local-/)
   await expect(result).toHaveCount(0)
@@ -469,10 +467,17 @@ test('scorebook playback respects hand boundaries, decision time, offline naviga
   await expect(page).toHaveURL(/match=local-/)
   const original = page.url()
   await page.locator('.player-hand .card.is-playable').first().click()
-  await expect(page.locator('.td-decision button[aria-keyshortcuts="W"]')).toBeEnabled()
-  await page.keyboard.press('w')
+  await expect(page.locator('.td-decision button[aria-keyshortcuts="Space"]')).toBeEnabled()
+  await page.keyboard.press('d')
+  await page.keyboard.down('Space')
   await expect(page.locator('.player-hand .card.is-playable')).toHaveCount(2)
-  await page.locator('.player-hand .card.is-playable').first().click()
+  await page.keyboard.down('Space')
+  await page.keyboard.up('Space')
+  await expect(page.locator('.player-hand .card.is-playable')).toHaveCount(2)
+  await expect(page.getByTestId('hero-hand-slot-2')).toHaveAttribute('data-selected', 'true')
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByTestId('hero-hand-slot-1')).toHaveAttribute('data-selected', 'true')
+  await page.keyboard.press('w')
   await expect.poll(() => revision(page)).toBeGreaterThanOrEqual(5)
   await page.goto('/en/history')
   await page.getByRole('combobox').selectOption('zeca')
@@ -527,8 +532,8 @@ test('a completed local hand reveals the rival’s face-down play in replay', as
   await guide.screenshot({ path: info.outputPath('manilhas.png') })
   await guide.getByRole('button', { name: 'Close card strength guide' }).click()
   await cards.first().click()
-  await expect(page.locator('.td-decision button[aria-keyshortcuts="W"]')).toBeEnabled()
-  await page.keyboard.press('w')
+  await expect(page.locator('.td-decision button[aria-keyshortcuts="Space"]')).toBeEnabled()
+  await page.keyboard.press('Space')
   await expect(cards).toHaveCount(2)
   await cards.first().click()
   await expect(cards).toHaveCount(1)

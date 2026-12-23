@@ -1,3 +1,4 @@
+import { CLASSIC_SHORTCUTS } from './live-keyboard-shortcuts.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -60,7 +61,7 @@ function withWindow<T>(storage: StorageStub, run: () => T): T {
   }
 }
 
-test('preferences sanitize legacy prototype shortcut settings', () => {
+test('preferences retain customized direct hidden card keys', () => {
   const preferences = sanitizeLiveGamePreferences({
     fastMode: true,
     shortcuts: {
@@ -81,9 +82,9 @@ test('preferences sanitize legacy prototype shortcut settings', () => {
   assert.equal(preferences.deckSystem, 'french')
   assert.equal(preferences.hideCardPlaysImmediately, true)
   assert.equal(preferences.shortcutsEnabled, true)
-  assert.equal(preferences.shortcuts.hide_card_1, 'A')
-  assert.equal(preferences.shortcuts.hide_card_2, 'S')
-  assert.equal(preferences.shortcuts.hide_card_3, 'D')
+  assert.equal(preferences.shortcuts.hide_card_1, 'Shift+1')
+  assert.equal(preferences.shortcuts.hide_card_2, 'Shift+2')
+  assert.equal(preferences.shortcuts.hide_card_3, 'Shift+3')
   assert.equal(preferences.shortcuts.toggle_strength_guide, 'Tab')
 })
 
@@ -97,6 +98,7 @@ test('preferences persist and reload shortcut settings', () => {
       hideCardPlaysImmediately: false,
       shortcutsEnabled: false,
       shortcuts: {
+        ...CLASSIC_SHORTCUTS,
         play_card_1: 'Z',
         play_card_2: '2',
         play_card_3: '3',
