@@ -8,6 +8,7 @@ export const SOUND_CUES = [
   'ui_click',
   'deal',
   'card_play',
+  'tie',
   'zap',
   'card_hide',
   'raise',
@@ -108,6 +109,7 @@ export const SOUND_THEME_REEL: ReadonlyArray<{ cue: SoundCue; stake?: number; de
   { cue: 'match_win', delayMs: 9260 },
   { cue: 'match_lose', delayMs: 10460 },
   { cue: 'zap', delayMs: 11700 },
+  { cue: 'tie', delayMs: 12300 },
 ] as const
 
 type SoundPlaybackOptions = {
@@ -899,6 +901,7 @@ const SAMPLE_CUE_TARGET_RMS: Record<SoundCue, number> = {
   ui_click: 0.045,
   deal: 0.06,
   card_play: 0.065,
+  tie: 0.065,
   zap: 0.065,
   card_hide: 0.055,
   raise: 0.13,
@@ -967,6 +970,7 @@ const FAROL_SAMPLE_CUES: Record<SampleRenderStyle, Record<SoundCue, readonly Sam
     ],
     deal: DEAL_SLIDE,
     zap: [{ src: samplePath('zap-slap.wav'), delay: 0.08, gain: 0.64, normalize: false }],
+    tie: [{ src: samplePath('card-brush.wav'), gain: 0.48, normalize: false }],
     card_play: [
       { src: samplePath('card-slide-el-boss-571581.mp3'), gain: 0.34, offset: 0.01, duration: 0.16, filterType: 'lowpass', filterFrequency: 4100, variation: CARD_SLIDE_SAMPLE_VARIATION },
       { src: samplePath('wood-click-benjaminnelan-321083.mp3'), gain: 0.07, delay: 0.105, offset: 0.005, duration: 0.055, variation: CARD_WOOD_CLICK_SAMPLE_VARIATION },
@@ -1011,6 +1015,7 @@ const FAROL_SAMPLE_CUES: Record<SampleRenderStyle, Record<SoundCue, readonly Sam
     ],
     deal: DEAL_SLIDE,
     zap: [{ src: samplePath('zap-slap.wav'), delay: 0.08, gain: 0.64, normalize: false }],
+    tie: [{ src: samplePath('card-brush.wav'), gain: 0.48, normalize: false }],
     card_play: [
       { src: samplePath('card-slide-el-boss-571581.mp3'), gain: 0.34, offset: 0.01, duration: 0.16, filterType: 'lowpass', filterFrequency: 4100, variation: CARD_SLIDE_SAMPLE_VARIATION },
       { src: samplePath('wood-click-benjaminnelan-321083.mp3'), gain: 0.07, delay: 0.105, offset: 0.005, duration: 0.055, variation: CARD_WOOD_CLICK_SAMPLE_VARIATION },
