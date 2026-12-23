@@ -265,3 +265,73 @@ test('rules plate preserves a manilha arc without crossing into the rank rail', 
     contentType: 'image/png',
   })
 })
+
+test('a complete hand varies one slot and keeps the action values, table and chart together', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mockStudyFixture(page)
+  await page.goto(`${STUDY_LAB_TEST_URL}?s=${encodeURIComponent('11x11 v4 mao[5h 3 4]')}`)
+  const chart = page.getByTestId('hand-variations')
+  const comparison = page.getByRole('table', { name: 'Action comparison' })
+  await expect(chart).toBeInViewport({ ratio: 1 })
+  await expect(comparison).toBeInViewport({ ratio: 1 })
+  // A published value of +0.7412 gives 87.06% to win. The 5♥ at
+  // +0.5288 gives 76.44%, a difference of 10.62 percentage points.
+  const cells = (move: string) => comparison.getByRole('rowheader', { name: move, exact: true })
+    .locator('..').getByRole('cell')
+  await expect(cells('4')).toHaveText(['99.7%', '87.1%', '0.0 pp'])
+  await expect(cells('5♥')).toHaveText(['0%', '76.4%', '10.6 pp'])
+  await expect(cells('3').first()).toHaveText('0.3%')
+  const middle = chart.getByRole('group', { name: 'middle' })
+  const king = middle.getByRole('button', { name: /^K,/ })
+  await king.hover()
+  await expect(chart).toContainText('5♥ K 4')
+  await expect(cells('3').first()).toHaveText('0.3%')
+  await king.click()
+  await expect(king).toHaveAttribute('aria-pressed', 'true')
+  await expect(cells('K')).toHaveText(['0%', '35.6%', '16.0 pp'])
+  await expect(page.locator('[data-tour="rail"]')).toContainText('how this hand plays here')
+  await expect.poll(() => new URL(page.url()).searchParams.get('s')?.toLowerCase()).toContain('5h k 4')
+  await page.reload()
+  await expect(king).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'grid', exact: true }).click()
+  await expect(chart).toHaveCount(0)
+  await page.getByRole('button', { name: 'Cost', exact: true }).click()
+  await expect(page.getByText(/match-win pp lost/)).toBeVisible()
+  await expect(page.getByText(/cost-flat/)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Strategy', exact: true }).click()
+  await page.getByRole('button', { name: 'Vary', exact: true }).click()
+  await expect(king).toHaveAttribute('aria-pressed', 'true')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(comparison).toBeInViewport({ ratio: 1 })
+  await page.screenshot({ path: testInfo.outputPath('vary-phone.png') })
+  await page.locator('[data-tour-id="hand-slot-1"]').click()
+  await expect(chart).toHaveCount(0)
+  await expect(page.locator('[data-tour="hand-vary"]')).toBeVisible()
+})
+
+test('pinned variations stay fixed and use inline measurements without the full tree', async ({ page }) => {
+  const requested: string[] = []
+  await page.route('**/study/*', async (route) => {
+    const file = new URL(route.request().url()).pathname.split('/').pop()!
+    requested.push(file)
+    if (file === 'manifest.json') return route.fulfill({ json: {
+      format: 'study-manifest/v1', queued: [],
+      spots: [
+        { score: [10, 10], tc: 0, dealer: 0, file: 'other.json' },
+        { score: [11, 11], tc: 0, dealer: 0, file: 'selected.json', br_gaps: 'quality.gz', deep: 'deep.gz' },
+      ],
+    } })
+    if (file === 'selected.json') return route.fulfill({ json: chartFixture })
+    return route.fulfill({ status: 404 })
+  })
+  await page.goto(`${STUDY_LAB_TEST_URL}?s=${encodeURIComponent('11x11 v4 mao![5h 3 4]')}`)
+  const king = page.getByTestId('hand-variations').getByRole('group', { name: 'middle' })
+    .getByRole('button', { name: /^K,/ })
+  await expect(king).toBeDisabled()
+  await expect(page.getByText(/measured solid/)).toBeVisible()
+  await page.locator('[data-tour-id="hand-pin"]').click()
+  await expect(king).toBeEnabled()
+  await king.click()
+  await expect(king).toHaveAttribute('aria-pressed', 'true')
+  expect(requested).toEqual(['manifest.json', 'selected.json'])
+})

@@ -816,3 +816,18 @@ test('draftWithPlaysFitting: placement bends so the line still fits', () => {
   // the F6 drag-swap shape: no hand can hold the 5♣ as its middle card
   assert.equal(draftWithPlaysFitting([null, 12, null], [], 1, [], LINE_CTX, 0), null)
 })
+
+test('analysis keeps published low frequencies distinct from raw training residue and chart simplification', () => {
+  const row: ChartRow = {
+    hand: [11, 8, 6],
+    w: 1,
+    actions: [
+      { c: 6, p: 0.002324, raw_p: 0.002319, q: 0.888 },
+      { c: 8, p: 0, raw_p: 0.002186, q: 0.648 },
+      { c: 11, p: 0.997676, raw_p: 0.995495, q: 0.924 },
+    ],
+  }
+  assert.deepEqual(displayActionsForRow(row).map(a => a.p), [0, 0, 1])
+  assert.deepEqual(displayActionsForRow(row, [], { published: true }).map(a => a.p), [0.002324, 0, 0.997676])
+  assert.deepEqual(displayActionsForRow(row, [], { showRawResidue: true }).map(a => a.p), [0.002319, 0.002186, 0.995495])
+})

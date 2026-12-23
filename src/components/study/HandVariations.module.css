@@ -1,0 +1,93 @@
+.chart {
+  margin-top: 5px;
+  color: var(--ink-0);
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+}
+.band {
+  display: grid;
+  grid-template-columns: 15% repeat(13, minmax(0, 1fr));
+  align-items: center;
+  border-top: 1px solid rgb(138 106 40 / 24%);
+  padding: 14px 0;
+}
+.label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  text-align: left;
+  color: var(--ink-2);
+}
+.label b {
+  display: block;
+  margin-top: 4px;
+  font: 600 23px/1 var(--font-serif);
+  letter-spacing: 0;
+  color: var(--ink-0);
+}
+.band button {
+  display: grid;
+  padding: 4px 3px 0;
+  gap: 3px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--ink-1);
+  font: 600 12px/21px var(--font-sans);
+  cursor: pointer;
+}
+.band button[aria-disabled="true"] { cursor: default; }
+.band button:hover, .band button:focus-visible {
+  outline: 1px solid var(--brass-0);
+  background: rgb(138 106 40 / 12%);
+}
+.band button[aria-pressed="true"] {
+  outline: 1.5px solid var(--ink-0);
+  background: rgb(138 106 40 / 10%);
+}
+.band button[aria-pressed="true"] .rank {
+  margin-inline: -3px;
+  color: var(--paper-0);
+  background: var(--ink-0);
+}
+.band button[aria-pressed="true"] .rank span { color: inherit; }
+.bar {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: center;
+  height: 53px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgb(93 63 15 / 8%);
+}
+.bar span { flex: none; }
+.absent {
+  justify-self: center;
+  width: 6px;
+  height: 1px;
+  background: rgb(138 106 40 / 25%);
+}
+.readout {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px 16px;
+  min-height: 22px;
+  padding-top: 13px;
+  border-top: 1px solid var(--brass-1);
+  color: var(--ink-1);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.readout b { text-transform: capitalize; white-space: pre; }
+@container (max-width: 470px) {
+  .band { grid-template-columns: repeat(13, minmax(0, 1fr)); padding: 8px 0; }
+  .label { grid-column: 1 / -1; margin: 0 0 4px; letter-spacing: .06em; }
+  .label b { display: inline; font: 650 12px var(--font-sans); }
+  .band button { padding: 3px 2px 0; font-size: 10px; }
+  .bar { height: 32px; }
+  .band button[aria-pressed="true"] .rank { margin-inline: -2px; }
+  .readout { gap: 4px 10px; font-size: 11px; }
+}

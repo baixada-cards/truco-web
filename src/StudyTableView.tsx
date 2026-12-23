@@ -127,6 +127,7 @@ export function StudyTableView({
   k,
   infos,
   drafts,
+  showDrafts = false,
   viraRankLabel,
   open,
   onToggle,
@@ -138,6 +139,8 @@ export function StudyTableView({
   k: number
   infos: ClassInfo[]
   drafts: Partial<Record<'mão' | 'pé', TableDraft>>
+  /** Show editable drafts on the table when a complete hand is selected. */
+  showDrafts?: boolean
   /** the concrete turn-up rank the lab currently displays */
   viraRankLabel: string
   open: boolean
@@ -245,7 +248,7 @@ export function StudyTableView({
     const role = seatRole(seat, ctx)
     const own = plays.filter((p) => p.seat === seat).map((p) => p.cls)
     const draft = drafts[role]
-    if (draft?.locked) {
+    if (draft && (draft.locked || showDrafts)) {
       const rem = draftAfterPlays(draft.slots, own)
       if (rem) return rem
     }
