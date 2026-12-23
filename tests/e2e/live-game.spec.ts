@@ -7701,7 +7701,6 @@ test('short windows keep the response, player cards and stake in reach', async (
   initialSession.botKind = 'zeca'
   await mockStakeFxScenario(page, { initialSession, nextSessionsByAction: {} })
   await page.goto('/en?match=short-table')
-  await expect(page.getByTestId('live-stake-indicator')).toContainText('Dante called')
   const strip = page.getByTestId('decision-strip')
   await expect(strip).toBeVisible()
   for (const [width, height] of [[1280, 720], [1366, 768], [844, 390], [740, 360], [568, 320], [430, 900], [390, 844]]) {
@@ -7714,6 +7713,9 @@ test('short windows keep the response, player cards and stake in reach', async (
     if (width === 390) await strip.screenshot({ path: info.outputPath('keys-phone-strip.png'), animations: 'disabled' })
     await expect(page.locator('.ft-portrait[data-persona="zeca"]:visible').first()).toBeInViewport()
     const peg = page.getByTestId('live-stake-indicator')
+    await expect(peg).toHaveAccessibleName('Accept raise')
+    await expect(peg.locator('.peg-num')).toHaveText('3')
+    await expect(peg.locator('.ft-stake-caption-group')).toHaveCount(0)
     await expect(peg).toBeInViewport({ ratio: 1 })
     for (const card of await page.locator('.player-hand .card').all()) {
       await expect(card).toBeInViewport({ ratio: 1 })
