@@ -9,6 +9,7 @@ import type { LiveGamePreferences } from '../../lib/live-game-preferences'
 import type { LiveSoundSettings } from '../../lib/live-sound-settings'
 import type { OverlayMenuId } from '../../lib/use-live-panel-layout'
 import type { DeckSystem } from '../../lib/deck-system'
+import { playArrival } from '../../arrival/launch'
 import './LiveSettingsDrawer.css'
 import {
   LIVE_SHORTCUT_ACTIONS,
@@ -161,7 +162,7 @@ export function LiveSettingsDrawer({
   const tSettings = useTranslations('Live.settings')
   const tBot = useTranslations('Bot')
   const tDeck = useTranslations('Live.deck')
-  type Panel = 'match' | 'deck' | 'shortcuts'
+  type Panel = 'extras' | 'match' | 'deck' | 'shortcuts'
   const [panel, setPanel] = useState<Panel | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const previous = useRef<HTMLButtonElement | null>(null)
@@ -315,6 +316,7 @@ export function LiveSettingsDrawer({
           </div>
           <div className="settings-index-list">
             {toPanel('deck', deckSummary)}
+            {toPanel('extras', tSettings('arrival'))}
             <div data-testid="live-game-settings-language-panel"><LanguagePicker variant="settings" /></div>
             {showShortcutsSection && toPanel('shortcuts', shortcutsSummary)}
             {!opponentOptions().includes('bento') && toPanel('match', tBot(`kind.${selectedBotKind}.label`))}
@@ -334,6 +336,14 @@ export function LiveSettingsDrawer({
               target="_blank" rel="noreferrer">{tSettings('studySpot')} ↗</a>
           )}
         </>
+      )}
+      {panel === 'extras' && (
+        <div className="settings-index-list">
+          <button type="button" className="settings-index" data-testid="replay-arrival"
+            onClick={playArrival}>
+            <span>{tSettings('arrival')}</span><small>0:20</small><span aria-hidden="true">▷</span>
+          </button>
+        </div>
       )}
       {panel === 'deck' && <DeckSettings value={gamePreferences.deckSystem} onChange={changeDeckSystem} />}
       {panel === 'match' && (

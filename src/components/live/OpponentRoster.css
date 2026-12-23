@@ -120,8 +120,17 @@
 
 .truco-home h1 {
   margin: 14px 0 34px;
-  font: italic 500 clamp(94px, 15dvh, 146px)/.95 var(--ts-font-serif);
-  letter-spacing: -.045em;
+  font-size: clamp(94px, 15dvh, 146px);
+}
+
+.truco-home h1::after {
+  content: "";
+  display: block;
+  width: min(2.35em, 86%);
+  aspect-ratio: 394 / 104;
+  margin: .12em auto 0;
+  background: currentColor;
+  mask: url("/truco-wordmark.svg") center / contain no-repeat;
 }
 
 .truco-home h1 span {

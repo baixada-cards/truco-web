@@ -144,7 +144,7 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
         <FrenchCard rank={1} suit="espadas" />
         <FrenchCard rank={4} suit="paus" />
       </div>
-      <h1><span>Baixada</span>Truco</h1>
+      <h1 aria-label="Baixada Truco"><span>Baixada</span></h1>
       <nav className="home-menu ts-atlas-paper" aria-label={launcher('ariaLabel')}>
         <ResumeButton recent={recent} onResume={onResume} online={online} />
         <button type="button" aria-label={t('play')} data-testid="launcher-play" onClick={() => openMode('play')}>{t('play')}</button>
