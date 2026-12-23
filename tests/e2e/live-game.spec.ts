@@ -1144,6 +1144,7 @@ async function mockActionSequenceMatch(page: Page, options: {
   initialSession: ReturnType<typeof buildWaitingTurnSession>
   actionSession: ReturnType<typeof buildWaitingTurnSession>
   actionDelayMs?: number
+  pendingCapture?: Promise<void>
 }) {
   const { initialSession, actionSession, actionDelayMs = 0 } = options
   let currentSession = cloneJson(initialSession)
@@ -1181,7 +1182,7 @@ async function mockActionSequenceMatch(page: Page, options: {
     }
 
     if (actionDelayMs > 0) {
-      await page.waitForTimeout(actionDelayMs)
+      await Promise.all([page.waitForTimeout(actionDelayMs), options.pendingCapture])
     }
 
     currentSession = cloneJson(actionSession)
@@ -4061,13 +4062,16 @@ for (const fastMode of [false, true]) {
       await page.addInitScript((fastMode) => {
         window.localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({ fastMode }))
       }, fastMode)
+      const capture = actionDelayMs === 900 ? Promise.withResolvers<void>() : null
       await mockActionSequenceMatch(page, {
+        pendingCapture: capture?.promise,
         initialSession: buildHeroLeadReadySession(),
         actionSession: buildHeroLeadIntoVillainLeadSession(),
         actionDelayMs,
       })
       await startMockedMatch(page)
       await waitForHeroTurn(page)
+      await page.evaluate(async () => { await document.fonts.ready })
       await page.evaluate(() => {
         const timings = {
           inputAt: null as number | null,
@@ -4097,14 +4101,18 @@ for (const fastMode of [false, true]) {
       })
       const requestObserver = observeSessionActionRequests(page)
       const firstCard = page.locator('.player-hand .card').first()
-      await firstCard.click()
-
-      if (actionDelayMs === 900) {
-        await expectPendingAnnouncement(page)
-        // The second card remains on the table in the hand, but a second tap
-        // must not start another action while the first is pending.
-        await page.locator('.player-hand .card').first().click({ force: true })
-        await page.screenshot({ path: testInfo.outputPath('move-pending.png') })
+      try {
+        await firstCard.click()
+        if (capture) {
+          await expectPendingAnnouncement(page)
+          // Exercise the second tap while the request is still pending.
+          await page.locator('.player-hand .card').first().click({ force: true })
+          await page.screenshot({ path: testInfo.outputPath('move-pending.png') })
+        }
+      } finally {
+        // Keep the full 900 ms delay. Do not let Chromium screenshot work
+        // overlap the frame measurements after the response arrives.
+        capture?.resolve()
       }
       await expect(page.locator('.player-hand .card.is-playable')).toHaveCount(2)
       await expect(activeOpponentTableSlot(page).locator('.card[data-card-id="villain-round-2"]')).toBeVisible()
@@ -4134,6 +4142,13 @@ for (const fastMode of [false, true]) {
       expect(timing.opponentAt! - timing.heroTableAt!).toBeGreaterThanOrEqual(0)
       const heroLandingDeadline = timing.inputAt! + (fastMode ? 0 : 240)
       const revealDeadline = timing.inputAt! + (fastMode ? 0 : 330)
+      if (actionDelayMs === 900) {
+        console.log('CARD_PROBE', JSON.stringify({
+          fastMode,
+          responseMs: result.responseAt! - timing.inputAt!,
+          opponentMs: timing.opponentAt! - result.responseAt!,
+        }))
+      }
       expect(timing.heroTableAt! - Math.max(result.responseAt!, heroLandingDeadline)).toBeLessThan(180)
       expect(timing.opponentAt! - Math.max(result.responseAt!, revealDeadline)).toBeLessThan(200)
       expect(timing.nextInputAt!).toBeGreaterThanOrEqual(timing.nextOpponentAt!)

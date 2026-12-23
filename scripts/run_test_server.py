@@ -25,23 +25,33 @@ def output(*args: str, cwd: Path | None = None) -> str:
     return subprocess.check_output(args, cwd=cwd, text=True).strip()
 
 
-def fetch_locked(sfw: str, manifest: Path) -> None:
+def fetch_locked(sfw: str, manifest: Path, *, bounded: bool = False) -> None:
     args = [sfw, "cargo", "fetch", "--locked", "--manifest-path", str(manifest)]
+    if bounded:
+        # GNU timeout signals the whole process group (sfw, Cargo and Git).
+        # Reserve startup time for the offline build and health check.
+        args = ["timeout", "--kill-after=2s", "22s", *args]
     for attempt in range(3):
+        started = time.monotonic()
+        print(f"Starting locked sfw fetch {attempt + 1}/3", file=sys.stderr, flush=True)
         # sfw can print a connection timeout and still return zero. Never
         # continue to the offline build on that signal, even with a warm cache.
         result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         print(result.stdout, file=sys.stderr, end="", flush=True)
+        print(f"Locked sfw fetch returned {result.returncode} in "
+              f"{time.monotonic() - started:.2f}s", file=sys.stderr, flush=True)
         errors = [line for line in result.stdout.splitlines()
                   if "Socket Firewall encountered an unexpected error:" in line]
-        if not errors:
+        timed_out = bounded and result.returncode == 124
+        if not errors and not timed_out:
             result.check_returncode()
             break
         if attempt == 2 or not all("[ETIMEDOUT]" in line for line in errors):
             raise SystemExit("Socket Firewall failed during locked Cargo fetch")
-        print("Retrying locked fetch through sfw after connection timeout", file=sys.stderr)
+        print("Retrying locked fetch through sfw after timeout", file=sys.stderr)
         time.sleep(2 ** attempt)
 
+    print("Checking offline Cargo metadata", file=sys.stderr, flush=True)
     # Resolve the entire locked graph without allowing Cargo network access.
     subprocess.run(
         ["cargo", "metadata", "--offline", "--locked", "--format-version", "1",
@@ -94,7 +104,8 @@ def main() -> None:
         raise SystemExit("Socket Firewall (sfw) is required to fetch Rust dependencies")
     manifest = checkout / "Cargo.toml"
     os.environ.setdefault("CARGO_NET_GIT_FETCH_WITH_CLI", "true")
-    fetch_locked(sfw, manifest)
+    fetch_locked(sfw, manifest, bounded=os.environ.get("RUNNER_OS") == "Linux")
+    print("Starting locked offline server build", file=sys.stderr, flush=True)
 
     environment = os.environ.copy()
     environment["CARGO_NET_OFFLINE"] = "true"
