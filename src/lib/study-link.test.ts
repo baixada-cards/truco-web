@@ -9,7 +9,7 @@ import {
   studySpotAvailability,
   studySpotSolved,
 } from './study-link.ts'
-import { actionCode, grade, matchesBand, position } from './learn.ts'
+import { actionCode, grade, matchesBand, position, reviewSpot } from './learn.ts'
 import type { SessionPayload } from './session-api.ts'
 
 function card(rank: string, suit = 'CLUBS') {
@@ -209,6 +209,7 @@ test('Learn uses the original hand, hides opponent discards and maps scores by r
   })
   const before = position(snapshot)!
   assert.deepEqual(before.history, [33, 13, 26])
+  assert.equal(reviewSpot(before), undefined)
   assert.deepEqual(before.hand, [12, 8, 0])
   snapshot.state.current_hand!.state.completed_rounds[0].plays[1].card = card('A')
   assert.deepEqual(position(snapshot), before)
@@ -239,4 +240,29 @@ test('Learn measures actor match win probability, independently of frequency', (
   assert.equal(grade({ ...row, w: 0 }, 0, 1), undefined)
   row.actions[0].q = NaN
   assert.equal(grade(row, 0, 1), undefined)
+})
+
+test('Learn opens 11–11 at three with no imaginary raise and preserves the actual turn-up', () => {
+  const hand = session({ score: { 0: 11, 1: 11 }, turnupRank: '4', handValue: 3,
+    remaining: [card('5', 'HEARTS'), card('3'), card('4')] })
+  const point = position(hand)!
+  assert.deepEqual(point.history, [])
+  assert.equal(reviewSpot(point), '11x11 v4 mao[5h 3 4]')
+})
+
+test('Learn excludes an unreliable published eleven opening and malformed values', () => {
+  // 20260717-full-225-v1, 11x10-tc8-d1, 3 / J / Q, player 0 to act.
+  const row = { hand: [8,4,3] as [number,number,number], w: 0.005252, actions: [
+    { c: 33, p: 0.003424, q: 0.1338 }, { c: 34, p: 0.996576, q: 0.1063 },
+  ] }
+  assert.equal(grade(row, 33, 5), undefined)
+  assert.equal(grade(row, 34, 5), undefined)
+  row.actions[0].p = 1
+  row.actions[1].p = 0
+  assert.ok(Math.abs(grade(row, 34, 5)!.loss - 1.375) < 1e-10)
+  assert.equal(grade({ ...row, br: { gap: 0.0381, br_value: 0.1445, eq_value: 0.1064, weight: row.w } }, 34, 5), undefined)
+  assert.equal(grade({ ...row, w: Infinity }, 33, 5), undefined)
+  assert.equal(grade(row, 33, NaN), undefined)
+  row.actions[1].c = 33
+  assert.equal(grade(row, 33, 5), undefined)
 })

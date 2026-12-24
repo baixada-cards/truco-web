@@ -112,6 +112,8 @@ import { LiveSessionFailureNote } from './components/live/LiveSessionFailureNote
 import { useRouter } from './i18n/navigation'
 
 import './components/live/LiveArena.css'
+import { LearnFeedback, LearnReview, LastDecision } from './components/live/LearnFeedback'
+import coachStyles from './components/live/LearnFeedback.module.css'
 import { useLearn } from './lib/use-learn.ts'
 import {
   buildLiveSessionPath,
@@ -1213,7 +1215,11 @@ export default function LiveGame() {
     handEndScoreSettleMs,
   })
   const tLearn = useTranslations('Live.roster')
-  const { active: learning, start: startLearning, review, feedback, dismiss } = useLearn(session, STUDY_MANIFEST_URL)
+  const coach = useTranslations('Live.coach')
+  const [reviewing, setReviewing] = useState(false)
+  const { active: learning, start: startLearning, review, decisions, nextHand: clearDecisions } = useLearn(session, STUDY_MANIFEST_URL)
+  const lastDecision = learning ? decisions.at(-1) : undefined
+  const handGraded = Boolean(lastDecision && !session?.publicView.hand_in_progress)
   const [studyManifest, setStudyManifest] = useState<{
     spots: Array<{ score: [number, number]; tc: number; dealer: number }>
   } | null>(null)
@@ -1263,10 +1269,10 @@ export default function LiveGame() {
     const spot = buildStudySpotString(session)
     return spot.ok && studySpotSolved(studyManifest, spot) ? spot.text : null
   }, [session, studyManifest, isBrowserOnline])
-  const studyButton = useMemo(() => studySpotText ? {
+  const studyButton = useMemo(() => !learning && studySpotText ? {
     label: tStudy('button'),
     href: `/${locale}/lab/study?s=${encodeURIComponent(studySpotText)}`,
-  } : null, [studySpotText, locale, tStudy])
+  } : null, [studySpotText, locale, tStudy, learning])
   const [isLoadingProviders, setIsLoadingProviders] = useState(false)
   const [isDealingCards, setIsDealingCards] = useState(false)
   const [heroDealSlotsVisible, setHeroDealSlotsVisible] = useState([true, true, true])
@@ -3898,6 +3904,7 @@ export default function LiveGame() {
         'Dealing the next hand took too long.',
         nextHandAbort,
       )
+      clearDecisions()
       applySessionSnapshot(nextSession, 'next-hand')
     } catch (nextError) {
       if (isEngineTimeoutError(nextError) && await recoverTimedOutMatch(session.matchId, { previousIdleSession: session })) {
@@ -3911,7 +3918,7 @@ export default function LiveGame() {
       actionLockRef.current = false
       dispatchEngineEvent({ type: 'action-settled', actionKind: 'continue-match' })
     }
-  }, [applySessionSnapshot, clearResolvedRoundPreview, devNextViraRank, dispatchEngineEvent, presentSessionFailure, recoverTimedOutMatch, session, showDevControls, actionLockRef])
+  }, [applySessionSnapshot, clearDecisions, clearResolvedRoundPreview, devNextViraRank, dispatchEngineEvent, presentSessionFailure, recoverTimedOutMatch, session, showDevControls, actionLockRef])
 
   useEffect(() => {
     if (isBrowserOnline && opponentOptions().some(isLlmBotKind)) void refreshProviderCatalogs()
@@ -4009,14 +4016,14 @@ export default function LiveGame() {
 
   useEffect(() => {
     if (!session || remoteMatchOffline || sessionFailure || pendingNewMatchRequest || isPending || isAutoStartingHand || isHandEndSequenceRunning || isResolvedRoundPreviewActive) return undefined
-    if (session.publicView.winner != null || session.publicView.hand_in_progress) return undefined
+    if (handGraded || session.publicView.winner != null || session.publicView.hand_in_progress) return undefined
 
     const timeoutId = window.setTimeout(() => {
       void continueMatch()
     }, autoStartDelayMs)
 
     return () => { window.clearTimeout(timeoutId) }
-  }, [autoStartDelayMs, continueMatch, isAutoStartingHand, isHandEndSequenceRunning, isPending, isResolvedRoundPreviewActive, pendingNewMatchRequest, remoteMatchOffline, session, sessionFailure])
+  }, [handGraded, autoStartDelayMs, continueMatch, isAutoStartingHand, isHandEndSequenceRunning, isPending, isResolvedRoundPreviewActive, pendingNewMatchRequest, remoteMatchOffline, session, sessionFailure])
 
   useEffect(() => {
     return () => {
@@ -4753,6 +4760,7 @@ export default function LiveGame() {
     settingsDrawerOpen,
     strengthGuideAvailable,
     gameShortcutsBlocked: Boolean(
+      reviewing ||
       !session ||
       sessionFailure ||
       pendingNewMatchRequest ||
@@ -4787,17 +4795,23 @@ export default function LiveGame() {
         data-testid="live-game-shell"
         data-compact-play={compactPlayMode ? 'true' : 'false'}
       >
-        {feedback && !settingsDrawerOpen && (
-          <div className="learn-feedback" role="status" data-testid="learn-feedback">
-            <div>
-              <strong>{tLearn('learn')}</strong>
-              {typeof feedback === 'string' ? tLearn(feedback) : <>
-                {tLearn('loss', { value: feedback.loss.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}
-                {feedback.mixed && <div>{tLearn('mixed')}</div>}
-              </>}
-            </div>
-            <button type="button" aria-label={tCommon('close')} onClick={dismiss}>×</button>
-          </div>
+        {lastDecision && !settingsDrawerOpen && !strengthGuideOpen && !showLauncherOverlay &&
+          !sessionFailure && !pendingNewMatchRequest && displayedMatchCompleteWinner == null && (
+            <>
+              <LearnFeedback key={lastDecision.id} decision={lastDecision} rail={scorepadRailVisible} />
+              {handGraded && session?.publicView.winner == null && !isHandEndSequenceRunning &&
+                !isResolvedRoundPreviewActive && !isPending && !isAutoStartingHand && (
+                  <div className={coachStyles.end}>
+                    <button type="button" onClick={() => setReviewing(true)}>{coach('review')}</button>
+                    <button type="button" disabled={remoteMatchOffline} onClick={() => void continueMatch()}>
+                      {coach('next')} →
+                    </button>
+                  </div>
+                )}
+            </>
+          )}
+        {reviewing && handGraded && (
+          <LearnReview decisions={decisions} manifestUrl={STUDY_MANIFEST_URL} close={() => setReviewing(false)} />
         )}
         {showDevControls && (
           <LiveDevPanel
@@ -5286,6 +5300,11 @@ export default function LiveGame() {
             botKind={session?.botKind ?? null}
             showStudyLabLink={STUDY_LAB_LINKS_ENABLED}
             studySpotHref={studyButton?.href ?? null}
+            reviewHand={handGraded && lastDecision ? (
+              <button type="button" onClick={() => setReviewing(true)}>
+                {coach('review')} <LastDecision item={lastDecision} />
+              </button>
+            ) : null}
             visibleMatchWinner={displayedMatchCompleteWinner}
             humanPlayer={session?.humanPlayer ?? 0}
             heroScore={matchCompleteOverlayHeroScore}
