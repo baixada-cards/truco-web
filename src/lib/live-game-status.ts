@@ -1,4 +1,5 @@
-import type { BotKind, BotProfile, SessionPayload } from './session-api.ts'
+import { botKindLabel } from './live-bot-selection.ts'
+import type { BotProfile, SessionPayload } from './session-api.ts'
 import { abbreviateLiveMatchId, formatLivePerspective } from './live-session-links.ts'
 
 type Seat = 0 | 1
@@ -22,23 +23,6 @@ export const LIVE_MATCH_LEDGER_STORAGE_KEY = 'truco-live-match-ledger-v1' // git
 export function formatLiveSeatLabel(seat: Seat | null | undefined, humanPlayer: Seat = 0) {
   if (seat == null) return 'None'
   return seat === humanPlayer ? 'You' : 'Them'
-}
-
-function botKindLabel(botKind: BotKind | null | undefined) {
-  switch (botKind) {
-    case 'bento': return 'Augusto'
-    case 'zeca': return 'Dante'
-    case 'lucia': return 'Clara'
-    case 'helena': return 'Helena'
-    case 'solver': return 'The Solution'
-    case 'random': return 'Random'
-    case 'simple': return 'Nico'
-    case 'heuristic': return 'Heuristic'
-    case 'openai': return 'OpenAI'
-    case 'anthropic': return 'Anthropic'
-    case 'openrouter': return 'OpenRouter'
-    default: return 'Unknown'
-  }
 }
 
 function botProfileLabel(botProfile: BotProfile | null | undefined) {

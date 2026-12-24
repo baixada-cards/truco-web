@@ -138,10 +138,10 @@ test('malformed recent match storage is ignored', () => {
   assert.equal(sanitizeRecentLiveMatch(null), null)
 })
 
-test('only Solution games retain practice mode and an opaque checkpoint', () => {
+test('Vega replaces stale opponent labels and retains practice mode and the checkpoint', () => {
   const recent = buildRecentLiveMatch(createSession())!
   assert.deepEqual(sanitizeRecentLiveMatch({ ...recent, learn: true, checkpoint: 'save' }), recent)
-  const practice = { ...recent, botKind: 'solver', learn: true, checkpoint: 'save' }
-  assert.deepEqual(sanitizeRecentLiveMatch(practice), practice)
+  const practice = { ...recent, opponent: 'The Solution', botKind: 'solver', learn: true, checkpoint: 'save' }
+  assert.deepEqual(sanitizeRecentLiveMatch(practice), { ...practice, opponent: 'Vega' })
   assert.equal(sanitizeRecentLiveMatch({ ...practice, checkpoint: 'a'.repeat(65537) })?.checkpoint, undefined)
 })

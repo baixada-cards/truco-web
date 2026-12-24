@@ -18,6 +18,11 @@ export function isPersona(kind: BotKind | null | undefined): kind is Persona {
   return PERSONAS.some(id => id === kind)
 }
 
+// Vega has a portrait like the local rivals, but always plays on the server.
+export function isRival(kind: BotKind | null | undefined): kind is Persona | 'solver' {
+  return kind === 'solver' || isPersona(kind)
+}
+
 const BOT_KIND_IDS = new Set<BotKind>([
   ...PERSONAS,
   'random',
@@ -96,7 +101,7 @@ export function botKindLabel(botKind: BotKind | null | undefined) {
     case 'random': return 'Random'
     case 'simple': return 'Nico'
     case 'heuristic': return 'Heuristic'
-    case 'solver': return 'Solver'
+    case 'solver': return 'Vega'
     case 'openai': return 'OpenAI'
     case 'anthropic': return 'Anthropic'
     case 'openrouter': return 'OpenRouter'

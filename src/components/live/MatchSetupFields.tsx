@@ -12,6 +12,7 @@ import {
   findLlmProviderCatalog,
   isLlmBotKind,
   isLocalOpponent,
+  isRival,
   resolvePreferredLlmModel,
   type DealerChoice,
 } from '../../lib/live-bot-selection'
@@ -103,7 +104,8 @@ export function MatchSetupFields({
   const botProfileText = (profile: BotProfile) => tBot(`profile.${profile}.label`)
   const botProfileDescriptionText = (profile: BotProfile) => tBot(`profile.${profile}.description`)
   const dealerChoiceText = (choice: DealerChoice) => (
-    choice === 'random' ? tCommon('random') : choice === 0 ? tCommon('you') : tCommon('them')
+    choice === 'random' ? tCommon('random') : choice === 0 ? tCommon('you')
+      : isRival(selectedBotKind) ? botKindText(selectedBotKind) : tCommon('them')
   )
   const botKindSummaryText = (kind: BotKind) => {
     if (!isBrowserOnline && !isLocalOpponent(kind)) return tConnection('requiresInternet')

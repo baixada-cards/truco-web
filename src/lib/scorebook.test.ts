@@ -30,6 +30,18 @@ test('persona results are chronological; incomplete and solver challenges do not
   assert.equal(summary.opponents.helena.winRate, null)
 })
 
+test('practice has its own results, streaks and actions, separate from legacy and new challenges', () => {
+  const practice = { ...match('solver', 'win', 2), practice: true }
+  practice.behavior.raises = 2
+  const summary = summarizeScorebook([match('solver', 'loss', 1), practice, match('solver', 'loss', 3)])
+  assert.deepEqual(summary.opponents.solver.lastFive, ['loss', 'loss'])
+  assert.equal(summary.opponents.solver.currentStreak?.count, 2)
+  assert.equal(summary.opponents.solver.behavior.raises, 0)
+  assert.equal(summary.practice.behavior.raises, 2)
+  assert.equal(summary.practice.winRate, 1)
+  assert.equal(summary.overall.winRate, null)
+})
+
 test('rolling chart drops results older than its last ten completed matches', () => {
   const results = Array.from({ length: 11 }, (_, index) => match('bento', index === 0 ? 'loss' : 'win', index))
   const { rolling, bestWinStreak } = summarizeScorebook(results).opponents.bento

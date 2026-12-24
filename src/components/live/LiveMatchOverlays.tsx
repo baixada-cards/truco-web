@@ -16,7 +16,7 @@ import {
   resolvePreferredLlmModel,
 } from '../../lib/live-bot-selection'
 import OpponentRoster, { ResumeButton, type ResumeProps } from './OpponentRoster'
-import { isPersona } from '../../lib/live-bot-selection'
+import { isRival } from '../../lib/live-bot-selection'
 import { LanguagePicker } from './LanguagePicker'
 import { OpponentPortrait } from '../farol/OpponentPortrait'
 
@@ -140,7 +140,8 @@ function CarvedLauncherSetupFields({
   const botProfileText = (profile: BotProfile) => tBot(`profile.${profile}.label`)
   const botProfileDescriptionText = (profile: BotProfile) => tBot(`profile.${profile}.description`)
   const dealerChoiceText = (choice: DealerChoice) => (
-    choice === 'random' ? tCommon('random') : choice === 0 ? tCommon('you') : tCommon('them')
+    choice === 'random' ? tCommon('random') : choice === 0 ? tCommon('you')
+      : isRival(selectedBotKind) ? botKindText(selectedBotKind) : tCommon('them')
   )
   const botKindSummaryText = (kind: BotKind) => {
     if (!isBrowserOnline && !isLocalOpponent(kind)) return tConnection('requiresInternet')
@@ -405,7 +406,7 @@ export function LiveLauncherOverlay({
       data-testid="live-game-launcher-screen"
       aria-hidden={confirming}
     >
-      {(isPersona(setup.selectedBotKind) || setup.selectedBotKind === 'solver') && opponentOptions().includes('bento') ?
+      {isRival(setup.selectedBotKind) && opponentOptions().includes('bento') ?
         <OpponentRoster recent={recent} onResume={onResume} chooseOpponent={chooseOpponent} selected={setup.selectedBotKind} choose={setup.handleBotKindChange}
           dealer={setup.dealerChoice} setDealer={setup.selectNewMatchDealerChoice}
           start={startLauncherMatch} disabled={matchStartDisabled} study={showStudyLabLink}
@@ -455,12 +456,13 @@ export function LiveLauncherOverlay({
 // ---------------------------------------------------------------------------
 
 function Portrait({ kind }: { kind: BotKind | null }) {
-  return isPersona(kind)
+  return isRival(kind)
     ? <img className="match-portrait" src={`/portraits/${kind}.png`} alt="" width="96" height="96" />
     : null
 }
 
 export function LiveMatchCompleteOverlay({
+  practice,
   matchId,
   botKind,
   showStudyLabLink,
@@ -478,6 +480,7 @@ export function LiveMatchCompleteOverlay({
   dismissMatchCompleteOverlay,
 }: {
   matchId?: string
+  practice: boolean
   showStudyLabLink: boolean
   studySpotHref?: string | null
   reviewHand?: ReactNode
@@ -497,6 +500,7 @@ export function LiveMatchCompleteOverlay({
   const tBot = useTranslations('Bot')
   const tCommon = useTranslations('Common')
   const locale = useLocale()
+  const opponent = isRival(botKind) ? tBot(`kind.${botKind}.label`) : tCommon('them').toLowerCase()
   const isVictory = visibleMatchWinner === humanPlayer
   // heroScore/villainScore are already mapped from the human's perspective.
   const youScore = heroScore
@@ -561,7 +565,7 @@ export function LiveMatchCompleteOverlay({
         className="ts-atlas-paper match-result-slab"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="mmc-eyebrow">{t('complete')}</div>
+        <div className="mmc-eyebrow">{t(practice ? 'practiceComplete' : 'complete')}</div>
         <div
           className={`mmc-verdict ${isVictory ? 'is-win' : 'is-loss'}`}
           id="match-complete-title"
@@ -574,7 +578,7 @@ export function LiveMatchCompleteOverlay({
           className="mmc-tally"
           id="match-complete-score"
           role="group"
-          aria-label={t('finalScoreAria', { youScore, themScore })}
+          aria-label={t('finalScoreAria', { youScore, themScore, opponent })}
         >
           <div className="mmc-tally-side">
             <div className="mmc-tally-name">{tCommon('you').toLowerCase()}</div>
@@ -582,11 +586,11 @@ export function LiveMatchCompleteOverlay({
               {youScore}
             </div>
           </div>
-          {isPersona(botKind)
+          {isRival(botKind)
             ? <OpponentPortrait className="match-result-portrait" opponent={botKind} result={isVictory ? 'cracked' : 'glint'} />
             : <div className="mmc-tally-rule" aria-hidden="true" />}
           <div className="mmc-tally-side">
-            <div className="mmc-tally-name">{isPersona(botKind) || botKind === 'solver' ? tBot(`kind.${botKind}.label`) : tCommon('them').toLowerCase()}</div>
+            <div className="mmc-tally-name">{opponent}</div>
             <div className={`mmc-tally-num ${isVictory ? 'is-loser' : 'is-winner'}`}>
               {themScore}
             </div>
@@ -776,16 +780,16 @@ function ReplaceLiveMatchStatus({ status }: { status: LiveReplaceMatchStatus }) 
     >
       <div className="rm-live-bar">
         <div className="rm-live-eyebrow">{t('inProgress')}</div>
-        {!isPersona(status.botKind) && <div className="rm-live-against">{t('against')} <em>{opponent}</em></div>}
+        {!isRival(status.botKind) && <div className="rm-live-against">{t('against')} <em>{opponent}</em></div>}
       </div>
       <div className="rm-live-score">
         <div className="rm-live-side">
           <div className="rm-live-name">{tCommon('you').toLowerCase()}</div>
           <div className={`rm-live-num ${status.youScore > status.themScore ? 'is-ahead' : ''}`}>{status.youScore}</div>
         </div>
-        {isPersona(status.botKind) ? <Portrait kind={status.botKind} /> : <div className="rm-live-rule" aria-hidden="true" />}
+        {isRival(status.botKind) ? <Portrait kind={status.botKind} /> : <div className="rm-live-rule" aria-hidden="true" />}
         <div className="rm-live-side">
-          <div className="rm-live-name">{isPersona(status.botKind) ? opponent : tCommon('them').toLowerCase()}</div>
+          <div className="rm-live-name">{isRival(status.botKind) ? opponent : tCommon('them').toLowerCase()}</div>
           <div className={`rm-live-num ${status.themScore > status.youScore ? 'is-ahead' : ''}`}>{status.themScore}</div>
         </div>
       </div>
@@ -830,7 +834,8 @@ function ReplaceMatchSetupFields({
   const botProfileText = (profile: BotProfile) => tBot(`profile.${profile}.label`)
   const botProfileDescriptionText = (profile: BotProfile) => tBot(`profile.${profile}.description`)
   const dealerChoiceText = (choice: DealerChoice) => (
-    choice === 'random' ? tCommon('random') : choice === 0 ? tCommon('you') : tCommon('them')
+    choice === 'random' ? tCommon('random') : choice === 0 ? tCommon('you')
+      : isRival(selectedBotKind) ? botKindText(selectedBotKind) : tCommon('them')
   )
   const botKindSummaryText = (kind: BotKind) => {
     if (!isBrowserOnline && !isLocalOpponent(kind)) return tConnection('requiresInternet')

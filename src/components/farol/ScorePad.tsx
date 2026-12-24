@@ -215,7 +215,7 @@ export function ScorePad({
             {marks.villain === 'underline' && <InkUnderline />}
             <span
               className="scorepad-digit score-number"
-              aria-label={tTable('themScoreAria', { score: villain })}
+              aria-label={tTable('themScoreAria', { opponent: opponentName ?? tCommon('them'), score: villain })}
               data-score-display-style="farol"
               ref={(node) => {
                 if (scoreDataActive && scoreNumberRefs) scoreNumberRefs.current.villain = node

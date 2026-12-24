@@ -247,7 +247,7 @@ function Playback({ match, locale, opponent, t, frames, initialIndex }: Props & 
     <div className={styles.stage}>
       <div className={styles.compactScore}>{playerScore}</div>
       <div className={styles.portrait}>
-        {match.opponent && match.opponent !== 'solver' && <OpponentPortrait opponent={match.opponent}
+        {match.opponent && <OpponentPortrait opponent={match.opponent}
           result={finished ? match.outcome === 'win' ? 'cracked' : 'glint' : undefined} animate={animate} className={styles.medallion} />}
         <span>{opponent}</span>
       </div>

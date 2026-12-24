@@ -23,16 +23,18 @@ function getCardLayoutId(cardId: string) {
 // ---------------------------------------------------------------------------
 
 export function LiveVillainHand({
+  opponentName,
   visibleOpponentSlots,
   opponentSlotRefs,
   deckSystem,
 }: {
+  opponentName: string
   visibleOpponentSlots: boolean[]
   opponentSlotRefs: MutableRefObject<(HTMLDivElement | null)[]>
   deckSystem: DeckSystem
 }) {
   return (
-    <section className="live-arena__player-zone live-arena__villain" aria-label="Them">
+    <section className="live-arena__player-zone live-arena__villain" aria-label={opponentName}>
       <div className="live-arena__player-hand-wrap">
         <div className="hand-row" data-testid="opponent-hand-row">
           <div className="hand opponent-hand">
