@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type Dispatch,
+  type RefObject,
   type SetStateAction,
 } from 'react'
 
@@ -65,6 +66,7 @@ export type LiveShortcutsContext = {
 // ---------------------------------------------------------------------------
 
 export type LiveShortcutsState = {
+  railRef: RefObject<HTMLDivElement>
   keyboardActive: boolean
   selection: number | null
   previewDown: boolean
@@ -88,13 +90,19 @@ export type LiveShortcutsState = {
  *   reads the latest values via a ref on every keydown event.
  */
 export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState {
+  const railRef = useRef<HTMLDivElement>(null)
+  const [railActive, setRailActive] = useState(false)
   const [keyboardActive, setKeyboardActive] = useState(false)
   const [shiftHeld, setShiftHeld] = useState(false)
   const [choice, setChoice] = useState<{ hand: string | null; id: string } | null>(null)
   const occupied = ctx.heroCardSlots.flatMap((slot, i) => slot.cardId ? [i] : [])
   const chosen = choice?.hand === ctx.handKey ? ctx.heroCardSlots.findIndex(slot => slot.cardId === choice.id) : -1
   const selected = chosen >= 0 ? chosen : occupied.includes(1) ? 1 : occupied[0]
-  const navigation = Boolean(ctx.shortcuts.play_selected || ctx.shortcuts.play_primary || ctx.shortcuts.hide_selected || ctx.shortcuts.hide_primary)
+  const navigation = Boolean(ctx.shortcuts.confirm_alternate || ctx.shortcuts.play_selected || ctx.shortcuts.play_primary || ctx.shortcuts.hide_selected || ctx.shortcuts.hide_primary)
+  useEffect(() => {
+    setRailActive(false)
+  }, [ctx.handKey, ctx.heroIsResponder, ctx.humanElevenDecisionPending, ctx.gameShortcutsBlocked, ctx.canAct])
+
   const [shortcutCaptureAction, setShortcutCaptureAction] = useState<LiveShortcutAction | null>(null)
   const [shortcutSheetOpen, setShortcutSheetOpen] = useState(false)
   const sheetOpenRef = useRef(shortcutSheetOpen)
@@ -106,7 +114,7 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
 
   // Keep a ref so the keydown handler always sees current values without
   // needing to be re-registered every render.
-  const current = { ...ctx, selected, occupied, keyboardActive, navigation }
+  const current = { ...ctx, selected, occupied, keyboardActive, navigation, railActive }
   const ctxRef = useRef(current)
   ctxRef.current = current
 
@@ -177,8 +185,9 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
         const binding = getLiveShortcutAction(c.shortcuts, shortcutKey, answering)
         const unshifted = !binding && event.shiftKey
           ? getLiveShortcutAction(c.shortcuts, shortcutKey.slice(6)) : null
-        const shortcutAction = binding ?? (unshifted === 'select_left' || unshifted === 'select_right' ||
-          unshifted === 'arrow_left' || unshifted === 'arrow_right' ? unshifted : null)
+        const shiftedMove = unshifted === 'select_left' || unshifted === 'select_right' ||
+          unshifted === 'arrow_left' || unshifted === 'arrow_right' ? unshifted : null
+        const shortcutAction = binding === 'confirm_alternate' ? 'play_primary' : binding ?? shiftedMove
         if (shortcutAction) setKeyboardActive(true)
         if (shortcutAction === 'toggle_shortcuts') {
           event.preventDefault()
@@ -188,6 +197,43 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
         }
         // Leave Tab and Escape to the modal, never dispatch a play through it.
         if (sheetOpenRef.current) return
+        // Let the guide own confirmation even when its close button has focus.
+        // Other explicit bindings, including a reassigned Tab, still work.
+        if (c.guideOpen && (event.key === ' ' || event.key === 'Enter')) return
+        // Use the actual enabled buttons in display order. Focus is the selection,
+        // so Space and pointer clicks go through the same action and locking path.
+        const enterRail = shortcutAction === 'select_down' || shortcutAction === 'arrow_down'
+        const leaveRail = shortcutAction === 'select_up' || shortcutAction === 'arrow_up'
+        const previous = shortcutAction === 'select_left' || shortcutAction === 'arrow_left'
+        const next = shortcutAction === 'select_right' || shortcutAction === 'arrow_right'
+        if (c.navigation && (enterRail || leaveRail || answering || c.railActive) &&
+            (enterRail || leaveRail || previous || next || shortcutAction === 'play_primary')) {
+          event.preventDefault()
+          if (!c.canAct) return
+          const buttons = Array.from(railRef.current?.querySelectorAll<HTMLButtonElement>('[data-rail-action]:enabled') ?? [])
+          if (!buttons.length) return
+          setKeyboardActive(true)
+          if (leaveRail && !answering) {
+            buttons.find(button => button === activeElement)?.blur()
+            setRailActive(false)
+            return
+          }
+          const focused = buttons.findIndex(button => button === activeElement)
+          const start = Math.max(0, buttons.findIndex(button => button.dataset.response === 'accept_raise'))
+          if (shortcutAction === 'play_primary') {
+            const button = focused >= 0 ? buttons[focused] : answering ? buttons[start] : null
+            button?.click()
+            button?.blur()
+            setRailActive(false)
+            return
+          }
+          const index = focused >= 0 ? focused : start
+          const entering = enterRail && !answering && !c.railActive
+          const step = entering ? 0 : previous || leaveRail ? -1 : 1
+          buttons[(index + step + buttons.length) % buttons.length].focus({ preventScroll: true })
+          setRailActive(true)
+          return
+        }
         if (shortcutAction) {
           if (shortcutAction === 'toggle_strength_guide') {
             if (c.strengthGuideAvailable) {
@@ -249,7 +295,7 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
 
     }
 
-    // The previously clicked card may still have focus. A bound Space
+    // The previously clicked card may still have focus. Confirmation
     // belongs to the current selection, before a card's own key handler.
     const captureTableKey = (event: KeyboardEvent) => {
       if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"]')) return
@@ -262,6 +308,8 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
         event.preventDefault()
         event.stopPropagation()
         if (c.keyboardActive && c.navigation) {
+          railRef.current?.querySelector<HTMLButtonElement>('[data-rail-action]:focus')?.blur()
+          setRailActive(false)
           setKeyboardActive(false)
           setChoice(null)
           setShiftHeld(false)
@@ -269,9 +317,10 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
         return
       }
       const c = ctxRef.current
-      if (event.key !== ' ' || event.ctrlKey || event.metaKey || event.altKey || !c.shortcutsEnabled || c.gameShortcutsBlocked || sheetOpenRef.current) return
+      if ((event.key !== ' ' && event.key !== 'Enter') || event.ctrlKey || event.metaKey || event.altKey || !c.shortcutsEnabled || c.gameShortcutsBlocked || c.guideOpen || sheetOpenRef.current) return
       if (event.repeat) {
-        if (getLiveShortcutAction(c.shortcuts, event.shiftKey ? 'Shift+Space' : 'Space')) event.preventDefault()
+        const key = getLiveShortcutFromKeyboardEvent(event)
+        if (key && getLiveShortcutAction(c.shortcuts, key)) event.preventDefault()
         return
       }
       handleKeyDown(event)
@@ -282,6 +331,8 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
     }
     const pointer = (event: PointerEvent) => {
       if (event.type === 'pointermove' && !event.movementX && !event.movementY) return
+      if (ctxRef.current.railActive) railRef.current?.querySelector<HTMLButtonElement>('[data-rail-action]:focus')?.blur()
+      setRailActive(false)
       setKeyboardActive(false)
       setShiftHeld(false)
       const target = event.target instanceof Element ? event.target.closest('[data-hand-card]') : null
@@ -312,8 +363,9 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
   // -------------------------------------------------------------------------
 
   return {
+    railRef,
     keyboardActive,
-    selection: keyboardActive && navigation && ctx.shortcutsEnabled && !ctx.gameShortcutsBlocked &&
+    selection: !railActive && keyboardActive && navigation && ctx.shortcutsEnabled && !ctx.gameShortcutsBlocked &&
       !ctx.isDealingCards && !ctx.heroIsResponder && !ctx.humanElevenDecisionPending && !shortcutSheetOpen ? selected ?? null : null,
     previewDown: shiftHeld && Boolean(ctx.heroCardSlots[selected]?.canPlayFaceDown),
     shortcutSheetOpen,

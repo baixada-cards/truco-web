@@ -1,4 +1,9 @@
 export type LiveShortcutAction =
+  | 'select_up'
+  | 'select_down'
+  | 'arrow_up'
+  | 'arrow_down'
+  | 'confirm_alternate'
   | 'select_left'
   | 'select_right'
   | 'arrow_left'
@@ -22,6 +27,11 @@ export type LiveShortcutAction =
 export type LiveShortcutMap = Record<LiveShortcutAction, string>
 
 export const CLASSIC_SHORTCUTS: LiveShortcutMap = {
+  select_up: '',
+  select_down: '',
+  arrow_up: '',
+  arrow_down: '',
+  confirm_alternate: '',
   select_left: '',
   select_right: '',
   arrow_left: '',
@@ -49,19 +59,27 @@ export const DEFAULT_LIVE_SHORTCUTS: LiveShortcutMap = {
   select_right: 'D',
   arrow_left: 'ArrowLeft',
   arrow_right: 'ArrowRight',
-  play_selected: 'W',
-  hide_selected: 'S',
+  select_up: 'W',
+  select_down: 'S',
+  arrow_up: 'ArrowUp',
+  arrow_down: 'ArrowDown',
+  confirm_alternate: 'Enter',
   play_primary: 'Space',
   hide_primary: 'Shift+Space',
   hide_card_1: 'Shift+1',
   hide_card_2: 'Shift+2',
   hide_card_3: 'Shift+3',
-  raise_stake: 'R',
-  accept_raise: 'Space',
-  decline_raise: 'F',
+  raise_stake: '',
+  accept_raise: '',
+  decline_raise: '',
 }
 
 export const LIVE_SHORTCUT_ACTIONS: LiveShortcutAction[] = [
+  'select_up',
+  'select_down',
+  'arrow_up',
+  'arrow_down',
+  'confirm_alternate',
   'select_left',
   'select_right',
   'arrow_left',
@@ -84,6 +102,11 @@ export const LIVE_SHORTCUT_ACTIONS: LiveShortcutAction[] = [
 ]
 
 export const LIVE_SHORTCUT_LABELS: Record<LiveShortcutAction, string> = {
+  select_up: 'Move up',
+  select_down: 'Move down',
+  arrow_up: 'Move up (alternate)',
+  arrow_down: 'Move down (alternate)',
+  confirm_alternate: 'Confirm (alternate)',
   select_left: 'Select left',
   select_right: 'Select right',
   arrow_left: 'Select left (alternate)',
@@ -163,8 +186,21 @@ export function sanitizeLiveShortcutMap(value: unknown): LiveShortcutMap {
       stored.every(action => source[action] === CLASSIC_SHORTCUTS[action]))) {
     return buildDefaultLiveShortcutMap()
   }
-  const result = { ...(old ? CLASSIC_SHORTCUTS : DEFAULT_LIVE_SHORTCUTS) }
+  // Previously saved Standard layouts had direct stake keys. Keep unrelated edits.
+  const previousStandard = !old && source.raise_stake === 'R' &&
+    source.accept_raise === 'Space' && source.decline_raise === 'F'
+  const savedClassic = source.select_up === undefined && !source.play_primary && !source.select_left && !source.select_right
+  const result = { ...(old || savedClassic ? CLASSIC_SHORTCUTS : DEFAULT_LIVE_SHORTCUTS) }
   for (const action of stored) result[action] = normalizeLiveShortcutKey(source[action]!)
+  if (!old && source.select_up === undefined) {
+    if (source.play_selected === 'W') result.play_selected = ''
+    if (source.hide_selected === 'S') result.hide_selected = ''
+  }
+  if (previousStandard) {
+    result.raise_stake = ''
+    result.accept_raise = ''
+    result.decline_raise = ''
+  }
   for (const action of LIVE_SHORTCUT_ACTIONS) {
     if (!stored.includes(action) && stored.some(other => result[other] === result[action] && !canShare(action, other))) {
       result[action] = ''

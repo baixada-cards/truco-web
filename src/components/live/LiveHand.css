@@ -300,7 +300,7 @@
   filter: brightness(0.95);
 }
 
-.hand.player-hand .card.is-playable:hover {
+.hand.player-hand:not([data-keyboard]) .card.is-playable:hover {
   box-shadow:
     0 16px 28px rgba(0, 0, 0, 0.45),
     0 6px 10px rgba(0, 0, 0, 0.35),
@@ -328,6 +328,11 @@
 .hand.player-hand .card:focus-visible {
   outline: 3px solid #ffe7ac;
   outline-offset: 4px;
+}
+
+/* A previously focused card can differ from the keyboard selection. */
+.hand.player-hand[data-keyboard] .card:focus-visible {
+  outline: none;
 }
 
 .card-ref .card-face {
@@ -399,7 +404,7 @@
   border-radius: 12px;
 }
 
-.live-arena .hand.player-hand .card.is-playable:hover {
+.live-arena .hand.player-hand:not([data-keyboard]) .card.is-playable:hover {
   transform: translateY(-6px);
   box-shadow:
     0 22px 36px rgba(0, 0, 0, 0.52),

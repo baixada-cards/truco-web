@@ -2,6 +2,7 @@
 
 import { useSearchParams } from 'next/navigation'
 import { playArrival } from '../../arrival/launch'
+import { menuDirection } from '../../lib/game-navigation'
 import { FrenchCard } from '../farol/FrenchCard'
 import { useEffect, useRef, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
@@ -178,8 +179,13 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
         <>
           <p className="rival-hint">{t('tapPortrait')}</p>
           <div className="rival-stage" onKeyDown={event => {
-            if (event.key === 'ArrowLeft') move(-1)
-            if (event.key === 'ArrowRight') move(1)
+            if (event.ctrlKey || event.altKey || event.metaKey || event.nativeEvent.isComposing) return
+            const direction = menuDirection(event.key)
+            if (direction === 'left' || direction === 'right') {
+              event.preventDefault()
+              move(direction === 'left' ? -1 : 1)
+              event.currentTarget.querySelector<HTMLButtonElement>('.rival-hero')?.focus()
+            }
           }} onPointerDown={event => {
             swipe.current = event.clientX
             if (event.target instanceof Element) event.target.setPointerCapture(event.pointerId)
@@ -194,7 +200,7 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
             if (event.detail && swipe.current === null) event.stopPropagation()
           }}>
             <button type="button" aria-label={t('previousRival')} disabled={index <= 0} onClick={() => move(-1)}>‹</button>
-            <button type="button" className="rival-hero" aria-label={launcher('startAria')}
+            <button type="button" autoFocus data-menu-start="" className="rival-hero" aria-label={launcher('startAria')}
               data-testid="live-game-launcher-start-button" disabled={disabled} onClick={() => void start(false)}>
               <img src={`/portraits/${selected}.png`} alt="" draggable={false} width="180" height="180" />
               <span>{label}</span>
@@ -235,7 +241,7 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
         </select>
       </label>}
       {solved && <div className="roster-start">
-        <button type="button" className="paper-action" aria-label={learning ? t('practice') : launcher('startAria')} data-testid="live-game-launcher-start-button" disabled={disabled || solved !== (selected === 'solver')} onClick={() => void start(learning)}>
+        <button type="button" autoFocus data-menu-start="" className="paper-action" aria-label={learning ? t('practice') : launcher('startAria')} data-testid="live-game-launcher-start-button" disabled={disabled || solved !== (selected === 'solver')} onClick={() => void start(learning)}>
           {learning ? t('practice') : launcher('start')}
         </button>
       </div>}

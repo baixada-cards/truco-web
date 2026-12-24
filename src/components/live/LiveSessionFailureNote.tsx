@@ -129,7 +129,7 @@ export function LiveSessionFailureNote({
       aria-labelledby="live-session-failure-title"
       data-testid="live-session-failure"
     >
-      <div className="fsfn-note paper">
+      <div data-game-menu="" className="fsfn-note paper">
         <div className="fsfn-note__folio">
           <span>{label}</span>
           <span>{failure.status ? t('note.statusFolio', { status: failure.status }) : t('note.serviceFolio')}</span>

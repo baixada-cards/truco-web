@@ -2472,6 +2472,33 @@ button.ft-stake {
   filter: drop-shadow(0 10px 6px #16070080);
   z-index: 3;
 }
+
+/* The manilha glow describes strength. Switch the frame and pointer instantly,
+   even while the previous card is still settling into the fan. */
+.ft-hero-hand [data-selected] .card.is-playable::before,
+.ft-hero-hand [data-selected] .card.is-playable::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.ft-hero-hand [data-selected] .card.is-playable::before {
+  inset: -4px;
+  border: 2px solid #ffda79;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 2px #472106, 0 0 0 1px #371805;
+}
+
+.ft-hero-hand [data-selected] .card.is-playable::after {
+  left: 50%;
+  bottom: -17px;
+  transform: translateX(-50%);
+  border-inline: 8px solid transparent;
+  border-bottom: 8px solid #ffda79;
+  filter: drop-shadow(0 1px 2px #180900);
+}
+
 .live-arena .ft-root .ft-hero-hand .hand[data-keyboard] > div[data-preview-down] {
   transform: translateY(-16px) perspective(640px) rotateY(-24deg);
 }

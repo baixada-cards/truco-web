@@ -1,6 +1,6 @@
 'use client'
 
-import { useId } from 'react'
+import { useId, type Ref } from 'react'
 import { useTranslations } from 'next-intl'
 import type { DecisionChoice } from '../../lib/live-decision'
 import type { LiveShortcutMap } from '../../lib/live-keyboard-shortcuts'
@@ -29,6 +29,7 @@ function DecisionStrip({ choices, shortcuts, disabled, onAct }: {
             key={action.type}
             type="button"
             disabled={disabled}
+            data-rail-action=""
             data-response={shortcut}
             aria-label={label}
             aria-keyshortcuts={key || undefined}
@@ -36,6 +37,9 @@ function DecisionStrip({ choices, shortcuts, disabled, onAct }: {
             onClick={() => onAct(action)}
           >
             {key && <kbd aria-hidden="true">{key}</kbd>}
+            {shortcuts?.play_primary && !shortcuts.accept_raise && (
+              <kbd className="td-confirm" aria-hidden="true">{shortcuts.play_primary}</kbd>
+            )}
             <span className="td-decision-title">
               {label}
               <small id={description}>{t(consequence, { stake: points })}</small>
@@ -48,6 +52,7 @@ function DecisionStrip({ choices, shortcuts, disabled, onAct }: {
 }
 
 export function FarolActionRail({
+  railRef,
   keyboardActive,
   finished,
   responses,
@@ -67,6 +72,7 @@ export function FarolActionRail({
 }: {
   faceDownMode: boolean
   onToggleFaceDown: (() => void) | null
+  railRef: Ref<HTMLDivElement>
   keyboardActive: boolean
   finished: { mainMenu: () => void; viewResult: () => void } | null
   responses: DecisionChoice[] | null
@@ -88,6 +94,7 @@ export function FarolActionRail({
   const result = useTranslations('Live.result')
   return (
     <div
+      ref={railRef}
       data-keyboard={keyboardActive || undefined}
       className="td-rail"
       data-testid="live-decision-panel"
@@ -104,7 +111,7 @@ export function FarolActionRail({
       )}
       <div className={responses ? 'td-rail-inner is-answering' : 'td-rail-inner'}>
         {finished ? (
-          <div className="td-finished">
+          <div data-game-menu="" className="td-finished">
             <button type="button" onClick={finished.mainMenu}><span aria-hidden="true">← </span>{menu('mainMenu')}</button>
             <button type="button" autoFocus onClick={finished.viewResult}>{result('view')}</button>
           </div>
@@ -114,6 +121,7 @@ export function FarolActionRail({
           <div className="td-rail-section td-rail-section-left">
             {raiseAction && (
               <button type="button"
+                data-rail-action=""
                 className="td-rail-slot td-rail-slot-legal"
                 disabled={disabled}
                 onClick={() => onAct(raiseAction)}>
@@ -125,7 +133,7 @@ export function FarolActionRail({
             )}
             {!disabled && onToggleFaceDown && (
               <div className="td-hide" data-testid="face-down-control">
-                <button type="button" aria-pressed={faceDownMode} className="td-rail-slot td-hide-toggle"
+                <button type="button" data-rail-action="" aria-pressed={faceDownMode} className="td-rail-slot td-hide-toggle"
                   title={faceDownMode ? t('cancelHide') : t('pullToHide')}
                   onClick={onToggleFaceDown}>
                   <span className="td-hide-back" aria-hidden="true">{faceDownMode ? '×' : '◇'}</span>
@@ -139,6 +147,7 @@ export function FarolActionRail({
           {!finished && !responses && (
             <button
               type="button"
+              data-rail-action=""
               className="td-rail-fold"
               title={t('foldTitle')}
               aria-label={t('foldTitle')}
