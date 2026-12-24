@@ -1,4 +1,5 @@
 import './film.css'
+import { navigateGameMenu } from '../lib/game-navigation'
 
 const translations = {
   en: { name: 'The Arrival', call: 'TRUCO!', raise: 'SIX!', fold: 'I fold.', title: 'THE SOLUTION',
@@ -41,7 +42,10 @@ export function playArrival() {
   }
   skip.onclick = close
   // Keep the same Escape press from also dismissing the settings drawer.
-  dialog.onkeydown = event => event.stopPropagation()
+  dialog.onkeydown = event => {
+    navigateGameMenu(dialog, event)
+    event.stopPropagation()
+  }
   dialog.oncancel = close
   window.addEventListener('pagehide', close, options)
   document.body.append(dialog)

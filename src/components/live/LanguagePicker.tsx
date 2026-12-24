@@ -73,6 +73,8 @@ export function LanguagePicker({
   }
 
   function handleTriggerKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    // In a game menu, vertical keys move past the closed language picker.
+    if (variant !== 'guide' && !open) return
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       openMenuAt(event.key === 'ArrowUp' ? LOCALE_OPTIONS.length - 1 : 0)

@@ -23,8 +23,9 @@ export function ShortcutSheet({ shortcuts, immediate, onClose }: {
     return () => dialog.close()
   }, [])
 
+  const arrows: Record<string, string> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' }
   const key = (action: LiveShortcutAction) => shortcuts[action]
-    ? <kbd>{shortcuts[action] === 'ArrowLeft' ? '←' : shortcuts[action] === 'ArrowRight' ? '→' : shortcuts[action]}</kbd>
+    ? <kbd>{arrows[shortcuts[action]] ?? shortcuts[action]}</kbd>
     : <span aria-label={t('unassigned')}>—</span>
   const pair = (action: LiveShortcutAction, alternate: LiveShortcutAction) =>
     (shortcuts[action] || shortcuts[alternate]) && (
@@ -59,7 +60,10 @@ export function ShortcutSheet({ shortcuts, immediate, onClose }: {
             <dl>
               {pair('select_left', 'arrow_left')}
               {pair('select_right', 'arrow_right')}
-              {pair('play_selected', 'play_primary')}
+              {pair('select_up', 'arrow_up')}
+              {pair('select_down', 'arrow_down')}
+              {pair('play_primary', 'confirm_alternate')}
+              {shortcuts.play_selected && row('play_selected')}
               {pair('hide_selected', 'hide_primary')}
             </dl>
             {shortcuts.hide_primary === 'Shift+Space' && <p>{t('preview')}</p>}
@@ -83,18 +87,20 @@ export function ShortcutSheet({ shortcuts, immediate, onClose }: {
             </tr>
           </tbody>
         </table>
-        <dl>
-          {row('raise_stake')}
-          {row('accept_raise')}
-          {row('decline_raise', live('actions.foldTitle'))}
-        </dl>
+        {shortcuts.select_up && shortcuts.select_down && (
+          <p>{t('navigate', { up: shortcuts.select_up, down: shortcuts.select_down })}</p>
+        )}
+        {(shortcuts.raise_stake || shortcuts.accept_raise || shortcuts.decline_raise) && (
+          <dl>
+            {shortcuts.raise_stake && row('raise_stake')}
+            {shortcuts.accept_raise && row('accept_raise')}
+            {shortcuts.decline_raise && row('decline_raise', live('actions.foldTitle'))}
+          </dl>
+        )}
         <dl>
           {row('toggle_strength_guide', live('strengthGuide.title'))}
           {row('toggle_shortcuts')}
           <div className="sheet-row"><dt>{common('close')}</dt><dd><kbd>Esc</kbd></dd></div>
-        </dl>
-        <dl>
-          <div className="sheet-row"><dt>{live('result.rematch')}</dt><dd><kbd>Enter</kbd></dd></div>
         </dl>
         <footer>{t('customize')}</footer>
       </div>

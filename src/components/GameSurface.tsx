@@ -1,6 +1,8 @@
 'use client'
 
-import type { ReactNode, SyntheticEvent } from 'react'
+import { useEffect, useRef, type ReactNode, type SyntheticEvent } from 'react'
+
+import { navigateGameMenu } from '../lib/game-navigation'
 
 // Let card and stake handlers run first, including inside React portals.
 function preventBrowserAction(event: SyntheticEvent) {
@@ -9,8 +11,16 @@ function preventBrowserAction(event: SyntheticEvent) {
 }
 
 export default function GameSurface({ children }: { children: ReactNode }) {
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const surface = root.current!
+    const navigate = (event: KeyboardEvent) => navigateGameMenu(surface, event)
+    document.addEventListener('keydown', navigate)
+    return () => document.removeEventListener('keydown', navigate)
+  }, [])
+
   return (
-    <div className="game-surface" onContextMenu={preventBrowserAction} onDragStart={preventBrowserAction}>
+    <div ref={root} className="game-surface" onContextMenu={preventBrowserAction} onDragStart={preventBrowserAction}>
       {children}
     </div>
   )
