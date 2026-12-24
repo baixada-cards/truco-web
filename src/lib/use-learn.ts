@@ -1,11 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SessionAction, SessionPayload } from './session-api.ts'
 import type { ChartNode } from './study-data.ts'
-import { actionCode, grade, matchesBand, position, type Spot } from './learn.ts'
+import { actionCode, grade, matchesBand, position, reviewSpot, type Spot } from './learn.ts'
 import { resolveStudyAssetUrl } from './study-assets.ts'
 
 type WindowData = { nodes: ChartNode[]; threshold: number }
-type Feedback = NonNullable<ReturnType<typeof grade>> | 'missing' | 'pending' | 'forced'
+type Estimate = { loss: number; frequency: number; win: number }
+export type Decision = {
+  id: number
+  action: SessionAction['type']
+  card?: string
+  analysis: Estimate | 'missing' | 'pending' | 'forced' | 'uncertain'
+  spot?: string
+  code?: number
+}
+
+export function focusDecision(decisions: Decision[]) {
+  let index = 0
+  let highest = -1
+  decisions.forEach(({ analysis, spot }, i) => {
+    if (spot && typeof analysis === 'object' && analysis.loss > highest) {
+      index = i
+      highest = analysis.loss
+    }
+  })
+  return index
+}
 
 function readChart(url: string, point: NonNullable<ReturnType<typeof position>>) {
   return new Promise<WindowData | null>(resolve => {
@@ -24,7 +44,7 @@ export function useLearn(session: SessionPayload | null, manifestUrl: string) {
   const [match, setMatch] = useState<string | null>(() => {
     try { return sessionStorage.getItem('truco-practice') } catch { return null }
   })
-  const [feedback, setFeedback] = useState<Feedback>()
+  const [decisions, setDecisions] = useState<Decision[]>([])
   const active = session?.botKind === 'solver' && session.matchId === match
   const seq = useRef(0)
   const raise = useRef<{ key: string; at: number } | null>(null)
@@ -37,7 +57,7 @@ export function useLearn(session: SessionPayload | null, manifestUrl: string) {
       if (id) sessionStorage.setItem('truco-practice', id)
       else sessionStorage.removeItem('truco-practice')
     } catch { /* Storage is optional during a live game. */ }
-    setFeedback(undefined)
+    setDecisions([])
     raise.current = null
     cache.current = null
     manifest.current = null
@@ -72,29 +92,42 @@ export function useLearn(session: SessionPayload | null, manifestUrl: string) {
 
   const review = useCallback((action: SessionAction) => {
     if (!active) return
-    const ticket = ++seq.current
-    if (session.legalActions.length === 1 && action.type !== 'concede_hand') {
-      setFeedback('forced')
-      return
-    }
-    const entry = lookup(session)
+    const id = ++seq.current
+    const card = 'card_id' in action && session.playerView.hand?.hand.find(c => c.id === action.card_id)
+    const suits: Record<string, string> = { HEARTS: '♥', DIAMONDS: '♦', CLUBS: '♣', SPADES: '♠' }
+    const move = { id, action: action.type, card: card ? card.rank + suits[card.suit] : undefined }
     const code = actionCode(session, action)
-    if (!entry || code === undefined) {
-      setFeedback('missing')
+    const entry = lookup(session)
+    if (entry && (code === 27 || code === 31)) {
+      raise.current = { key: entry.key, at: entry.point.playCount }
+    }
+    const forced = session.legalActions.length === 1 && action.type !== 'concede_hand'
+    if (forced || !entry || code === undefined) {
+      setDecisions(list => [...list, { ...move, analysis: forced ? 'forced' : 'missing' }])
       return
     }
-    const { point, key, data } = entry
-    if (code === 27 || code === 31) raise.current = { key, at: point.playCount }
-    setFeedback('pending')
+    const { point, data } = entry
+    const spot = reviewSpot(point)
+    setDecisions(list => [...list, { ...move, code, spot, analysis: 'pending' }])
+    // Results may arrive out of order. Update only the matching decision,
+    // even if it is no longer the most recent play or the hand has ended.
     void data.then(chart => {
-      if (ticket !== seq.current) return
-      const node = chart?.nodes.find(n => n.history.join() === point.history.join())
-      setFeedback(chart && node ? grade(node.rows[0], code, chart.threshold) ?? 'missing' : 'missing')
+      const row = chart?.nodes.find(n => n.history.join() === point.history.join())?.rows[0]
+      const choice = row?.actions.find(a => a.c === code)
+      // A lone exported action cannot establish the cost of a choice
+      // when the player had other moves in the live game.
+      const value = chart && row && row.actions.length > 1 && grade(row, code, chart.threshold)
+      const analysis: Decision['analysis'] = !choice ? 'missing' : !value ? 'uncertain' : {
+        loss: value.loss, frequency: choice.p, win: (1 + choice.q) * 50,
+      }
+      setDecisions(list => list.map(item => item.id === id ? { ...item, analysis } : item))
     })
   }, [active, session, lookup])
 
-  return { active, start, review, feedback: active ? feedback : undefined, dismiss: () => {
-    seq.current++
-    setFeedback(undefined)
-  } }
+  const nextHand = useCallback(() => {
+    setDecisions([])
+    raise.current = null
+    cache.current = null
+  }, [])
+  return { active, start, review, decisions, nextHand }
 }

@@ -290,8 +290,12 @@ interface DraftEntry {
   locked: boolean
 }
 
-export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
+export default function StudyLab({ manifestUrl, review }: {
+  manifestUrl: string
+  review?: { spot: string; code: number; reset: () => void }
+}) {
   const locale = useLocale()
+  const coach = useTranslations('Live.coach')
   const tMatch = useTranslations('Live.newMatch')
   const t = useTranslations('Study.lab')
   const tt = useTranslations('Study.terms')
@@ -307,7 +311,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
     setTourOpen(true)
   }
   useEffect(() => {
-    if (typeof window === 'undefined') return
+    if (review || typeof window === 'undefined') return
     const params = new URLSearchParams(window.location.search)
     const requested = params.get('tour')
     const forced = requested === '1' || requested === 'full'
@@ -322,7 +326,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
     if (!forced && (seen || params.get('s'))) return
     const t = window.setTimeout(() => openTour(requested === 'full' ? 'full' : 'quick'), forced ? 200 : 900)
     return () => window.clearTimeout(t)
-  }, [])
+  }, [review])
   const closeTour = () => {
     setTourOpen(false)
     try {
@@ -445,12 +449,13 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
   // engine service; without it the seeded match falls back to the heuristic.
   const [solverBotEnabled, setSolverBotEnabled] = useState(false)
   useEffect(() => {
+    if (review) return
     let cancelled = false
     fetchSolverBotStatus()
       .then((status) => { if (!cancelled) setSolverBotEnabled(status.enabled) })
       .catch(() => {})
     return () => { cancelled = true }
-  }, [])
+  }, [review])
   const [playBusy, setPlayBusy] = useState(false)
   const [playError, setPlayError] = useState<SessionFailureState | null>(null)
   const playBusyRef = useRef(false)
@@ -1347,9 +1352,9 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
     if (!manifest || urlApplied) return
     setUrlApplied(true)
     const params = new URLSearchParams(window.location.search)
-    const s = params.get('s')
+    const s = review?.spot ?? params.get('s')
     if (s) applyStudyStringInput(s)
-    const b = params.get('b')
+    const b = review ? null : params.get('b')
     if (b) {
       // resolve card tokens under the vira the s-string lands on (the apply
       // above is still in flight, so read the target tc off the string)
@@ -1375,7 +1380,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
   }, [manifest, urlApplied])
 
   useEffect(() => {
-    if (!serialized || !urlApplied || typeof window === 'undefined') return
+    if (review || !serialized || !urlApplied || typeof window === 'undefined') return
     const b = spot
       ? formatBlockView(
           { split: blockSplit, mode: blockMode, single: singleBlock },
@@ -1385,7 +1390,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
       : null
     const query = `?s=${encodeURIComponent(serialized)}${b ? `&b=${encodeURIComponent(b)}` : ''}`
     window.history.replaceState(null, '', `${window.location.pathname}${query}`)
-  }, [serialized, spot, displayViraRank, blockSplit, blockMode, singleBlock, urlApplied])
+  }, [review, serialized, spot, displayViraRank, blockSplit, blockMode, singleBlock, urlApplied])
 
   /** store a remaining-hand draft, re-inserting the cards already played.
    *  Acceptance is the gate: an edit no placement can reconcile with the
@@ -2418,6 +2423,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
   return (
     <div className={styles.page} data-testid="study-lab-page">
       <div className={styles.shell}>
+        {!review && <>
         <header className={styles.masthead}>
           <span className={styles.kicker}>{t('mastheadKicker')}</span>
           <h1>{t('mastheadTitle')}</h1>
@@ -2703,6 +2709,15 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
           {stringError ? <span className={styles.stringError}>{stringError}</span> : null}
         </div>
 
+        </>}
+        {review && !stringError && <div className={styles.reviewHeading}>
+          <span>{tt('mao')} {roleScores.mao} × {roleScores.pe} {tt('pe')}</span>
+          <span>{t('viraWord')} {displayViraRank}</span>
+          {(serialized !== review.spot || cursor !== line.length) && (
+            <button type="button" onClick={review.reset}>← {coach('restore')}</button>
+          )}
+        </div>}
+        {review && stringError && <p role="alert">{stringError}</p>}
         <div className={`${styles.layout} ${focusHand ? styles.complete : ''}`}>
           <div data-tour="rail">
           {/* the mini-table docks right above the timeline whose cursor it
@@ -3038,6 +3053,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
                   agg={panelAgg}
                   matching={rowsMatching.length}
                   exactRow={exactRow}
+                  playedCode={review?.spot === serialized && cursor === line.length ? review?.code : undefined}
                   labels={labels}
                   infos={infos}
                   playableCodes={new Set((viewed?.options ?? []).map((o) => o.code))}
@@ -3045,7 +3061,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
                   futureOwn={futureOwnPlays}
                   remPossible={remPossible}
                   locked={draft?.locked ?? false}
-                  costUnit={costUnit}
+                  costUnit={review ? 'win' : costUnit}
                   role={actorRole ?? 'mão'}
                   reach={reach}
                   quality={quality}
@@ -3564,6 +3580,7 @@ function PinnedHand({
   agg,
   matching,
   exactRow,
+  playedCode,
   labels,
   infos,
   playableCodes,
@@ -3590,6 +3607,7 @@ function PinnedHand({
   agg: CellAgg
   matching: number
   exactRow: ChartRow | undefined
+  playedCode?: number
   labels: string[]
   infos: ClassInfo[]
   playableCodes: Set<number>
@@ -3618,6 +3636,7 @@ function PinnedHand({
   onPlayCard: (cls: number) => void
 }) {
   const t = useTranslations('Study.lab')
+  const common = useTranslations('Common')
   const tt = useTranslations('Study.terms')
   const [menuSlot, setMenuSlot] = useState<number | null>(null)
   useEffect(() => {
@@ -3965,8 +3984,8 @@ function PinnedHand({
           </thead>
           <tbody>
             {exactStats.map(({ code, role, p, win, cost }) => (
-              <tr key={code}>
-                <th scope="row" title={actionTitle(code)}>{stepLabel(code)}</th>
+              <tr key={code} aria-current={code === playedCode ? 'true' : undefined}>
+                <th scope="row" title={actionTitle(code)}>{stepLabel(code)}{code === playedCode && <small> {common('you')}</small>}</th>
                 <td>
                   <div className={styles.probability}>
                     <span className={styles.track} aria-hidden>

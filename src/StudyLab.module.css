@@ -2138,3 +2138,31 @@
   .complete .segBtn, .complete .segBtnOn, .complete .viewBtn { font-size: 9px; padding: 7px 6px; }
   .complete .legend { font-size: 10px; }
 }
+
+.actions tr[aria-current="true"] {
+  background: #c59b4536;
+  box-shadow: inset 3px 0 #78401e;
+}
+
+.actions tr[aria-current="true"] th {
+  padding-left: 8px;
+}
+
+.reviewHeading {
+  margin-bottom: 16px;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  font-size: 14px;
+  color: #ecd999;
+}
+
+.reviewHeading button {
+  border: 0;
+  padding: 6px;
+  color: inherit;
+  text-decoration: underline;
+  background: transparent;
+  cursor: pointer;
+}

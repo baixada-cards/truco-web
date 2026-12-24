@@ -1,5 +1,7 @@
 import { chromium, expect, test, type Page } from '@playwright/test'
 import { mkdtemp, rm } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -269,7 +271,7 @@ test('quit dialog keeps the current opponent separate from the next choice', asy
   await page.screenshot({ path: info.outputPath('clara.png') })
 })
 
-test('Learn grades only a committed move using the original hand and Study values', async ({ page }, info) => {
+async function practice(page: Page) {
   const score = { 0: 10, 1: 10 }
   const cards = [
     { id: 'a', rank: '4', suit: 'HEARTS' },
@@ -286,7 +288,7 @@ test('Learn grades only a committed move using the original hand and Study value
     legalActions: cards.map(card => ({ type: 'play_face_up', card_id: card.id })),
   }
   const band = { score: [10,10], tc: 0, dealer: 0 }
-  await page.context().route('**/study/manifest.json', route => route.fulfill({ json: { spots: [{ ...band, file: 'test.json' }] } }))
+  await page.context().route('**/study/manifest.json', route => route.fulfill({ json: { format: 'study-manifest/v1', queued: [], spots: [{ ...band, file: 'test.json' }] } }))
   await page.context().route('**/study/test.json', route => route.fulfill({ json: {
     ...band, format: 'study-chart/v1', nodes: [{ history: [], player: 1, is_dealer: false,
       rows: [{ hand: [6,2,0], w: 1, actions: [0,2,6].map(c => ({ c, p: 0.25, q: 0.2 })).concat({ c: 27, p: 0.25, q: 0.22 }) }] }],
@@ -296,6 +298,11 @@ test('Learn grades only a committed move using the original hand and Study value
   await page.route('**/api/game/session/learn-test/actions', route => route.fulfill({ json: {
     ...session, checkpoint: 'after-move', playerView: { ...session.playerView, hand: { public_state: hand, hand: cards.slice(1) } },
   } }))
+  return { session, hand, cards }
+}
+
+test('Learn grades only a committed move using the original hand and Study values', async ({ page }, info) => {
+  const { session, hand, cards } = await practice(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await install(page, 'bento')
   await page.getByTestId('launcher-learn').click()
@@ -306,7 +313,14 @@ test('Learn grades only a committed move using the original hand and Study value
   await expect(page.getByTestId('learn-feedback')).toHaveCount(0)
   await card.click()
   const feedback = page.getByTestId('learn-feedback')
-  await expect(feedback).toContainText('1.00 pp')
+  await expect(feedback).toContainText('≈1 pp')
+  await expect(feedback).toContainText('Mix')
+  await expect(page.getByTestId('study-lab-page')).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath('learn-tab.png') })
+  await feedback.getByRole('button').click()
+  await expect(feedback).toContainText('25%')
+  await expect(feedback).toContainText('60%')
+  await expect(feedback).toContainText('61%')
   await expect(feedback).toContainText('mixes')
   await page.screenshot({ path: info.outputPath('learn.png') })
   await page.getByTestId('live-game-settings-button').click()
@@ -645,3 +659,136 @@ test('match recovery keeps native text editing and context menus', async ({ page
   expect(await link.evaluate(element =>
     element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))).toBe(true)
 })
+
+for (const complete of [false, true]) {
+  test('Learn reviews the accepted action after ' + (complete ? 'match end' : 'a hand'), async ({ page }, info) => {
+    const { session } = await practice(page)
+    const score = { 0: complete ? 12 : 11, 1: 10 }
+    const winner = complete ? 0 : null
+    const end = { ...session.publicView, score, winner, current_player: null, hand_in_progress: false, hand: null }
+    await page.route('**/api/game/session/learn-test/actions', route => route.fulfill({ json: {
+      ...session, state: { ...session.state, score, winner, current_hand: null },
+      publicView: end, playerView: { ...end, player: 0 }, legalActions: [],
+    } }))
+    let deals = 0
+    await page.route('**/api/game/session/learn-test/start-hand', route => {
+      deals++
+      return route.fulfill({ json: session })
+    })
+    await page.setViewportSize(complete ? { width: 390, height: 844 } : { width: 1280, height: 900 })
+    await install(page, 'bento')
+    await page.getByTestId('launcher-learn').click()
+    await page.getByRole('button', { name: 'Start practice' }).click()
+    const card = page.locator('.player-hand .card.is-playable').first()
+    await card.click()
+    const review = page.getByRole('button', { name: 'Review hand' })
+    await expect(review).toBeVisible()
+    const url = page.url()
+    await review.click()
+    const dialog = page.getByRole('dialog', { name: 'Review hand' })
+    await expect(dialog).toContainText('25%')
+    await expect(dialog.locator('tr[aria-current=true]')).toContainText('You')
+    await expect(dialog.getByTestId('hand-variations')).toBeVisible()
+    await expect(dialog.getByTestId('study-lab-play-hand-button')).toHaveCount(0)
+    await page.screenshot({ path: info.outputPath('review.png') })
+    await expect(page).toHaveURL(url)
+    expect(deals).toBe(0)
+    await dialog.getByRole('button', { name: 'Back to table' }).click()
+    await expect(review).toBeVisible()
+    if (!complete) {
+      await page.getByRole('button', { name: 'Next hand' }).click()
+      await expect(card).toBeVisible()
+      await expect(page.getByTestId('learn-feedback')).toHaveCount(0)
+      expect(deals).toBe(1)
+    }
+  })
+}
+
+test('Learn at 11–11 selects the largest cost and restores each decision before the play', async ({ page }, info) => {
+  const { session } = await practice(page)
+  const cards = [
+    { id: 'm', rank: '5', suit: 'HEARTS' },
+    { id: 'n', rank: '3', suit: 'SPADES' },
+    { id: 'o', rank: '4', suit: 'DIAMONDS' },
+  ]
+  const score = { 0: 11, 1: 11 }
+  function at(second: boolean) {
+    const remaining = cards.slice(second ? 1 : 0)
+    const plays = [
+      { player: 0, visibility: 'up', card: cards[0] },
+      { player: 1, visibility: 'up', card: { id: 'r', rank: '4', suit: 'SPADES' } },
+    ]
+    const hand = { ...session.state.current_hand.state, score, hand_value: 3,
+      completed_rounds: second ? [{ leader: 0, plays, winner: 0 }] : [] }
+    const view = { ...session.publicView, score, hand }
+    return { ...session, state: { ...session.state, score, current_hand: { ...session.state.current_hand, state: hand } },
+      publicView: view, playerView: { ...view, player: 0, hand: { public_state: hand, hand: remaining } },
+      legalActions: remaining.map(card => ({ type: 'play_face_up', card_id: card.id })) }
+  }
+  const band = { score: [11, 11], tc: 0, dealer: 0 }
+  const chart = JSON.parse(gunzipSync(readFileSync(new URL(
+    '../../src/guide/fixtures/study-guide-data.json.gz', import.meta.url,
+  ))).toString('utf8')).docs['11x11-tc0-d0.json']
+  // Guide opening values and a synthetic continuation with two equal plays.
+  chart.nodes.push({ history: [11, 0], player: 1, is_dealer: false,
+    rows: [{ hand: [11, 8, 0], w: 1, actions: [{ c: 8, p: 1, q: 0.4 }, { c: 0, p: 0, q: 0.4 }] }] })
+  await page.route('**/study/manifest.json', r => r.fulfill({ json: {
+    format: 'study-manifest/v1', queued: [], spots: [{ ...band, file: 'sample.json' }],
+  } }))
+  await page.route('**/study/sample.json', r => r.fulfill({ json: chart }))
+  await page.route('**/api/game/session', r => r.fulfill({ json: at(false) }))
+  let count = 0
+  await page.route('**/api/game/session/learn-test/actions', r => {
+    if (!count++) return r.fulfill({ json: at(true) })
+    const end = { score: { 0: 12, 1: 11 }, winner: 0, current_player: null, hand_in_progress: false, hand: null, next_dealer: 1 }
+    return r.fulfill({ json: { ...session, state: { ...end, current_hand: null }, publicView: end, playerView: { ...end, player: 0 }, legalActions: [] } })
+  })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await install(page, 'bento')
+  await page.getByTestId('launcher-learn').click()
+  await page.getByRole('button', { name: 'Start practice' }).click()
+  await page.locator('.player-hand [data-card-id="m"].is-playable').click({ timeout: 10000 })
+  await expect(page.getByTestId('learn-feedback')).toContainText('10.62 pp')
+  await expect(page.getByTestId('study-lab-page')).toHaveCount(0)
+  await page.locator('.player-hand [data-card-id="n"].is-playable').click({ timeout: 10000 })
+  await page.getByRole('button', { name: 'Review hand' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Review hand' })
+  await expect(dialog.getByRole('button', { pressed: true, name: /1\. 5♥/ })).toBeVisible()
+  await expect(dialog.locator('tr[aria-current=true]')).toContainText('10.6 pp')
+  await page.screenshot({ path: info.outputPath('learn-two-decisions.png') })
+  await dialog.getByTestId('hand-variations').getByRole('group', { name: 'middle' }).getByRole('button', { name: /^K,/ }).click()
+  await expect(dialog.locator('tr[aria-current=true]')).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Return to your decision' }).click()
+  await expect(dialog.locator('tr[aria-current=true]')).toContainText('10.6 pp')
+  await dialog.getByRole('button', { name: /2\. 3♠/ }).click()
+  await expect(dialog.locator('tr[aria-current=true]')).toContainText('3 You')
+  await dialog.getByRole('button', { name: /1\. 5♥/ }).click()
+  await expect(dialog.locator('tr[aria-current=true]')).toContainText('10.6 pp')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByTestId('match-complete-overlay')).toBeVisible()
+})
+
+for (const signal of ['unreliable', 'unavailable']) {
+  test('Learn withholds the cost when values are ' + signal, async ({ page }) => {
+    await practice(page)
+    await page.route('**/study/test.json', route => signal === 'unavailable'
+      ? route.fulfill({ status: 404 })
+      : route.fulfill({ json: {
+        score: [10, 10], tc: 0, dealer: 0, format: 'study-chart/v1',
+        certificate: { assert_qgap_pp: 5 },
+        nodes: [{ history: [], player: 1, is_dealer: false, rows: [{
+          hand: [6, 2, 0], w: 1,
+          actions: [{ c: 0, p: 1, q: 0.1 }, { c: 2, p: 0, q: 0.16 }, { c: 6, p: 0, q: 0.1 }],
+        }] }],
+      } }))
+    await page.setViewportSize({ width: 390, height: 844 })
+    await install(page, 'bento')
+    await page.getByTestId('launcher-learn').click()
+    await page.getByRole('button', { name: 'Start practice' }).click()
+    await page.locator('.player-hand .card.is-playable').first().click()
+    const feedback = page.getByTestId('learn-feedback')
+    await expect(feedback).toContainText(signal === 'unavailable' ? 'No data' : 'Unrated')
+    await expect(feedback).not.toContainText('pp')
+  })
+}
