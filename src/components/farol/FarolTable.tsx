@@ -363,6 +363,7 @@ export function FarolTable({
   connectionStatus,
   devControlsButton,
   studyButton,
+  practiceSlip,
   practiceSheet,
   scorepadCanUsePaper,
   scorepadRailVisible,
@@ -431,6 +432,7 @@ export function FarolTable({
   connectionStatus?: string | null
   devControlsButton?: FarolDockButton | null
   studyButton?: FarolStudyButtonState | null
+  practiceSlip?: ReactNode
   practiceSheet?: ReactNode
   scorepadCanUsePaper: boolean
   scorepadRailVisible: boolean
@@ -891,6 +893,7 @@ export function FarolTable({
       )}
       {opponentMark}
 
+      {practiceSlip}
       {scorepadRailVisible && practiceSheet}
       {/* ScorePad */}
       {scorepadCanUsePaper && (
@@ -1034,6 +1037,7 @@ export function FarolTable({
                         isActive && !shouldShowHeroTableCard ? 'is-empty-slot' : '',
                       ].filter(Boolean).join(' ')}
                       ref={isActive ? currentPlayerCardRef : undefined}
+                      data-practice-trick={practiceSlip ? index : undefined}
                       data-testid={isActive ? 'hero-table-slot' : undefined}
                       data-motion-state={heroPlayMotionActive && isActive ? 'animating' : 'idle'}
                     >

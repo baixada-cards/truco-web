@@ -113,7 +113,7 @@ import { LiveSessionFailureNote } from './components/live/LiveSessionFailureNote
 import { useRouter } from './i18n/navigation'
 
 import './components/live/LiveArena.css'
-import { LearnFeedback, LearnReview, LastDecision } from './components/live/LearnFeedback'
+import { LearnFeedback, LearnReview, LastDecision, PracticeSlip } from './components/live/LearnFeedback'
 import coachStyles from './components/live/LearnFeedback.module.css'
 import { useLearn } from './lib/use-learn.ts'
 import {
@@ -1220,6 +1220,7 @@ export default function LiveGame() {
   const coach = useTranslations('Live.coach')
   const [reviewing, setReviewing] = useState(false)
   const { active: learning, start: startLearning, review, decisions, nextHand: clearDecisions } = useLearn(session, STUDY_MANIFEST_URL)
+  const lastSlip = useRef(0)
   const lastDecision = learning ? decisions.at(-1) : undefined
   const handGraded = Boolean(lastDecision && !session?.publicView.hand_in_progress)
   const [studyManifest, setStudyManifest] = useState<{
@@ -5009,6 +5010,7 @@ export default function LiveGame() {
                     isOpen: devPanelOpen,
                     onClick: () => { setDevPanelOpen((open) => !open) },
                   } : null}
+                  practiceSlip={showPractice && lastDecision && <PracticeSlip key={lastDecision.id} item={lastDecision} seen={lastSlip} />}
                   practiceSheet={showPractice && <LearnFeedback decisions={decisions} rail={scorepadRailVisible} />}
                   scorepadCanUsePaper={scorepadCanUsePaper}
                   scorepadRailVisible={scorepadRailVisible}

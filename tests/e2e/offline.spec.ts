@@ -291,7 +291,7 @@ async function practice(page: Page) {
   await page.context().route('**/study/manifest.json', route => route.fulfill({ json: { format: 'study-manifest/v1', queued: [], spots: [{ ...band, file: 'test.json' }] } }))
   await page.context().route('**/study/test.json', route => route.fulfill({ json: {
     ...band, format: 'study-chart/v1', nodes: [{ history: [], player: 1, is_dealer: false,
-      rows: [{ hand: [6,2,0], w: 1, actions: [0,2,6].map(c => ({ c, p: 0.25, q: 0.2 })).concat({ c: 27, p: 0.25, q: 0.22 }) }] }],
+      rows: [{ hand: [6,2,0], w: 1, actions: [0,2,6].map(c => ({ c, p: 0.25, q: 0.2 })).concat({ c: 27, p: 0.25, q: 0.2004 }) }] }],
   } }))
   await page.route('**/api/game/session/solver-bot', route => route.fulfill({ json: { enabled: true, profiles: 1 } }))
   await page.route('**/api/game/session', route => route.fulfill({ json: session }))
@@ -313,16 +313,20 @@ test('Practice grades only a committed move using the original hand and Study va
   await expect(page.getByTestId('learn-feedback')).toHaveCount(0)
   await card.click()
   const feedback = page.getByTestId('learn-feedback')
-  await expect(feedback).toContainText('≈1 pp')
-  await expect(feedback).not.toContainText('25%')
+  const slip = page.getByTestId('practice-slip')
+  await expect(slip).toHaveText('In the mix')
+  await expect(slip).toHaveCSS('opacity', '1')
+  await expect(feedback.getByRole('button')).toHaveAttribute('aria-expanded', 'false')
+  await expect(feedback).not.toContainText(/pp|%/)
   await expect(page.getByTestId('study-lab-page')).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath('practice-slip.png') })
+  await expect(slip).toHaveCSS('opacity', '0')
   await page.screenshot({ path: info.outputPath('learn-tab.png') })
-  await feedback.getByRole('button').click()
-  await expect(feedback).toContainText('25%')
-  await expect(feedback).toContainText('60%')
-  await expect(feedback).toContainText('61%')
-  await expect(feedback).toContainText('percentage points')
+  await feedback.getByRole('button').press('Enter')
+  await expect(feedback.getByRole('listitem')).toContainText('In the mix')
   await page.screenshot({ path: info.outputPath('learn.png') })
+  await page.keyboard.press('Escape')
+  await expect(feedback.getByRole('button')).toHaveAttribute('aria-expanded', 'false')
   await page.getByTestId('live-game-settings-button').click()
   await page.getByTestId('table-main-menu').click()
   const fresh = await page.context().newPage()
@@ -340,8 +344,23 @@ test('Practice grades only a committed move using the original hand and Study va
   await fresh.close()
 })
 
-test('Practice keeps each play on the wooden table and lets you inspect earlier decisions', async ({ page }, info) => {
+async function twoPracticePlays(page: Page) {
   const { session, cards } = await practice(page)
+  // Synthetic comparison for the second trick after a tie.
+  await page.route('**/study/test.json', async route => {
+    const row = { hand: [6, 2, 0], w: 1 }
+    await route.fulfill({ json: {
+      score: [10, 10], tc: 0, dealer: 0, format: 'study-chart/v1',
+      nodes: [
+        { history: [], player: 1, is_dealer: false, rows: [{ ...row, actions: [
+          { c: 0, p: .25, q: .2 }, { c: 2, p: .75, q: .2004 }, { c: 6, p: 0, q: .08 },
+        ] }] },
+        { history: [0, 0], player: 1, is_dealer: false, rows: [{ ...row, actions: [
+          { c: 2, p: 0, q: .152 }, { c: 6, p: 1, q: .2 },
+        ] }] },
+      ],
+    } })
+  })
   const plays = [
     { player: 0, visibility: 'up', card: cards[0] },
     { player: 1, visibility: 'up', card: { id: 'r', rank: '4', suit: 'SPADES' } },
@@ -358,46 +377,75 @@ test('Practice keeps each play on the wooden table and lets you inspect earlier 
       legalActions: remaining.map(card => ({ type: 'play_face_up', card_id: card.id })),
     } })
   })
+}
+
+test('Practice keeps the slip beside its trick and files each play below the scorepad', async ({ page }, info) => {
+  await twoPracticePlays(page)
   await page.setViewportSize({ width: 1710, height: 954 })
   await install(page, 'bento')
   await page.getByTestId('launcher-learn').click()
   await page.getByRole('button', { name: 'Start practice' }).click()
   const sheet = page.getByTestId('learn-feedback')
-  const rows = sheet.getByRole('button')
+  const rows = sheet.getByRole('listitem')
+  const slip = page.getByTestId('practice-slip')
   await page.locator('.player-hand [data-card-id="a"].is-playable').click()
-  await expect(rows.first()).toContainText('≈1 pp')
+  await expect(rows.first()).toContainText('In the mix')
+  await expect(slip).toHaveCSS('opacity', '1')
+  await expect(slip).toHaveCSS('pointer-events', 'none')
+  const played = (await page.locator('.ft-played-pair').first().boundingBox())!
+  const slipBox = (await slip.boundingBox())!
+  expect(Math.abs(slipBox.x + slipBox.width / 2 - played.x - played.width / 2)).toBeLessThan(8)
+  await page.screenshot({ path: info.outputPath('practice-desktop-slip.png') })
   const pad = (await page.locator('.ft-scorepad-slot').boundingBox())!
   const paper = (await sheet.boundingBox())!
   expect(paper.x).toBeGreaterThanOrEqual(pad.x)
   expect(paper.x + paper.width).toBeLessThanOrEqual(pad.x + pad.width)
   expect(paper.y).toBeGreaterThan(pad.y + pad.height)
-  await rows.first().press('Enter')
-  await expect(sheet).toContainText('25%')
-  await expect(rows).toHaveCount(1)
   await page.locator('.player-hand [data-card-id="b"].is-playable').click()
   await expect(rows).toHaveCount(2)
-  await expect(rows.last()).toContainText('No estimate')
-  await expect(page.locator('.player-hand .card')).toHaveCount(1)
-  await expect(sheet).not.toContainText('25%')
-  await page.screenshot({ path: info.outputPath('practice-wide.png'), animations: 'disabled' })
-  await rows.first().click()
-  await expect(sheet).toContainText('60%')
-  await expect(sheet).toContainText('61%')
-  await expect(sheet).not.toContainText('Truco')
-  await page.screenshot({ path: info.outputPath('practice-open.png'), animations: 'disabled' })
-  await page.keyboard.press('Escape')
-  await expect(rows.first()).toHaveAttribute('aria-expanded', 'false')
-  await rows.first().press('Space')
-  await expect(sheet).toContainText('25%')
+  await expect(slip).toHaveText('−2.4 pp')
+  await expect(slip).toHaveCSS('opacity', '1')
+  await expect(rows.first().locator('em')).toHaveCSS('opacity', '1')
+  await expect(sheet).not.toContainText(/%|Truco/)
+  await expect(slip).toHaveCSS('opacity', '0')
+  await expect(rows.last()).toContainText('−2.4 pp')
+  await expect(rows.last().locator('em')).toHaveCSS('opacity', '1')
+  await page.screenshot({ path: info.outputPath('practice-wide.png') })
   await page.setViewportSize({ width: 390, height: 844 })
-  await expect(rows).toHaveCount(1)
-  await rows.first().click()
-  await expect(sheet).toContainText('The Lab has no estimate')
-  await sheet.getByRole('button', { name: /4♥/ }).click()
-  await expect(sheet).toContainText('25%')
-  await page.screenshot({ path: info.outputPath('practice-phone.png'), animations: 'disabled' })
-  await sheet.getByRole('button', { name: 'Close play details' }).click()
-  await expect(rows).toHaveCount(1)
+  await sheet.getByRole('button').press('Space')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toContainText('In the mix')
+  await expect(rows.last()).toContainText('−2.4 pp')
+  await page.screenshot({ path: info.outputPath('practice-phone.png') })
+  await sheet.getByRole('button', { name: 'Close your plays' }).click()
+  await expect(rows).toHaveCount(0)
+})
+
+test('Practice respects reduced motion and keeps the slip clear of the short table controls', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 568, height: 320 })
+  await twoPracticePlays(page)
+  await install(page, 'bento')
+  await page.getByTestId('launcher-learn').click()
+  await page.getByRole('button', { name: 'Start practice' }).click()
+  const slip = page.getByTestId('practice-slip')
+  await expect(slip).toHaveCount(0)
+  for (const id of ['a', 'b']) {
+    if (id === 'b') await page.setViewportSize({ width: 320, height: 568 })
+    await page.locator('.player-hand [data-card-id="' + id + '"].is-playable').click()
+    await expect(slip).toHaveText(id === 'a' ? 'In the mix' : '−2.4 pp')
+    await expect(slip).toHaveCSS('opacity', '1')
+    const overlaps = await slip.evaluate(el => {
+      const s = el.getBoundingClientRect()
+      return Array.from(document.querySelectorAll('.ft-stake, .td-rail, .ft-played-pair .card')).some(other => {
+        const b = other.getBoundingClientRect()
+        return b.width && b.right > s.left && b.left < s.right && b.bottom > s.top && b.top < s.bottom
+      })
+    })
+    expect(overlaps).toBe(false)
+    expect(await slip.evaluate(el => el.getAnimations().some(a =>
+      (a.effect as KeyframeEffect).getKeyframes().some(k => 'transform' in k)))).toBe(false)
+  }
 })
 
 test('main menu resumes the same offline hand and only replaces on confirmation', async ({ page, context }, info) => {
@@ -822,7 +870,7 @@ for (const complete of [false, true]) {
     await review.click()
     const dialog = page.getByRole('dialog', { name: 'Review hand' })
     await expect(dialog).toContainText('25%')
-    await expect(dialog.locator('tr[aria-current=true]')).toContainText('You')
+    await expect(dialog.locator('tr[aria-current=true]')).toContainText('In the mix')
     await expect(dialog.getByTestId('hand-variations')).toBeVisible()
     await expect(dialog.getByTestId('study-lab-play-hand-button')).toHaveCount(0)
     await page.screenshot({ path: info.outputPath('review.png') })
@@ -923,7 +971,7 @@ for (const signal of ['unreliable', 'unavailable']) {
     await page.getByRole('button', { name: 'Start practice' }).click()
     await page.locator('.player-hand .card.is-playable').first().click()
     const feedback = page.getByTestId('learn-feedback')
-    await expect(feedback).toContainText(signal === 'unavailable' ? 'No estimate' : 'Too uncertain')
+    await expect(feedback).toContainText(signal === 'unavailable' ? 'No estimate' : 'Uncertain')
     await expect(feedback).not.toContainText('pp')
   })
 }

@@ -1,6 +1,6 @@
 import dynamic from 'next/dynamic'
 import { useLocale, useTranslations } from 'next-intl'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { focusDecision, type Decision } from '../../lib/use-learn'
 import styles from './LearnFeedback.module.css'
 
@@ -13,16 +13,20 @@ function useDecisionText({ action, card, analysis }: Decision) {
     action === 'play_face_up' ? card ?? '?' : t(action)
   if (typeof analysis === 'string') return { name, title: t(analysis), detail: t(analysis + 'Detail') }
 
-  const { loss, win, frequency } = analysis
+  const { win, frequency, kind } = analysis
   const fmt = (value: number) => value.toLocaleString(locale, { maximumFractionDigits: 2 })
-  const cost = loss === 0 ? '0 pp' : loss < 0.005 ? '<' + fmt(0.01) + ' pp' : '≈' + fmt(loss) + ' pp'
-  const mixed = frequency > 0 && frequency < 1
-  const pct = mixed && frequency < 0.0001 ? '<' + fmt(0.01) : mixed && frequency > 0.9999 ? '>' + fmt(99.99) : fmt(100 * frequency)
-  return {
-    name, title: cost, win: fmt(win), best: fmt(win + loss),
-    detail: t('frequency', { pct }),
-    comparison: t('compare', { win: fmt(win), best: fmt(win + loss) }),
+  if (kind === 'loss') return {
+    name, title: '−' + fmt(analysis.loss) + ' pp',
+    detail: t('compare', { win: fmt(win), best: fmt(win + analysis.loss) }),
   }
+  return {
+    name, title: t(kind),
+    detail: kind === 'mix' ? t('frequency', { pct: fmt(100 * frequency) }) : t('bestDetail'),
+  }
+}
+
+function ink(item: Decision) {
+  return typeof item.analysis === 'object' ? item.analysis.kind : 'neutral'
 }
 
 export function LastDecision({ item }: { item: Decision }) {
@@ -30,58 +34,34 @@ export function LastDecision({ item }: { item: Decision }) {
   return <span className={styles.last} role="status">{text.name} {text.title}</span>
 }
 
-function PlayRow({ item, index, expanded, toggle }: {
-  item: Decision; index: number; expanded: boolean; toggle: () => void
-}) {
-  const t = useTranslations('Live.coach')
+function PlayRow({ item, index }: { item: Decision; index: number }) {
   const text = useDecisionText(item)
-  const valued = text.win !== undefined
-  const row = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    // Scroll only the notebook, never the table or the page.
-    const entry = row.current
-    const list = entry?.parentElement
-    if (!entry || !list) return
-    if (expanded) list.scrollTop = entry.offsetTop
-    else if (!entry.nextElementSibling) list.scrollTop = list.scrollHeight
-  }, [expanded])
-
-  return <div ref={row} className={styles.entry}>
-    <button type="button" className={styles.play} aria-expanded={expanded} onClick={toggle}>
-      <span className={styles.number}>{index + 1}</span>
-      <b data-red={/[♥♦]/.test(text.name)}>{text.name}</b>
-      <span className={styles.cost} data-valued={valued}>{text.title}</span>
-      <i aria-hidden="true" />
-    </button>
-    {expanded && <div className={styles.explanation}>
-      {valued && <>
-        <strong>{t('chance')}</strong>
-        <dl>
-          <div><dt>{t('yourMove')}</dt><dd>{text.win}%</dd></div>
-          <div><dt>{t('best')}</dt><dd>{text.best}%</dd></div>
-        </dl>
-      </>}
-      <p>{text.detail}</p>
-      {valued && <small>{t('units')}</small>}
-    </div>}
-  </div>
+  return <li className={styles.play}>
+    <span className={styles.number}>{index + 1}</span>
+    <b data-red={/[♥♦]/.test(text.name)}>{text.name}</b>
+    <em data-ink={ink(item)} data-practice-entry={item.id}>{text.title}</em>
+  </li>
 }
 
 export function LearnFeedback({ decisions, rail }: { decisions: Decision[]; rail: boolean }) {
   const t = useTranslations('Live.coach')
   const latest = decisions[decisions.length - 1]
   const text = useDecisionText(latest)
-  const [selection, setSelection] = useState<{ latestId: number; row: number | null } | null>(null)
-  const open = selection?.latestId === latest.id
+  const [openedAt, setOpenedAt] = useState<number | null>(null)
+  const open = openedAt === latest.id
   const note = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLOListElement>(null)
+  useLayoutEffect(() => {
+    if (list.current) list.current.scrollTop = list.current.scrollHeight
+  }, [open, latest.id])
   useEffect(() => {
     if (!open) return
-    const outside = (e: PointerEvent) => { if (!note.current?.contains(e.target as Node)) setSelection(null) }
+    const outside = (e: PointerEvent) => { if (!note.current?.contains(e.target as Node)) setOpenedAt(null) }
     const escape = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
       e.preventDefault()
-      setSelection(null)
-      note.current?.querySelector<HTMLButtonElement>('button[aria-expanded=true]')?.focus()
+      setOpenedAt(null)
+      note.current?.querySelector('button')?.focus()
     }
     document.addEventListener('pointerdown', outside)
     document.addEventListener('keydown', escape)
@@ -94,20 +74,86 @@ export function LearnFeedback({ decisions, rail }: { decisions: Decision[]; rail
   return <div ref={note} className={styles.note} data-rail={rail} data-testid="learn-feedback" data-practice-open={open}>
     <span role="status" className={styles.announcement}>{text.name} {text.title}</span>
     {rail && <button type="button" className={styles.tab} aria-expanded={open}
-      aria-label={open ? t('close') : t('moves') + ', ' + text.name + ', ' + text.title}
-      onClick={() => setSelection(open ? null : { latestId: latest.id, row: latest.id })}>
-      {open ? '×' : <><b data-red={/[♥♦]/.test(text.name)}>{text.name}</b><span>{text.title}</span><i aria-hidden="true" /></>}
+      aria-label={open ? t('close') : t('plays') + ', ' + text.name + ', ' + text.title}
+      onClick={() => setOpenedAt(open ? null : latest.id)}>
+      {open ? '×' : <><b data-red={/[♥♦]/.test(text.name)}>{text.name}</b><i aria-hidden="true" /></>}
     </button>}
     {(!rail || open) && <div className={styles.paper}>
-      <div className={styles.heading}><span>{t('plays')}</span><span>{t('cost')}</span></div>
-      <div className={styles.list}>
-        {decisions.map((item, index) => {
-          const expanded = open && item.id === selection.row
-          return <PlayRow key={item.id} item={item} index={index} expanded={expanded}
-            toggle={() => setSelection(expanded && !rail ? null : { latestId: latest.id, row: expanded ? null : item.id })} />
-        })}
-      </div>
+      <div className={styles.heading}>{t('plays')}</div>
+      <ol className={styles.list} ref={list}>
+        {decisions.map((item, index) => <PlayRow key={item.id} item={item} index={index} />)}
+      </ol>
     </div>}
+  </div>
+}
+
+// The slip and the paper share the table's coordinate system. Measure the
+// original trick, even if the opponent has already started the next one.
+export function PracticeSlip({ item, seen }: { item: Decision; seen: { current: number } }) {
+  const text = useDecisionText(item)
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const slip = ref.current
+    const table = slip?.parentElement
+    if (!slip || !table || item.analysis === 'pending' || seen.current >= item.id) return
+    let arrival: Animation | undefined
+    const frame = requestAnimationFrame(() => {
+      seen.current = item.id
+      const entry = table.querySelector<HTMLElement>('[data-practice-entry="' + item.id + '"]')
+      const target = entry ?? table.querySelector('[data-practice-open] button')
+      const slot = table.querySelector('[data-practice-trick="' + item.trick + '"]')
+      if (!target || !slot) return
+      const base = table.getBoundingClientRect()
+      const card = slot.getBoundingClientRect()
+      const dest = target.getBoundingClientRect()
+      const w = slip.offsetWidth
+      const h = slip.offsetHeight
+      const stake = table.querySelector('.ft-stake')?.getBoundingClientRect()
+      const rail = table.querySelector('.td-rail')?.getBoundingClientRect()
+      const center = card.left + card.width / 2
+      let left = center - w / 2
+      let top = card.bottom + 10
+      // Short landscape tables leave room beside the trick instead of below.
+      if (top + h + 6 > (rail?.top ?? base.bottom)) {
+        left = card.right + 10
+        top = card.top + (card.height - h) / 2
+      } else if (stake && top < stake.bottom + 6 && top + h > stake.top - 6 &&
+          left < stake.right + 6 && left + w > stake.left - 6) {
+        left = center <= stake.left + stake.width / 2 ? stake.left - w - 10 : stake.right + 10
+      }
+      const x = Math.min(base.width - w - 8, Math.max(8, left - base.left))
+      const y = top - base.top
+      const dx = dest.left - base.left + (dest.width - w) / 2 - x
+      const dy = dest.top - base.top + (dest.height - h) / 2 - y
+      slip.style.left = x + 'px'
+      slip.style.top = y + 'px'
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      const pose = (tx: number, ty: number, turn: number, size: number) =>
+        'translate(' + tx + 'px,' + ty + 'px) rotate(' + turn + 'deg) scale(' + size + ')'
+      const rest = pose(0, 0, -3, 1)
+      const frames = reduced ? [
+        { opacity: 1 }, { opacity: 1, offset: .9 }, { opacity: 0 },
+      ] : [
+        { transform: pose(0, -12, -7, .92), opacity: 0 },
+        { transform: pose(0, 2, -2, 1.02), opacity: 1, offset: .07 },
+        { transform: rest, opacity: 1, offset: .12 },
+        { transform: rest, opacity: 1, offset: .77, easing: 'ease-in' },
+        { transform: pose(dx * .48, dy * .6 - 16, 4, .94), opacity: 1, offset: .88, easing: 'ease-out' },
+        { transform: pose(dx, dy, 1, entry ? .72 : .4), opacity: 0, offset: 1 },
+      ]
+      const timing = { duration: reduced ? 1600 : 2100, delay: reduced ? 0 : 140 }
+      slip.animate(frames, timing)
+      if (entry && !reduced) arrival = entry.animate([{ opacity: 0 }, { opacity: 0, offset: .88 }, { opacity: 1 }],
+        { ...timing, fill: 'backwards' })
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      arrival?.cancel()
+    }
+  }, [item, seen])
+
+  return <div ref={ref} aria-hidden="true" className={styles.slip} data-testid="practice-slip" data-ink={ink(item)}>
+    {text.title}
   </div>
 }
 
@@ -127,7 +173,7 @@ function DecisionView({ item, manifestUrl }: { item: Decision; manifestUrl: stri
   return <>
     <div className={styles.summary}>
       <strong>{t('yourMove')} &nbsp; {text.name}</strong>
-      <span>{text.detail} {text.comparison}</span>
+      <span>{text.detail}</span>
     </div>
     {item.spot && item.code !== undefined && typeof item.analysis === 'object' &&
       <StudyLab key={revision} manifestUrl={manifestUrl}
