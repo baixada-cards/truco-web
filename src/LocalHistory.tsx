@@ -1,5 +1,7 @@
 'use client'
 
+import { LearnReview } from './components/live/LearnFeedback'
+import { retryComparison, type PracticeHand } from './lib/practice-review'
 import { PaperConfirmation } from './components/live/PaperConfirmation'
 import { useTranslations } from 'next-intl'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -8,7 +10,7 @@ import { decisionKind, ledger, replaySummary, type Decision } from './lib/replay
 import { ScorebookReplay } from './ScorebookReplay'
 import { clearStoredLastHandReview } from './lib/live-hand-review'
 import { clearRecentLiveMatch, readRecentLiveMatch } from './lib/live-recent-match'
-import { listScorebook, readFrames, removeScorebookMatch } from './lib/offline-store'
+import { listScorebook, readFrames, removeScorebookMatch, savePracticeHand } from './lib/offline-store'
 import { ARCADE_RIVALS } from './lib/live-bot-selection'
 import { useRivalName } from './lib/use-rival-name'
 import { scorebookOpponent, summarizeMatches, summarizeScorebook, type OpponentSummary, type ScorebookMatch, type ScorebookOpponent } from './lib/scorebook'
@@ -231,6 +233,8 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
   const t = copy[locale]
   const bot = useTranslations('Bot')
   const roster = useTranslations('Live.roster')
+  const coach = useTranslations('Live.coach')
+  const [opened, setOpened] = useState<{ match: string; hand: string }>()
   const [deleting, setDeleting] = useState<string>()
   const [active, setActive] = useState<string>()
   const [matches, setMatches] = useState<ScorebookMatch[]>()
@@ -311,6 +315,12 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
     : filter === 'other' ? summarizeMatches(visible) : summary.opponents[filter]
   const backHash = origin ? '#rival=' + origin.rival + (origin.mode ? '&mode=' + origin.mode : '') : ''
   const backLabel = origin ? roster(origin.mode ?? 'choose') : t.back
+  const saved = matches?.find(m => m.id === opened?.match)?.reviews?.find(h => h.id === opened?.hand)
+  function changeReview(matchId: string, hand: PracticeHand) {
+    setMatches(list => list?.map(m => m.id === matchId
+      ? { ...m, reviews: m.reviews?.map(h => h.id === hand.id ? hand : h) } : m))
+    void savePracticeHand(matchId, hand).catch(() => undefined)
+  }
   const replay = matches?.find(match => match.id === replayId)
   const dates = new Intl.DateTimeFormat(locale, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
   const times = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' })
@@ -430,12 +440,24 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
                   <MatchMenu t={t} onDelete={() => setDeleting(match.id)} />
                 </div>
               </div>
+              {match.practice && !!match.reviews?.length && <div className={styles.reviews}>
+                {match.reviews.map((hand, index) => <button key={hand.id} type="button"
+                  onClick={() => setOpened({ match: match.id, hand: hand.id })}>
+                  {coach('review')} {index + 1} &nbsp; {hand.score.join('–')}
+                </button>)}
+              </div>}
             </article>)}
           </>}
         </section>}
         <footer className={styles.note}>{t.note}</footer>
       </div>
     </div>
+    {opened && saved && <LearnReview archived decisions={saved.decisions}
+      manifestUrl={process.env.NEXT_PUBLIC_STUDY_MANIFEST_URL || '/study/manifest.json'}
+      close={() => setOpened(undefined)}
+      retry={item => void retryComparison(item, next => {
+        changeReview(opened.match, { ...saved, decisions: saved.decisions.map(d => d.id === next.id ? next : d) })
+      })} />}
     {replay && <ScorebookReplay initialIndex={initialIndex} key={replay.id} match={replay} locale={locale} opponent={label(replay)} t={t}
       resumable={!replay.outcome && active === replay.id} onClose={() => openReplay()} />}
     {deleting && <PaperConfirmation

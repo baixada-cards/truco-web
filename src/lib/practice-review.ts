@@ -1,0 +1,61 @@
+import { grade, type PracticeGrade } from './learn.ts'
+import type { SessionAction } from './session-api.ts'
+import { practiceRelease } from './practice-source.ts'
+import { readPacket, type Evidence, type Position } from './practice-page.ts'
+
+type Estimate = PracticeGrade & { frequency: number; win: number }
+export type Decision = {
+  id: number
+  action: SessionAction['type']
+  card?: string
+  trick: number
+  analysis: Estimate | 'missing' | 'pending' | 'forced' | 'uncertain' | 'unavailable'
+  spot?: string
+  code?: number
+  point?: Position
+  evidence?: Evidence
+  packetRelease?: string
+}
+
+export type PracticeHand = {
+  version: 1
+  id: string
+  score: [number, number]
+  decisions: Decision[]
+}
+
+export function evaluate(item: Decision, evidence: Evidence | null): Decision {
+  const code = item.code
+  const choice = evidence?.row.actions.find(a => a.c === code)
+  if (!evidence || !choice || code === undefined) return { ...item, analysis: 'missing' }
+  const value = grade(evidence.row, code, evidence.threshold, evidence.residue)
+  return { ...item, evidence, analysis: !value ? 'uncertain' : {
+    ...value, frequency: choice.p, win: (1 + choice.q) * 50,
+  } }
+}
+
+export function focusDecision(decisions: Decision[]) {
+  let index = 0
+  let highest = -1
+  decisions.forEach(({ analysis }, i) => {
+    if (typeof analysis !== 'object') return
+    const cost = analysis.kind === 'loss' ? analysis.loss : 0
+    if (cost > highest) {
+      index = i
+      highest = cost
+    }
+  })
+  return index
+}
+
+// Never regrade a saved decision against a later release.
+export async function retryComparison(item: Decision, change: (next: Decision) => void) {
+  const { point } = item
+  if (!point || item.analysis !== 'unavailable' || item.packetRelease !== practiceRelease) return
+  change({ ...item, analysis: 'pending' })
+  try {
+    change(evaluate(item, await readPacket(point)))
+  } catch {
+    change(item)
+  }
+}

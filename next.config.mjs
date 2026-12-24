@@ -57,10 +57,16 @@ const nextConfig = {
     return baixadaApexRedirects
   },
   async headers() {
-    return ['/sw.js', '/offline/shell-manifest.js'].map((source) => ({
-      source,
-      headers: [{ key: 'Cache-Control', value: 'no-store' }],
-    }))
+    return [
+      ...['/sw.js', '/offline/shell-manifest.js'].map((source) => ({
+        source,
+        headers: [{ key: 'Cache-Control', value: 'no-store' }],
+      })),
+      {
+        source: '/practice/v1/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+    ]
   },
   allowedDevOrigins: [
     '127.0.0.1',

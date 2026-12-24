@@ -1,3 +1,4 @@
+import type { PracticeHand } from './practice-review.ts'
 import type { BotProfile, SessionAction, SessionPayload, TurnupCard } from './session-api.ts'
 
 export const personaOpponents = ['simple', 'bento', 'zeca', 'lucia', 'helena'] as const
@@ -10,6 +11,7 @@ export type ScorebookMatch = {
   id: string
   opponent: ScorebookOpponent | null
   practice?: boolean
+  reviews?: PracticeHand[]
   opponentVersion: string | null
   botKind: SessionPayload['botKind']
   botProfile: BotProfile | null
@@ -106,6 +108,7 @@ export function makeScorebookMatch(session: SessionPayload, source: ScorebookMat
   frameCount: number, previous?: ScorebookMatch, action?: SessionAction): ScorebookMatch {
   const { matchId, botKind, botProfile, humanPlayer, botPlayer, publicView } = session
   return {
+    ...(previous?.reviews && { reviews: previous.reviews }),
     version: 1, id: matchId, source, botKind, botProfile, humanPlayer, updatedAt, frameCount,
     opponent: scorebookOpponent(botKind),
     opponentVersion: previous?.opponentVersion ?? (scorebookOpponent(botKind) ? '1' : null),

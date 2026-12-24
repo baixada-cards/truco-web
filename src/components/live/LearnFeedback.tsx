@@ -1,7 +1,9 @@
 import dynamic from 'next/dynamic'
 import { useLocale, useTranslations } from 'next-intl'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { focusDecision, type Decision } from '../../lib/use-learn'
+import { focusDecision, type Decision } from '../../lib/practice-review'
+import { classLabels } from '../../lib/study-data'
+import { practiceRelease } from '../../lib/practice-source'
 import styles from './LearnFeedback.module.css'
 
 const StudyLab = dynamic(() => import('../../StudyLab'))
@@ -14,9 +16,9 @@ function useDecisionText({ action, card, analysis }: Decision) {
   if (typeof analysis === 'string') return { name, title: t(analysis), detail: t(analysis + 'Detail') }
 
   const { win, frequency, kind } = analysis
-  const fmt = (value: number) => value.toLocaleString(locale, { maximumFractionDigits: 2 })
+  const fmt = (value: number, digits = 1) => value.toLocaleString(locale, { maximumFractionDigits: digits })
   if (kind === 'loss') return {
-    name, title: '−' + fmt(analysis.loss) + ' pp',
+    name, title: '−' + fmt(analysis.loss, 2) + ' pp',
     detail: t('compare', { win: fmt(win), best: fmt(win + analysis.loss) }),
   }
   return {
@@ -126,11 +128,12 @@ export function PracticeSlip({ item, seen }: { item: Decision; seen: { current: 
       const y = top - base.top
       const dx = dest.left - base.left + (dest.width - w) / 2 - x
       const dy = dest.top - base.top + (dest.height - h) / 2 - y
-      slip.style.left = x + 'px'
+      // Center the live box even when the webfont arrives during the slip.
+      slip.style.left = x + w / 2 + 'px'
       slip.style.top = y + 'px'
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       const pose = (tx: number, ty: number, turn: number, size: number) =>
-        'translate(' + tx + 'px,' + ty + 'px) rotate(' + turn + 'deg) scale(' + size + ')'
+        'translateX(-50%) translate(' + tx + 'px,' + ty + 'px) rotate(' + turn + 'deg) scale(' + size + ')'
       const rest = pose(0, 0, -3, 1)
       const frames = reduced ? [
         { opacity: 1 }, { opacity: 1, offset: .9 }, { opacity: 0 },
@@ -167,23 +170,96 @@ function DecisionButton({ item, index, selected, select }: {
   </button>
 }
 
-function DecisionView({ item, manifestUrl }: { item: Decision; manifestUrl: string }) {
-  const text = useDecisionText(item)
-  const [revision, setRevision] = useState(0)
+function Comparison({ item }: { item: Decision }) {
   const t = useTranslations('Live.coach')
+  const locale = useLocale()
+  const { point, evidence } = item
+  if (!point) return null
+  const labels = classLabels(point.band.tc, point.vira)
+  const pct = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 })
+  function name(c: number) {
+    if (c < 13) return labels[c]
+    if (c < 26) return t('hidden', { card: labels[c - 13] })
+    if (c === 26) return '↓'
+    if (c === 31) return t('accept_raise')
+    if (c === 32) return t('fold')
+    if (c === 33) return t('accept_eleven')
+    if (c === 34) return t('fold_eleven')
+    return t('raise')
+  }
   return <>
-    <div className={styles.summary}>
-      <strong>{t('yourMove')} &nbsp; {text.name}</strong>
-      <span>{text.detail}</span>
+    <div className={styles.context}>
+      <span>{t('turnup')} <b>{point.vira}</b></span>
+      {point.history.length > 0 && <span>{t('line')} <b>{point.history.map(name).join(' → ')}</b></span>}
     </div>
-    {item.spot && item.code !== undefined && typeof item.analysis === 'object' &&
-      <StudyLab key={revision} manifestUrl={manifestUrl}
-        review={{ spot: item.spot, code: item.code, reset: () => setRevision(n => n + 1) }} />}
+    {evidence && typeof item.analysis === 'object' && <>
+      <table className={styles.comparison}>
+        <thead><tr><th>{t('choice')}</th><th>{t('frequencyHead')}</th><th>{t('winHead')}</th></tr></thead>
+        <tbody>{[...evidence.row.actions].sort((a, b) => b.p - a.p || b.q - a.q).map(a =>
+          <tr key={a.c} aria-current={item.code === a.c ? 'true' : undefined}>
+            <th scope="row">{name(a.c)} {item.code === a.c && <small>{t('you')}</small>}</th>
+            <td><span className={styles.frequency}>
+              <span aria-hidden="true"><i style={{ width: a.p * 100 + '%' }} /></span>
+              {a.p > 0 && a.p < .001 ? '<' + pct.format(.001) :
+                a.p < 1 && a.p > .999 ? '>' + pct.format(.999) : pct.format(a.p)}
+            </span></td>
+            <td>{pct.format((a.q + 1) / 2)}</td>
+          </tr>)}</tbody>
+      </table>
+      <p className={styles.legend}>{t('key')}</p>
+    </>}
   </>
 }
 
-export function LearnReview({ decisions, manifestUrl, close }: {
-  decisions: Decision[]; manifestUrl: string; close: () => void
+function DecisionView({ item, manifestUrl, retry }: {
+  item: Decision; manifestUrl: string; retry: (item: Decision) => void
+}) {
+  const text = useDecisionText(item)
+  const [revision, setRevision] = useState(0)
+  const [explore, setExplore] = useState(false)
+  const [online, setOnline] = useState(() => navigator.onLine)
+  useEffect(() => {
+    const sync = () => setOnline(navigator.onLine)
+    window.addEventListener('online', sync)
+    window.addEventListener('offline', sync)
+    return () => {
+      window.removeEventListener('online', sync)
+      window.removeEventListener('offline', sync)
+    }
+  }, [])
+  const t = useTranslations('Live.coach')
+  if (explore && item.spot && item.code !== undefined) return <>
+    <button type="button" className={styles.restore} onClick={() => setExplore(false)}>← {t('returnReview')}</button>
+    <StudyLab key={revision} manifestUrl={manifestUrl}
+      review={{ spot: item.spot, code: item.code, reset: () => setRevision(n => n + 1) }} />
+  </>
+  const point = item.point
+  const cards = point && classLabels(point.band.tc, point.vira)
+  const hero = point && (point.dealer ? point.band.dealer : 1 - point.band.dealer)
+  return <section className={styles.sheet} data-ink={ink(item)}>
+    <div className={styles.headline}>
+      <div>
+        <div className={styles.played}>{t('yourMove')} &nbsp; {text.name}
+          {point && hero !== undefined && <> &nbsp; / &nbsp; {point.band.score[hero]}–{point.band.score[1 - hero]}</>}
+        </div>
+        <h2>{text.title}</h2>
+      </div>
+      {point && cards && <span className={styles.cards} aria-label={t('original')} role="group">
+        {point.hand.map((c, i) => <span key={i}>{cards[c]}</span>)}
+      </span>}
+    </div>
+    <p>{text.detail}</p>
+    <Comparison item={item} />
+    {item.analysis === 'unavailable' && item.packetRelease === practiceRelease &&
+      <button type="button" onClick={() => retry(item)}>{t('retry')}</button>}
+    {item.spot && item.code !== undefined && typeof item.analysis === 'object' &&
+      (online ? <button type="button" onClick={() => setExplore(true)}>{t('explore')} →</button>
+        : <p className={styles.legend}>{t('reconnect')}</p>)}
+  </section>
+}
+
+export function LearnReview({ decisions, manifestUrl, close, retry, archived }: {
+  decisions: Decision[]; manifestUrl: string; close: () => void; retry: (item: Decision) => void; archived?: boolean
 }) {
   const t = useTranslations('Live.coach')
   const [index, setIndex] = useState(() => focusDecision(decisions))
@@ -197,12 +273,12 @@ export function LearnReview({ decisions, manifestUrl, close }: {
   return <dialog ref={dialog} className={styles.review} aria-label={t('review')}
     onCancel={e => { e.preventDefault(); close() }}>
     <header>
-      <button type="button" onClick={close}>← {t('back')}</button>
+      <button type="button" onClick={close}>← {t(archived ? 'scorebook' : 'back')}</button>
       <nav aria-label={t('moves')}>
         {decisions.map((item, i) => <DecisionButton key={item.id} item={item} index={i}
           selected={index === i} select={() => { setIndex(i); dialog.current?.scrollTo(0, 0) }} />)}
       </nav>
     </header>
-    <DecisionView key={selected.id} item={selected} manifestUrl={manifestUrl} />
+    <DecisionView retry={retry} key={selected.id} item={selected} manifestUrl={manifestUrl} />
   </dialog>
 }

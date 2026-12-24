@@ -1,7 +1,8 @@
 import { chromium, expect, test, type Page } from '@playwright/test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
+import { practiceRelease, sources } from '../../src/lib/practice-source'
+import { gzipSync, gunzipSync } from 'node:zlib'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -405,8 +406,19 @@ test('Practice keeps the slip beside its trick and files each play below the sco
   await expect(slip).toHaveCSS('opacity', '1')
   await expect(slip).toHaveCSS('pointer-events', 'none')
   const played = (await page.locator('.ft-played-pair').first().boundingBox())!
-  const slipBox = (await slip.boundingBox())!
-  expect(Math.abs(slipBox.x + slipBox.width / 2 - played.x - played.width / 2)).toBeLessThan(8)
+  // A late font swap can resize the label while it is over the trick.
+  const centers = await slip.evaluate(el => {
+    const center = () => {
+      const rect = el.getBoundingClientRect()
+      return rect.x + rect.width / 2
+    }
+    const initial = center()
+    el.style.letterSpacing = '4px'
+    const wider = center()
+    el.style.removeProperty('letter-spacing')
+    return [initial, wider]
+  })
+  for (const center of centers) expect(Math.abs(center - played.x - played.width / 2)).toBeLessThan(8)
   await page.screenshot({ path: info.outputPath('practice-desktop-slip.png') })
   const pad = (await page.locator('.ft-scorepad-slot').boundingBox())!
   const paper = (await sheet.boundingBox())!
@@ -932,6 +944,11 @@ for (const complete of [false, true]) {
     await review.click()
     const dialog = page.getByRole('dialog', { name: 'Review hand' })
     await expect(dialog).toContainText('25%')
+    await expect(dialog.getByRole('heading')).toHaveText('In the mix')
+    await expect(dialog.locator('tr[aria-current=true]')).toContainText('25%')
+    await expect(dialog.getByTestId('study-lab-page')).toHaveCount(0)
+    await page.screenshot({ path: info.outputPath('comparison.png') })
+    await dialog.getByRole('button', { name: 'Explore in the Lab' }).click()
     await expect(dialog.locator('tr[aria-current=true]')).toContainText('In the mix')
     await expect(dialog.getByTestId('hand-variations')).toBeVisible()
     await expect(dialog.getByTestId('study-lab-play-hand-button')).toHaveCount(0)
@@ -999,6 +1016,8 @@ test('Practice at 11–11 selects the largest cost and restores each decision be
   await page.getByRole('button', { name: 'Review hand' }).click()
   const dialog = page.getByRole('dialog', { name: 'Review hand' })
   await expect(dialog.getByRole('button', { pressed: true, name: /1\. 5♥/ })).toBeVisible()
+  await expect(dialog.getByRole('heading')).toContainText('10.62 pp')
+  await dialog.getByRole('button', { name: 'Explore in the Lab' }).click()
   await expect(dialog.locator('tr[aria-current=true]')).toContainText('10.6 pp')
   await page.screenshot({ path: info.outputPath('learn-two-decisions.png') })
   await dialog.getByTestId('hand-variations').getByRole('group', { name: 'middle' }).getByRole('button', { name: /^K,/ }).click()
@@ -1008,6 +1027,8 @@ test('Practice at 11–11 selects the largest cost and restores each decision be
   await dialog.getByRole('button', { name: /2\. 3♠/ }).click()
   await expect(dialog.locator('tr[aria-current=true]')).toContainText('3 You')
   await dialog.getByRole('button', { name: /1\. 5♥/ }).click()
+  await expect(dialog.getByRole('heading')).toContainText('10.62 pp')
+  await dialog.getByRole('button', { name: 'Explore in the Lab' }).click()
   await expect(dialog.locator('tr[aria-current=true]')).toContainText('10.6 pp')
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
@@ -1035,5 +1056,120 @@ for (const signal of ['unreliable', 'unavailable']) {
     const feedback = page.getByTestId('learn-feedback')
     await expect(feedback).toContainText(signal === 'unavailable' ? 'No estimate' : 'Uncertain')
     await expect(feedback).not.toContainText('pp')
+  })
+}
+
+for (const retry of [false, true]) {
+  test('Practice compact review survives offline reload' + (retry ? ' after retry' : ''), async ({ page, context }, info) => {
+    const { session } = await practice(page)
+    await page.setViewportSize(retry ? { width: 375, height: 812 } : { width: 1280, height: 840 })
+    let packets = 0
+    let charts = 0
+    await page.route('**/study/manifest.json', r => r.fulfill({ json: {
+      release: { id: practiceRelease }, spots: [{ score: [10,10], tc: 0, dealer: 0, file: 'test.json' }],
+    } }))
+    await context.route('**/study/test.json', r => { charts++; return r.abort() })
+    await page.route('**/practice/**', r => {
+      expect(new URL(r.request().url()).pathname).toBe('/practice/v1/' + practiceRelease + '/0/0.bin')
+      expect(r.request().headers().referer).toBeUndefined()
+      packets++
+      if (retry && packets === 1) return r.fulfill({ status: 503 })
+      return r.fulfill({ body: gzipSync(JSON.stringify({
+        source: sources[0][0].sha256, key: '0', threshold: 5, residue: .01,
+        nodes: [[[], [{ hand: [6,2,0], w: 1, actions: [
+          { c: 0, p: .25, q: .2 }, { c: 2, p: .75, q: .2004 }, { c: 6, p: 0, q: .08 },
+        ] }]]],
+      })) })
+    })
+    const end = { ...session.publicView, hand_in_progress: false, hand: null, score: { 0: 12, 1: 10 }, winner: 0, current_player: null }
+    await page.route('**/api/game/session/learn-test/actions', r => r.fulfill({ json: {
+      ...session, state: { ...session.state, ...end, current_hand: null }, publicView: end,
+      playerView: { ...end, player: 0 }, legalActions: [],
+    } }))
+    await install(page, 'bento')
+    await page.getByTestId('launcher-learn').click()
+    await page.getByRole('button', { name: 'Start practice' }).click()
+    await expect.poll(() => packets).toBe(1)
+    await expect(page.getByTestId('learn-feedback')).toHaveCount(0)
+    await page.locator('.player-hand [data-card-id="a"].is-playable').click()
+    await page.getByRole('button', { name: 'Review hand' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Review hand' })
+    await expect(dialog.getByRole('heading')).toHaveText('In the mix')
+    expect(packets).toBe(retry ? 2 : 1)
+    expect(charts).toBe(0)
+    await context.setOffline(true)
+    await page.goto('/en/history')
+    await page.reload()
+    await page.getByRole('button', { name: /Review hand 1/ }).click()
+    await expect(dialog.locator('tr[aria-current=true]')).toContainText('25%')
+    await expect(dialog.locator('tr[aria-current=true]')).toContainText('60%')
+    await expect(dialog.getByTestId('study-lab-page')).toHaveCount(0)
+    await expect(dialog).toContainText('Reconnect to explore')
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath('saved.png') })
+    await dialog.getByRole('button', { name: 'Scorebook' }).click()
+    await expect(dialog).toHaveCount(0)
+    await page.getByLabel('Match options').click()
+    await page.getByRole('article').getByRole('button', { name: 'Delete' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+    await expect(page.locator('article')).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByText('No matches recorded yet.')).toBeVisible()
+    expect(charts).toBe(0)
+    expect(packets).toBe(retry ? 2 : 1)
+  })
+}
+
+// Run with PRACTICE_PACK_TEST=1 after materializing the public release.
+// Only the deal and session replies are fixtures. Both grades come from real files.
+if (process.env.PRACTICE_PACK_TEST === '1') {
+  test('Practice serves real opening and continuation packets without full charts', async ({ page }, info) => {
+    const { session } = await practice(page)
+    const cards = ['3', '2', 'K'].map((rank, i) => ({ id: String(i), rank, suit: 'HEARTS' }))
+    const received: string[] = []
+    const large: string[] = []
+    page.on('response', response => {
+      const path = new URL(response.url()).pathname
+      if (path.startsWith('/practice/')) received.push(path)
+      if (path.endsWith('/test.json') || path.includes('-tc0-d0.json')) large.push(path)
+    })
+    await page.route('**/study/manifest.json', r => r.fulfill({ json: { release: { id: practiceRelease }, spots: [] } }))
+    const at = (next: boolean) => {
+      const plays = [
+        { player: 0, visibility: 'up', card: cards[0] },
+        { player: 1, visibility: 'up', card: { id: 'j', rank: 'J', suit: 'DIAMONDS' } },
+      ]
+      const hand = { ...session.state.current_hand.state, completed_rounds: next ? [{ leader: 0, plays, winner: 0 }] : [] }
+      const view = { ...session.publicView, hand }
+      const remaining = cards.slice(Number(next))
+      return { ...session, state: { ...session.state, current_hand: { ...session.state.current_hand, state: hand } },
+        publicView: view, playerView: { ...view, player: 0, hand: { public_state: hand, hand: remaining } },
+        legalActions: remaining.map(card => ({ type: 'play_face_up', card_id: card.id })) }
+    }
+    await page.route('**/api/game/session', r => r.fulfill({ json: at(false) }))
+    await page.route('**/api/game/session/learn-test/actions', r => {
+      if (r.request().postDataJSON().action.card_id === '0') return r.fulfill({ json: at(true) })
+      const end = { score: { 0: 10, 1: 12 }, winner: 1, hand_in_progress: false, current_player: null, hand: null }
+      return r.fulfill({ json: { ...session, state: { ...end, current_hand: null },
+        publicView: end, playerView: { ...end, player: 0 }, legalActions: [] } })
+    })
+    await page.setViewportSize({ width: 1280, height: 840 })
+    await install(page, 'bento')
+    await page.getByTestId('launcher-learn').click()
+    await page.getByRole('button', { name: 'Start practice' }).click()
+    await page.locator('.player-hand [data-card-id="0"].is-playable').click()
+    await expect(page.getByTestId('practice-slip')).toHaveText('In the mix')
+    await page.locator('.player-hand [data-card-id="1"].is-playable').click()
+    await page.getByRole('button', { name: 'Review hand' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Review hand' })
+    await expect(dialog.getByRole('heading')).toHaveText('−5.1 pp')
+    await expect(dialog.locator('tr[aria-current=true]')).toContainText('58.5%')
+    await page.screenshot({ path: info.outputPath('actual-desktop.png') })
+    await dialog.getByRole('button', { name: /1\. 3♥/ }).click()
+    await expect(dialog.locator('tr[aria-current=true]')).toContainText('23.5%')
+    await page.setViewportSize({ width: 375, height: 812 })
+    await page.screenshot({ path: info.outputPath('actual-phone.png') })
+    expect(received).toEqual(['0', '0-8-4'].map(key => '/practice/v1/' + practiceRelease + '/0/' + key + '.bin'))
+    expect(large).toEqual([])
   })
 }

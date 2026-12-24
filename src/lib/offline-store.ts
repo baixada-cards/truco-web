@@ -1,3 +1,4 @@
+import type { PracticeHand } from './practice-review.ts'
 import type { SessionAction, SessionPayload } from './session-api.ts'
 import { readRecentLiveMatch } from './live-recent-match.ts'
 import { SessionRequestError } from './session-error.ts'
@@ -167,4 +168,29 @@ export async function removeScorebookMatch(id: string) {
     tx.oncomplete = () => resolve()
     tx.onabort = () => reject(tx.error)
   }).catch(storageFailure)
+}
+
+// Only completed Practice hands can add comparisons. Use the same transaction
+// and lifetime as the match so late downloads cannot resurrect deleted games.
+export async function savePracticeHand(matchId: string, hand: PracticeHand) {
+  const db = await open()
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('scorebook', 'readwrite')
+    const store = tx.objectStore('scorebook')
+    const request = store.get(matchId)
+    request.onsuccess = () => {
+      const match: ScorebookMatch | undefined = request.result
+      if (!match?.practice || match.source !== 'hosted') return
+      // A future browser session cannot be waiting on this page's promise.
+      const archived: PracticeHand = { ...hand, decisions: hand.decisions.map(d =>
+        d.analysis === 'pending' ? { ...d, analysis: 'unavailable' } : d) }
+      const reviews = match.reviews ?? []
+      const index = reviews.findIndex(h => h.id === hand.id)
+      if (index < 0) reviews.push(archived)
+      else reviews[index] = archived
+      store.put({ ...match, reviews }, matchId)
+    }
+    tx.oncomplete = () => resolve()
+    tx.onabort = () => reject(tx.error)
+  })
 }
