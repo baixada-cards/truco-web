@@ -196,7 +196,10 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
           return
         }
         // Leave Tab and Escape to the modal, never dispatch a play through it.
-        if (sheetOpenRef.current || (c.guideOpen && shortcutAction !== 'toggle_strength_guide')) return
+        if (sheetOpenRef.current) return
+        // Let the guide own confirmation even when its close button has focus.
+        // Other explicit bindings, including a reassigned Tab, still work.
+        if (c.guideOpen && (event.key === ' ' || event.key === 'Enter')) return
         // Use the actual enabled buttons in display order. Focus is the selection,
         // so Space and pointer clicks go through the same action and locking path.
         const enterRail = shortcutAction === 'select_down' || shortcutAction === 'arrow_down'
