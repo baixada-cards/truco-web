@@ -1220,7 +1220,7 @@ export default function LiveGame() {
   const tLearn = useTranslations('Live.roster')
   const coach = useTranslations('Live.coach')
   const [reviewing, setReviewing] = useState(false)
-  const { active: learning, start: startLearning, review, decisions, nextHand: clearDecisions } = useLearn(session, STUDY_MANIFEST_URL)
+  const { active: learning, start: startLearning, review, retry: retryPractice, decisions, nextHand: clearDecisions } = useLearn(session, STUDY_MANIFEST_URL)
   const lastSlip = useRef(0)
   const lastDecision = learning ? decisions.at(-1) : undefined
   const handGraded = Boolean(lastDecision && !session?.publicView.hand_in_progress)
@@ -4298,7 +4298,7 @@ export default function LiveGame() {
         'Applying that action took too long.',
         actionAbort,
       )
-      review(action)
+      review(action, nextSession)
       const responseAt = debugLog('act.response', {
         matchId: session.matchId,
         actionType: action.type,
@@ -4815,7 +4815,7 @@ export default function LiveGame() {
             </div>
           )}
         {reviewing && handGraded && (
-          <LearnReview decisions={decisions} manifestUrl={STUDY_MANIFEST_URL} close={() => setReviewing(false)} />
+          <LearnReview decisions={decisions} retry={retryPractice} manifestUrl={STUDY_MANIFEST_URL} close={() => setReviewing(false)} />
         )}
         {showDevControls && (
           <LiveDevPanel
@@ -5304,7 +5304,7 @@ export default function LiveGame() {
           />
         )}
 
-        {displayedMatchCompleteWinner != null && (
+        {displayedMatchCompleteWinner != null && !(reviewing && handGraded) && (
           <LiveMatchCompleteOverlay
             practice={learning}
             matchId={!isDevMatchCompleteScreen && session && (isLocalMatch(session.matchId) || session.botKind === 'solver')

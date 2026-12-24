@@ -291,3 +291,6 @@
   .behavior .sectionTitle { display: grid; gap: 3px; }
   .behavior .sectionTitle > span { text-align: left; }
 }
+
+.reviews { display: flex; gap: 4px 18px; flex-wrap: wrap; }
+.reviews button { font: italic 18px var(--font-serif, Georgia); color: var(--green); text-decoration: underline; text-underline-offset: 4px; min-height: 44px; }
