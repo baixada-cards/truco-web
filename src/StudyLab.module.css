@@ -2019,3 +2019,122 @@
     display: inline;
   }
 }
+
+.handTitle {
+  color: var(--brass-0);
+  font: 600 11px var(--font-sans);
+  letter-spacing: .22em;
+  text-transform: uppercase;
+}
+.actions {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-1);
+}
+.actions thead th {
+  border-block: 1px solid var(--brass-1);
+  padding: 7px 0;
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.actions th:first-child { text-align: left; }
+.actions tbody tr { border-bottom: 1px solid rgb(138 106 40 / 25%); }
+.actions tbody th { font-weight: 600; color: var(--ink-0); }
+.actions td { padding: 10px 0 10px 6px; white-space: nowrap; }
+.actions td:nth-child(2) { width: 34%; }
+.actions td:nth-child(3) { font-weight: 600; color: var(--ink-0); }
+.actions .expensive { color: var(--suit-red); }
+.probability {
+  display: grid;
+  grid-template-columns: 1fr 4.5em;
+  align-items: center;
+}
+.track {
+  height: 7px;
+  overflow: hidden;
+  background: rgb(92 62 21 / 9%);
+  border-radius: 1px;
+}
+.track span { display: block; height: 100%; }
+.loadQuality {
+  display: block;
+  margin: 8px auto 0;
+  color: var(--ink-1);
+  font: 500 11px var(--font-sans);
+  border: 0;
+  background: transparent;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.complete .handLine { margin: 15px 0 18px; justify-content: center; gap: 10px; }
+.complete .slotBtn > div { width: 44px; height: 61px; gap: 5px; font-size: 17px; }
+.complete .qualityBadge { margin-top: 18px; }
+.complete .slotAnchor:nth-child(n+2) .cardMenu { left: auto; right: -20px; }
+.complete .slotAnchor:first-child .cardMenu { left: -45px; }
+@media (min-width: 1100px) and (max-width: 1320px) {
+  .page { padding-inline: 2vw; }
+  .layout { grid-template-columns: 255px minmax(0, 1fr) 302px; gap: 16px; }
+  .sheet { padding-inline: 14px; }
+  .stickyBar { margin-inline: -14px; padding-inline: 14px; }
+  .headStats { gap: 12px; }
+  .stat { padding-left: 10px; }
+  .statLabel, .statSub { letter-spacing: .08em; }
+  .viewBtn, .segBtn, .segBtnOn { padding-inline: 7px; font-size: 10px; }
+  .actions { font-size: 11px; }
+}
+@media (min-width: 801px) and (max-width: 1099px) {
+  .complete { grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }
+  .complete > [data-tour="rail"] { grid-row: 2; grid-column: 2; }
+  .complete > [data-tour="chart"] { grid-row: 1 / 3; }
+  .complete .actions { font-size: 11px; }
+}
+@media (max-width: 800px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .complete { gap: 15px; }
+  .complete > aside { order: -1; }
+  .complete > [data-tour="rail"] { order: 2; }
+  .complete .handLine { margin: 6px 0 9px; gap: 6px; }
+  .complete .slotBtn > div { width: 33px; height: 46px; gap: 2px; font-size: 14px; }
+  .complete .actions td { padding-block: 7px; }
+  .complete .qualityBadge { margin-top: 10px; }
+}
+@media (max-width: 640px) {
+  .page { padding: 10px 10px 32px; }
+  .masthead > .kicker { display: none; }
+  .plaque { display: flex; padding: 8px; gap: 6px; }
+  .plaque .groupLabel { display: none; }
+  .plaque .group { gap: 4px; }
+  .scoreField { width: 44px; box-sizing: border-box; }
+  .scoreRoleName { max-width: 64px; font-size: 8px; letter-spacing: .04em; }
+  .stringBar { gap: 6px; margin-top: 0; }
+  .stringLabel { display: none; }
+  .stringField { flex-basis: 110px; }
+  .stringBtn { padding-inline: 7px; }
+  .complete .legend { gap: 5px 10px; }
+  .complete .headStats { gap: 10px; }
+  .complete .stat { padding-left: 8px; }
+  .complete .statLabel, .complete .statSub { letter-spacing: .05em; }
+  .complete .actions { font-size: 11px; }
+}
+.handDetails {
+  font-size: 11px;
+  color: var(--ink-1);
+  margin-top: 9px;
+}
+.handDetails summary { cursor: pointer; }
+@media (max-width: 640px) {
+  .scoreRoleName span { display: none; }
+  .plaque { justify-content: space-between; }
+  .helpGroup { margin-left: 0; }
+  .complete .sheetHead { align-items: center; }
+  .complete .actorPlatePe, .complete .actorPlateMao { font-size: 8px; letter-spacing: .09em; }
+  .complete .sheetHead h2 { font-size: 16px; }
+  .complete .statLabel, .complete .statSub { font-size: 8px; }
+  .complete .segBtn, .complete .segBtnOn, .complete .viewBtn { font-size: 9px; padding: 7px 6px; }
+  .complete .legend { font-size: 10px; }
+}

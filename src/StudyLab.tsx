@@ -1,5 +1,6 @@
 'use client'
 
+import { HandVariations } from './components/study/HandVariations'
 import { PaperConfirmation } from './components/live/PaperConfirmation'
 import { useLocale, useTranslations } from 'next-intl'
 import { Fragment, startTransition, useEffect, useMemo, useRef, useState } from 'react'
@@ -230,6 +231,7 @@ function qualityLevel(gapPP: number): QualityLevel {
 /** small probabilities keep just enough decimals to stay readable */
 function fmtReach(f: number): string {
   const p = f * 100
+  if (p > 0 && p < 0.005) return '<0.01'
   return p >= 0.95 ? `${Math.round(p)}` : p >= 0.095 ? p.toFixed(1) : p.toFixed(2)
 }
 
@@ -392,6 +394,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
   const [selectedRole, setSelectedRole] = useState<ActionRole | null>(null)
   /** one GRID for every round: exact blocks on 3-card nodes, a 2D chart on
    *  exact nodes — plus the sorted LIST */
+  const [vary, setVary] = useState(true)
   const [layout, setLayout] = useState<'grid' | 'list'>('grid')
   /** which hand slot the blocks split by (one block per card in that slot) */
   const [blockSplit, setBlockSplit] = useState<0 | 1 | 2>(2)
@@ -402,11 +405,9 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
   /** which block's brass badge holds the open menu (its split-card class) */
   const [blockMenuFor, setBlockMenuFor] = useState<number | null>(null)
   const [costMode, setCostMode] = useState<CostMode>('worst')
-  const [costUnit, setCostUnit] = useState<CostUnit>('pts')
+  const [costUnit, setCostUnit] = useState<CostUnit>('win')
   /** leave face-down plays out of best/worst — hiding is its own question */
   const [ignoreHides, setIgnoreHides] = useState(true)
-  /** once the user picks a currency, band changes stop overriding it */
-  const unitTouched = useRef(false)
   const [diffIdx, setDiffIdx] = useState<number | null>(null)
   const [drafts, setDrafts] = useState<Partial<Record<Role, DraftEntry>>>({})
   const [tooltip, setTooltip] = useState<TooltipState | null>(null)
@@ -415,6 +416,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
   // by default and re-opens when a card gets pinned (cell tap / menu pick) —
   // unless the user has explicitly collapsed it. Always open on wider screens.
   const [handOpen, setHandOpen] = useState(true)
+  const [smallScreen, setSmallScreen] = useState(false)
   const handAutoOpenRef = useRef(true)
   const handIsMobileRef = useRef(false)
   const handPanelRef = useRef<HTMLDivElement>(null)
@@ -423,7 +425,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
   /** the hand-string field while it is being edited, and its last error */
   const [stringDraft, setStringDraft] = useState<string | null>(null)
   const [stringError, setStringError] = useState<string | null>(null)
-  const urlApplied = useRef(false)
+  const [urlApplied, setUrlApplied] = useState(false)
 
   useEffect(() => {
     setManifest(null)
@@ -496,7 +498,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
    * and an active comparison target instead of downloading the whole manifest
    * eagerly on first visit. */
   useEffect(() => {
-    if (!manifest) return
+    if (!manifest || !urlApplied) return
     const wanted = [spotIdx, ...(view === 'diff' && diffIdx !== null ? [diffIdx] : [])]
     for (const idx of wanted) {
       const candidate = manifest.spots[idx]
@@ -515,19 +517,18 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
           }))
         })
     }
-  }, [manifest, spotIdx, view, diffIdx, docs, manifestUrl, t, tt])
+  }, [manifest, urlApplied, spotIdx, view, diffIdx, docs, manifestUrl, t, tt])
 
-  /** BR quality is optional and loaded only for a spot that ships its compact
-   * full-tree table. A failed optional measurement never blocks chart data. */
-  useEffect(() => {
-    if (!spot?.br_gaps) return
+  // Older releases keep these measurements in a separate, potentially
+  // very large file. Only fetch it on request when the row has no inline gap.
+  function loadQuality() {
+    if (!spot?.br_gaps || brGapEntry) return
     const key = spotKey(spot)
-    if (brGaps[key] !== undefined) return
     setBrGaps((prev) => ({ ...prev, [key]: 'loading' }))
     fetchBrGapTable(resolveStudyAssetUrl(spot.br_gaps, manifestUrl, window.location.origin), spot)
       .then((records) => startTransition(() => setBrGaps((prev) => ({ ...prev, [key]: records }))))
       .catch(() => setBrGaps((prev) => ({ ...prev, [key]: 'missing' })))
-  }, [spot, brGaps, manifestUrl])
+  }
 
   /** open plays must not outrun the deck under this vira (kept-line check) */
   function lineFitsDeck(cur: readonly number[], tc: number): boolean {
@@ -610,7 +611,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
     apply(false)
   }
 
-  /** lazily pull a spot's deep (trick-2+) file once a hand is being pinned */
+  /** Don't fetch the second export while the entire line fits in the first. */
   useEffect(() => {
     if (line.length === 0 || !manifest) return
     const wanted = [spotIdx, ...(view === 'diff' && diffIdx !== null ? [diffIdx] : [])]
@@ -618,14 +619,14 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
       const s = manifest.spots[idx]
       if (!s?.deep) continue
       const k = spotKey(s)
-      if (deepDocs[k]) continue
+      if (deepDocs[k] || !docs[k] || line.length <= docs[k].max_depth) continue
       const deepFile = s.deep
       setDeepDocs((prev) => ({ ...prev, [k]: 'loading' }))
       fetchChartDoc(resolveStudyAssetUrl(deepFile, manifestUrl, window.location.origin))
         .then((d) => startTransition(() => setDeepDocs((prev) => ({ ...prev, [k]: d }))))
         .catch(() => setDeepDocs((prev) => ({ ...prev, [k]: 'missing' })))
     }
-  }, [line.length, manifest, spotIdx, diffIdx, view, deepDocs, manifestUrl])
+  }, [line.length, manifest, spotIdx, diffIdx, view, deepDocs, docs, manifestUrl])
 
   const roleScores = scoreDraft ?? (spot ? spotRoleScores(spot) : { mao: 11, pe: 11 })
 
@@ -683,12 +684,6 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
     [doc],
   )
 
-  /** at 11 every point is the match — points stop meaning anything extra */
-  useEffect(() => {
-    if (unitTouched.current || !spot) return
-    setCostUnit(spot.score.includes(11) ? 'win' : 'pts')
-  }, [spot])
-
   const deepEntry = spot ? deepDocs[spotKey(spot)] : undefined
   const deepDoc = typeof deepEntry === 'object' ? deepEntry : undefined
   const deepLoading = deepEntry === 'loading'
@@ -729,12 +724,12 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
       const seat = walk.toAct
       const role = seatRole(seat, ctx)
       const node = nodeIndex.get(observedLine(walk.steps, seat).join('.'))
-      // a pinned hand (or range) conditions its own decisions: the options
-      // shrink to what that hand can do, weighted by how the range plays
+      // Keep a complete draft's frequencies consistent with the selected
+      // hand. For partial drafts, only a pin conditions the timeline.
       let options = node ? nodeActionOptions(node) : null
       let handConditioned = false
       const pin = drafts[role]
-      if (node && pin?.locked) {
+      if (node && pin && (pin.locked || draftKnown(pin.slots).length === 3)) {
         const own = interpretNode(node, ctx).ownPlayed
         const rem = draftAfterPlays(pin.slots, own)
         const rows = rem
@@ -744,7 +739,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
           const weights = new Map<number, number>()
           let total = 0
           for (const row of rows) {
-            for (const { action, p } of displayActionsForRow(row, own)) {
+            for (const { action, p } of displayActionsForRow(row, own, { published: rows.length === 1 })) {
               weights.set(action.c, (weights.get(action.c) ?? 0) + p * row.w)
               total += p * row.w
             }
@@ -972,27 +967,17 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
   /** collapse the pinned-hand panel and the mini-table by default on phones */
   useEffect(() => {
     if (typeof window === 'undefined') return
+    const query = window.matchMedia('(max-width: 800px)')
     const applyMobile = () => {
-      const mobile = window.matchMedia('(max-width: 640px)').matches
-      handIsMobileRef.current = mobile
-      if (mobile) {
-        setHandOpen(false)
-        setTableOpen(false)
-      }
-    }
-    // a hidden or detached tab can mount at width 0 (background restore,
-    // embedded webviews) and would wrongly read as a phone — wait for the
-    // first real layout instead
-    if (window.innerWidth === 0) {
-      const onSize = () => {
-        if (window.innerWidth === 0) return
-        window.removeEventListener('resize', onSize)
-        applyMobile()
-      }
-      window.addEventListener('resize', onSize)
-      return () => window.removeEventListener('resize', onSize)
+      if (!window.innerWidth) return
+      handIsMobileRef.current = query.matches
+      setSmallScreen(query.matches)
+      setHandOpen(!query.matches)
+      setTableOpen(!query.matches)
     }
     applyMobile()
+    query.addEventListener('change', applyMobile)
+    return () => query.removeEventListener('change', applyMobile)
   }, [])
 
   /** open the panel when the user pins a card from the chart, unless they've
@@ -1347,6 +1332,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
       setLine(newLine)
       setCursor(newLine.length)
       setDrafts(newDrafts)
+      setVary(true)
       setStringDraft(null)
       setStringError(kept.length > 0 ? kept.join(' · ') : null)
     } catch (e) {
@@ -1358,8 +1344,8 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
    *  The block layout rides next to it as `b` (see lib/block-view) — layout
    *  never enters the study string itself. */
   useEffect(() => {
-    if (!manifest || urlApplied.current) return
-    urlApplied.current = true
+    if (!manifest || urlApplied) return
+    setUrlApplied(true)
     const params = new URLSearchParams(window.location.search)
     const s = params.get('s')
     if (s) applyStudyStringInput(s)
@@ -1386,10 +1372,10 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [manifest])
+  }, [manifest, urlApplied])
 
   useEffect(() => {
-    if (!serialized || !urlApplied.current || typeof window === 'undefined') return
+    if (!serialized || !urlApplied || typeof window === 'undefined') return
     const b = spot
       ? formatBlockView(
           { split: blockSplit, mode: blockMode, single: singleBlock },
@@ -1399,7 +1385,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
       : null
     const query = `?s=${encodeURIComponent(serialized)}${b ? `&b=${encodeURIComponent(b)}` : ''}`
     window.history.replaceState(null, '', `${window.location.pathname}${query}`)
-  }, [serialized, spot, displayViraRank, blockSplit, blockMode, singleBlock])
+  }, [serialized, spot, displayViraRank, blockSplit, blockMode, singleBlock, urlApplied])
 
   /** store a remaining-hand draft, re-inserting the cards already played.
    *  Acceptance is the gate: an edit no placement can reconcile with the
@@ -1423,6 +1409,11 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
       otherEntry?.slots,
     )
     if (!slots) return
+    if (draftKnown(rem).length === rem.length && draftKnown(draftRem).length < rem.length) {
+      setTooltip(null)
+      setVary(true)
+    }
+    if (handIsMobileRef.current) setHandOpen(true)
     setDraftFor(actorRole, { slots, focus, locked: false })
   }
 
@@ -1459,6 +1450,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
       next[j] = h2
     }
     setDraftRem(next, remLen < 3 ? null : pairHiddenSlot(pair))
+    openHandOnInteract()
   }
 
   function setSlot(idx: number, value: number | null) {
@@ -1598,14 +1590,13 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
   }, [node, decisions, viewed, actorRole])
 
   const brQualityForRows = (rows: readonly ChartRow[]): QualitySummary | null => {
-    if (!brGapRecords) return null
     let weightedGap = 0
     let totalWeight = 0
     for (const row of rows) {
-      if (row.table_idx === undefined) continue
-      const record = brGapRecords.get(row.table_idx)
-      if (!record || !Number.isFinite(record.gap)) continue
       const weight = Math.max(row.w, 0)
+      if (!weight) continue
+      const record = row.br ?? (row.table_idx === undefined ? undefined : brGapRecords?.get(row.table_idx))
+      if (!record || !Number.isFinite(record.gap)) return null
       weightedGap += Math.max(0, record.gap * 50) * weight
       totalWeight += weight
     }
@@ -1646,7 +1637,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
 
   const qualityByPair = useMemo(() => {
     const out = new Map<ChartPair, Map<string, QualitySummary>>()
-    if (!interp || !brGapRecords) return out
+    if (!interp) return out
     for (const pair of chartPairs) {
       const buckets = new Map<string, ChartRow[]>()
       for (const row of rowsForPair.get(pair) ?? []) {
@@ -1755,11 +1746,16 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
   /** biggest cost anywhere in this node — 0 means the decision is cost-flat */
   const maxEvLoss = useMemo(() => {
     let max = 0
+    // Three-card blocks have no pair aggregates. Use the same cost
+    // function as the individual cells (including the hide filter).
+    if (remLen === 3 && node) {
+      for (const row of node.rows) max = Math.max(max, rowCost(row, costMode))
+    }
     for (const stats of costStatsByPair.values()) {
       for (const s of stats.values()) max = Math.max(max, s.max)
     }
     return max
-  }, [costStatsByPair])
+  }, [costStatsByPair, node, remLen, rowCost, costMode])
 
   const rolesInNode = useMemo(() => {
     // read the node's rows directly: pair-cell aggregates are empty at the
@@ -1993,7 +1989,9 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
   // lead, mão de onze) never have pair cells, so keying the fallback on the
   // cell map silently killed compare exactly where every session starts
   const effectiveView: ViewMode = view === 'diff' && !diffNode ? 'strategy' : view
-  const effectiveLayout = layout
+  const canVary = !!exactRow && effectiveView === 'strategy' && !tourOpen
+  const focusHand = !tourOpen && (exactRow || (smallScreen && draftKnown(draftRem).length > 0))
+  const effectiveLayout = canVary && vary ? 'vary' : layout
   const chartTitle = node ? chartTitleText(node) : null
   const provisionalLabel = spot?.provisional
     ? spot.provisionalNote ?? t('provisionalDefault')
@@ -2432,7 +2430,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
           <div className={styles.group}>
             <span className={styles.groupLabel}>{t('score')}</span>
             <label className={styles.scoreRole}>
-              <span className={styles.scoreRoleName}>{tt('mao')} · {t('leads')}</span>
+              <span className={styles.scoreRoleName}>{tt('mao')}<span> · {t('leads')}</span></span>
               <input
                 type="number"
                 min={0}
@@ -2446,7 +2444,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
             </label>
             <span className={styles.scoreX}>×</span>
             <label className={styles.scoreRole}>
-              <span className={styles.scoreRoleName}>{tt('pe')} · {t('dealer')}</span>
+              <span className={styles.scoreRoleName}>{tt('pe')}<span> · {t('dealer')}</span></span>
               <input
                 type="number"
                 min={0}
@@ -2705,7 +2703,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
           {stringError ? <span className={styles.stringError}>{stringError}</span> : null}
         </div>
 
-        <div className={styles.layout}>
+        <div className={`${styles.layout} ${focusHand ? styles.complete : ''}`}>
           <div data-tour="rail">
           {/* the mini-table docks right above the timeline whose cursor it
               mirrors. Raw cursor, not viewed.k: past the last chart node (a
@@ -2717,6 +2715,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
             k={Math.min(cursor, line.length)}
             infos={infos}
             drafts={drafts}
+            showDrafts={!!exactRow}
             viraRankLabel={displayViraRank}
             open={tableOpen}
             onToggle={() => setTableOpen((v) => !v)}
@@ -2777,7 +2776,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
                       {nodeEquity !== null ? (
                         <div className={styles.stat} title={t('equityTitle')}>
                           <span className={styles.statLabel}>
-                            {t('statEquityLabel', { actor: actorRole === 'pé' ? tt('pe') : tt('mao') })}
+                            {t(exactRow ? 'rangeEquity' : 'statEquityLabel', { actor: actorRole === 'pé' ? tt('pe') : tt('mao') })}
                           </span>
                           <span className={styles.statValue}>{nodeEquity.toFixed(1)}%</span>
                           <span className={styles.statSub}>
@@ -2823,13 +2822,25 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
                     />
                     <span className={styles.viewDivider} aria-hidden />
                     <div className={styles.segGroup} role="group" aria-label={t('layout')}>
+                      {canVary && (
+                        <button
+                          type="button"
+                          className={vary ? styles.segBtnOn : styles.segBtn}
+                          aria-pressed={vary}
+                          title={t('varyHand')}
+                          onClick={() => setVary(true)}
+                        >
+                          {t('vary')}
+                        </button>
+                      )}
                       {(['grid', 'list'] as const).map((l) => (
                         <button
                           key={l}
                           type="button"
                           className={effectiveLayout === l ? styles.segBtnOn : styles.segBtn}
                           title={l === 'grid' ? t('gridTitle') : t('listTitle')}
-                          onClick={() => setLayout(l)}
+                          aria-pressed={effectiveLayout === l}
+                          onClick={() => { setLayout(l); setVary(false) }}
                         >
                           {l === 'grid' ? t('grid') : t('list')}
                         </button>
@@ -2902,16 +2913,13 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
                             type="button"
                             className={costUnit === u ? styles.costModeBtnOn : styles.costModeBtn}
                             title={u === 'pts' ? t('unitPtsTitle') : t('unitWinTitle')}
-                            onClick={() => {
-                              unitTouched.current = true
-                              setCostUnit(u)
-                            }}
+                            onClick={() => setCostUnit(u)}
                           >
                             {u === 'pts' ? t('unitPoints') : t('unitEquity')}
                           </button>
                         ))}
                       </span>
-                      {maxEvLoss < 0.05 ? (
+                      {maxEvLoss === 0 ? (
                         <span>
                           {costMode === 'habit' ? t('costFlatHabit') : t('costFlatWorst')}
                         </span>
@@ -2958,7 +2966,20 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
                 </div>
 
                 <div className={styles.chartsCol}>
-                  {effectiveLayout === 'list'
+                  {effectiveLayout === 'vary' && exactRow ? (
+                    <HandVariations
+                      selected={exactRow}
+                      rows={node.rows}
+                      removed={interp.ownPlayed}
+                      infos={infos}
+                      filter={selectedRole}
+                      locked={!!draft?.locked}
+                      possible={remPossible}
+                      weak={rowUntrained}
+                      onPick={setSlot}
+                      actionLabel={(code) => code < 13 ? tt('playCard', { card: labels[code] }) : stepLabel(code)}
+                    />
+                  ) : effectiveLayout === 'list'
                     ? renderList()
                     : exact
                       ? chartPairs.map((p) => renderChart(p))
@@ -2978,7 +2999,11 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
           <aside data-tour="pinned">
             <div className={styles.detail} ref={handPanelRef}>
               <div className={styles.detailHead} data-tour="hand-head">
-                <button
+                {exactRow ? (
+                  <span className={styles.handTitle}>
+                    {t('handOfRole', { role: actorRole === 'pé' ? tt('pe') : tt('mao') })}
+                  </span>
+                ) : <button
                   type="button"
                   className={styles.detailToggle}
                   aria-expanded={handOpen}
@@ -2989,7 +3014,7 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
                     {t('handOfRole', { role: actorRole === 'pé' ? tt('pe') : tt('mao') })}
                   </span>
                   <span className={styles.detailChevron} aria-hidden>{handOpen ? '▾' : '▸'}</span>
-                </button>
+                </button>}
                 {draftKnown(draftRem).length > 0 ? (
                   <button
                     type="button"
@@ -3003,13 +3028,13 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
                   </button>
                 ) : null}
               </div>
-              {handOpen && (node && interp && panelAgg ? (
+              {(handOpen || !!exactRow) && (node && interp && panelAgg ? (
                 <PinnedHand
+                  compact={smallScreen && !tourOpen}
                   node={node}
                   interp={interp}
                   exact={exact}
                   draftRem={draftRem}
-                  focusSlot={draft?.focus ?? null}
                   agg={panelAgg}
                   matching={rowsMatching.length}
                   exactRow={exactRow}
@@ -3035,6 +3060,11 @@ export default function StudyLab({ manifestUrl }: { manifestUrl: string }) {
                   {t('noChartHere')}
                 </p>
               ))}
+              {!quality && spot?.br_gaps && rowsMatching.length > 0 && !brGapRecords && (
+                <button type="button" disabled={!!brGapEntry} className={styles.loadQuality} onClick={loadQuality}>
+                  {brGapEntry === 'missing' ? t('qualityUnavailable') : brGapEntry === 'loading' ? t('unrolling') : t('loadQuality')}
+                </button>
+              )}
             </div>
           </aside>
         </div>
@@ -3526,11 +3556,11 @@ function Tooltip({
 }
 
 function PinnedHand({
+  compact,
   node,
   interp,
   exact,
   draftRem,
-  focusSlot,
   agg,
   matching,
   exactRow,
@@ -3551,12 +3581,12 @@ function PinnedHand({
   onSwapSlots,
   onPlayCard,
 }: {
+  compact: boolean
   node: ChartNode
   interp: NodeInterp
   exact: boolean
   /** remaining-hand slots, strongest first, null = unknown */
   draftRem: HandDraft
-  focusSlot: number | null
   agg: CellAgg
   matching: number
   exactRow: ChartRow | undefined
@@ -3590,6 +3620,14 @@ function PinnedHand({
   const t = useTranslations('Study.lab')
   const tt = useTranslations('Study.terms')
   const [menuSlot, setMenuSlot] = useState<number | null>(null)
+  useEffect(() => {
+    if (menuSlot === null) return
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuSlot(null)
+    }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [menuSlot])
   /** the card a single click just cleared, so a double click can restore it */
   const restore = useRef<{ i: number; v: number } | null>(null)
   const remLen = draftRem.length
@@ -3662,12 +3700,13 @@ function PinnedHand({
     return tt('playCard', { card: labels[code] })
   }
 
-  const unitLabel = costUnit === 'pts' ? 'pts' : 'pp'
+  const hasPoints = !!exactRow?.actions.every((a) => a.pts !== undefined)
+  const unitLabel = costUnit === 'pts' && (!exactRow || hasPoints) ? 'pts' : 'pp'
 
   /** per-action stats of the exact row: displayed p, win chance, cost */
-  const exactStats = exactRow
+  const exactStats = exactRow && exactRow.w > 0
     ? (() => {
-        const acts = displayActionsForRow(exactRow, interp.ownPlayed)
+        const acts = displayActionsForRow(exactRow, interp.ownPlayed, { published: true })
         const maxQ = Math.max(...exactRow.actions.map((a) => a.q))
         const maxPts = Math.max(...exactRow.actions.map((a) => a.pts ?? 0))
         return acts
@@ -3677,7 +3716,7 @@ function PinnedHand({
             role: r,
             win: 50 + action.q * 50,
             cost:
-              costUnit === 'pts'
+              costUnit === 'pts' && hasPoints
                 ? Math.max(0, maxPts - (action.pts ?? 0))
                 : Math.max(0, (maxQ - action.q) * 50),
           }))
@@ -3688,22 +3727,13 @@ function PinnedHand({
   const aggMix = [...agg.mix.entries()].sort((a, b) => roleOrder(a[0]) - roleOrder(b[0]))
   const aggBestQ = agg.q.size ? Math.max(...agg.q.values()) : 0
   const aggBestPts = agg.pts.size ? Math.max(...agg.pts.values()) : 0
-  const loss = exactStats ? (exactStats[0]?.cost ?? 0) : evLossPP(agg)
-  const winValues = exactStats
-    ? exactStats.map((s) => s.win)
-    : [...agg.q.values()].map((q) => 50 + q * 50)
+  const loss = evLossPP(agg)
+  const winValues = [...agg.q.values()].map((q) => 50 + q * 50)
   const winGap = winValues.length ? Math.max(...winValues) - Math.min(...winValues) : 0
 
-  /** the slot the pin list fills: the single unknown, or the focused one */
+  /** the slot the pin list fills: the single unknown */
   const nullIdxs = draftRem.map((v, i) => (v === null ? i : -1)).filter((i) => i >= 0)
-  const varyIdx =
-    exact || remLen < 3
-      ? null
-      : nullIdxs.length === 1
-        ? nullIdxs[0]
-        : nullIdxs.length === 0
-          ? (focusSlot ?? remLen - 1)
-          : null
+  const varyIdx = !exact && remLen === 3 && nullIdxs.length === 1 ? nullIdxs[0] : null
 
   /** rows matching every slot except the vary one, bucketed by that card;
    *  holdings the walked line rules out don't make pinnable suggestions */
@@ -3750,11 +3780,67 @@ function PinnedHand({
     return [below.length ? below[0] : 0, above.length ? above[above.length - 1] : N_CLASSES - 1]
   }
 
+  const diagnostics = (
+    <>
+      {quality ? (
+        <div
+          className={`${styles.qualityBadge} ${
+            quality.level === 'good'
+              ? styles.qualityGood
+              : quality.level === 'caution'
+                ? styles.qualityCaution
+                : styles.qualityPoor
+          }`}
+          title={t('qualityTitle')}
+        >
+          <span>{t('qualityLabel')}</span>
+          <b>{t(`quality${quality.level[0].toUpperCase()}${quality.level.slice(1)}` as 'qualityGood' | 'qualityCaution' | 'qualityPoor', { pp: quality.gapPP.toFixed(1) })}</b>
+        </div>
+      ) : null}
+      {technicalQuality ? (
+        <details className={styles.qualityDetails}>
+          <summary>{t('qualityTechnical')}</summary>
+          <p>
+            {t('qualityTechnicalBody', {
+              selfLoss: technicalQuality.selfLossPP.toFixed(1),
+              ownReach: (technicalQuality.ownReach * 100).toFixed(2),
+            })}
+          </p>
+        </details>
+      ) : null}
+      {reach ? (
+        <div className={styles.reachBlock} data-tour="hand-often">
+          <span
+            className={styles.h3Head}
+            title={t('howOftenTitle')}
+          >
+            {t('howOften')}
+          </span>
+          <div
+            className={styles.statRow}
+            title={t('dealsLandTitle')}
+          >
+            <span>{t('dealsLand')}</span>
+            <b>{fmtReach(reach.joint)}%</b>
+          </div>
+          <div
+            className={styles.statRow}
+            title={t('shareOfTitle', { role: role === 'pé' ? tt('pe') : tt('mao') })}
+          >
+            <span>{t('shareOf', { role: role === 'pé' ? tt('pe') : tt('mao') })}</span>
+            <b>{fmtReach(reach.share)}%</b>
+          </div>
+          {trainWarn ? <p className={styles.offPathWarn}>{trainWarn}</p> : null}
+        </div>
+      ) : null}
+    </>
+  )
+
   const title = draftRem.map((c) => (c === null ? '?' : labels[c])).join(' · ')
 
   return (
     <>
-      <h3>{title}</h3>
+      {!exactRow && <h3>{title}</h3>}
       <div className={styles.handLine} data-tour="hand-cards">
         {draftRem.map((c, i) => (
           <div
@@ -3867,137 +3953,94 @@ function PinnedHand({
         ) : null}
       </div>
 
-      {locked ? (
+      {exactStats && (
+        <table className={styles.actions} data-tour="hand-win" aria-label={t('actions')}>
+          <thead>
+            <tr>
+              <th scope="col">{t('move')}</th>
+              <th scope="col" title={t('publishedFrequency')}>{t('mix')}</th>
+              <th scope="col" title={t('winIfTake')}>{t('win')}</th>
+              <th scope="col" title={unitLabel === 'pp' ? t('lossHint') : t('unitPtsTitle')}>{t('loss')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {exactStats.map(({ code, role, p, win, cost }) => (
+              <tr key={code}>
+                <th scope="row" title={actionTitle(code)}>{stepLabel(code)}</th>
+                <td>
+                  <div className={styles.probability}>
+                    <span className={styles.track} aria-hidden>
+                      <span style={{ width: `${100 * p}%`, background: ROLE_COLORS[role] }} />
+                    </span>
+                    {p > 0 && p < 0.0005 ? '<0.1' : p < 1 && p > 0.9995 ? '>99.9' : fmtPct(p)}%
+                  </div>
+                </td>
+                <td title={`${win.toFixed(3)}%`}>{win.toFixed(1)}%</td>
+                <td className={cost >= 1 ? styles.expensive : undefined}>
+                  {cost > 0 && cost < 0.05 ? '<0.1' : cost.toFixed(1)} {unitLabel}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {exactRow && !exactStats && <p className={styles.caption}>{t('noMatch')}</p>}
+      {locked && !exactRow ? (
         <p className={styles.caption}>
           {t('pinnedFollows', {
             what: knownCount === remLen ? t('thisHand') : t('thisRange'),
           })}
         </p>
       ) : null}
-      {quality ? (
-        <div
-          className={`${styles.qualityBadge} ${
-            quality.level === 'good'
-              ? styles.qualityGood
-              : quality.level === 'caution'
-                ? styles.qualityCaution
-                : styles.qualityPoor
-          }`}
-          title={t('qualityTitle')}
-        >
-          <span>{t('qualityLabel')}</span>
-          <b>{t(`quality${quality.level[0].toUpperCase()}${quality.level.slice(1)}` as 'qualityGood' | 'qualityCaution' | 'qualityPoor', { pp: quality.gapPP.toFixed(1) })}</b>
-        </div>
-      ) : null}
-      {technicalQuality ? (
-        <details className={styles.qualityDetails}>
-          <summary>{t('qualityTechnical')}</summary>
-          <p>
-            {t('qualityTechnicalBody', {
-              selfLoss: technicalQuality.selfLossPP.toFixed(1),
-              ownReach: (technicalQuality.ownReach * 100).toFixed(2),
-            })}
-          </p>
+      {compact && exactRow && !trainWarn && quality?.level === 'good' ? (
+        <details className={styles.handDetails}>
+          <summary>{t('handDetails')}</summary>
+          {diagnostics}
         </details>
-      ) : null}
-      {reach ? (
-        <div className={styles.reachBlock} data-tour="hand-often">
-          <span
-            className={styles.h3Head}
-            title={t('howOftenTitle')}
-          >
-            {t('howOften')}
-          </span>
-          <div
-            className={styles.statRow}
-            title={t('dealsLandTitle')}
-          >
-            <span>{t('dealsLand')}</span>
-            <b>{fmtReach(reach.joint)}%</b>
-          </div>
-          <div
-            className={styles.statRow}
-            title={t('shareOfTitle', { role: role === 'pé' ? tt('pe') : tt('mao') })}
-          >
-            <span>{t('shareOf', { role: role === 'pé' ? tt('pe') : tt('mao') })}</span>
-            <b>{fmtReach(reach.share)}%</b>
-          </div>
-          {trainWarn ? <p className={styles.offPathWarn}>{trainWarn}</p> : null}
-        </div>
-      ) : null}
+      ) : diagnostics}
 
-      {matching === 0 ? (
+      {!exactRow && (matching === 0 ? (
         <p className={styles.caption}>{t('noMatch')}</p>
       ) : (
         <>
-          {exactStats ? (
-            <>
-              <div className={styles.mixBar}>
-                {exactStats
-                  .filter((s) => s.p > 0)
-                  .map((s) => (
-                    <div key={s.code} style={{ width: `${s.p * 100}%`, background: ROLE_COLORS[s.role] }} />
-                  ))}
-              </div>
-              <p className={styles.caption}>
-                {exactStats
-                  .filter((s) => s.p > 0)
-                  .map((s) => `${stepLabel(s.code)} ${fmtPct(s.p)}%`)
-                  .join(' · ')}
-              </p>
-            </>
-          ) : (
-            <>
-              <div className={styles.mixBar}>
-                {aggMix.map(([role, p]) => (
-                  <div key={role} style={{ width: `${p * 100}%`, background: ROLE_COLORS[role] }} />
-                ))}
-              </div>
-              <p className={styles.caption}>
-                {aggMix
-                  .filter(([, p]) => p > 0)
-                  .map(([role, p]) => `${roleShort(role)} ${(p * 100).toFixed(1)}%`)
-                  .join(' · ')}
-              </p>
-            </>
-          )}
+          <div className={styles.mixBar}>
+            {aggMix.map(([role, p]) => (
+              <div key={role} style={{ width: `${p * 100}%`, background: ROLE_COLORS[role] }} />
+            ))}
+          </div>
+          <p className={styles.caption}>
+            {aggMix
+              .filter(([, p]) => p > 0)
+              .map(([role, p]) => `${roleShort(role)} ${(p * 100).toFixed(1)}%`)
+              .join(' · ')}
+          </p>
 
           <div data-tour="hand-win">
-          <p className={styles.caption} style={{ marginTop: 12, marginBottom: 0 }}>
-            {t('winIfTake')}
-          </p>
-          <div style={{ marginTop: 4 }}>
-            {exactStats
-              ? exactStats.map((s) => (
-                  <div key={s.code} className={styles.statRow}>
-                    <span>{stepLabel(s.code)}</span>
-                    <b className={s.cost < 0.05 ? styles.statGood : styles.statBad}>
-                      {s.win.toFixed(1)}% {t('win')} · {s.cost < 0.05 ? '0.0' : `−${s.cost.toFixed(1)}`}{' '}
+            <p className={styles.caption} style={{ marginTop: 12, marginBottom: 0 }}>
+              {t('winIfTake')}
+            </p>
+            <div style={{ marginTop: 4 }}>
+              {aggMix.map(([r]) => {
+                const q = agg.q.get(r)
+                if (q === undefined) return null
+                const cost =
+                  costUnit === 'pts'
+                    ? Math.max(0, aggBestPts - (agg.pts.get(r) ?? 0))
+                    : Math.max(0, (aggBestQ - q) * 50)
+                return (
+                  <div key={r} className={styles.statRow}>
+                    <span>{roleName(r)}</span>
+                    <b className={cost < 0.05 ? styles.statGood : styles.statBad}>
+                      {(50 + q * 50).toFixed(1)}% {t('win')} · {cost < 0.05 ? '0.0' : `−${cost.toFixed(1)}`}{' '}
                       {unitLabel}
                     </b>
                   </div>
-                ))
-              : aggMix.map(([r]) => {
-                  const q = agg.q.get(r)
-                  if (q === undefined) return null
-                  const cost =
-                    costUnit === 'pts'
-                      ? Math.max(0, aggBestPts - (agg.pts.get(r) ?? 0))
-                      : Math.max(0, (aggBestQ - q) * 50)
-                  return (
-                    <div key={r} className={styles.statRow}>
-                      <span>{roleName(r)}</span>
-                      <b className={cost < 0.05 ? styles.statGood : styles.statBad}>
-                        {(50 + q * 50).toFixed(1)}% {t('win')} · {cost < 0.05 ? '0.0' : `−${cost.toFixed(1)}`}{' '}
-                        {unitLabel}
-                      </b>
-                    </div>
-                  )
-                })}
-          </div>
+                )
+              })}
+            </div>
           </div>
         </>
-      )}
+      ))}
 
       {varyIdx !== null && byVary.size > 0 ? (
         <div className={styles.h3Rows} data-tour="hand-vary">
@@ -4067,7 +4110,7 @@ function PinnedHand({
         </p>
       ) : null}
 
-      {matching > 0 ? (
+      {!exactRow && matching > 0 ? (
         <p className={styles.marginalia}>
           {loss >= (costUnit === 'pts' ? 0.2 : 0.5) ? (
             t.rich('marginaliaMistake', {

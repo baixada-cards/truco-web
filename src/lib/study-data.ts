@@ -23,6 +23,8 @@ export interface ChartAction {
 }
 
 export interface ChartRow {
+  /** Measured best-response gap bundled with this holding in newer exports. */
+  br?: { gap: number; br_value: number; eq_value: number; weight: number }
   /** Dense solver info-set key. Present on BR-gap-capable chart exports. */
   table_idx?: number
   hand: [number, number, number]
@@ -1064,6 +1066,8 @@ export interface HandDetail {
 
 export interface AggregateOptions {
   showRawResidue?: boolean
+  /** Keep the published mix, including small actions hidden in the chart. */
+  published?: boolean
   /** which two hand slots the chart axes show (3-card nodes only) */
   pair?: ChartPair
 }
@@ -1101,7 +1105,9 @@ export function displayActionsForRow(
   options: AggregateOptions = {},
 ): DisplayAction[] {
   const rem = removed.length ? remainingHand(row.hand, removed) : row.hand
-  const probs = displayRowProbabilities(row, options.showRawResidue ?? false)
+  const probs = options.published
+    ? row.actions.map((action) => action.p)
+    : displayRowProbabilities(row, options.showRawResidue ?? false)
   return row.actions.map((action, idx) => ({
     action,
     p: probs[idx],
