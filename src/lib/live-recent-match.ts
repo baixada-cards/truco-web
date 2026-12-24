@@ -1,3 +1,4 @@
+import { botKindLabel } from './live-bot-selection.ts'
 import type { BotKind, BotProfile, SessionPayload } from './session-api.ts'
 
 export type RecentLiveMatch = {
@@ -34,22 +35,6 @@ const botKinds = new Set<BotKind>([
   'openrouter',
 ])
 
-function titleBotKind(botKind: BotKind) {
-  switch (botKind) {
-    case 'bento': return 'Augusto'
-    case 'zeca': return 'Dante'
-    case 'lucia': return 'Clara'
-    case 'helena': return 'Helena'
-    case 'random': return 'Random'
-    case 'simple': return 'Nico'
-    case 'heuristic': return 'Heuristic'
-    case 'solver': return 'Solver'
-    case 'openai': return 'OpenAI'
-    case 'anthropic': return 'Anthropic'
-    case 'openrouter': return 'OpenRouter'
-  }
-}
-
 function profileLabel(botProfile: BotProfile | null | undefined) {
   return botProfile ?? 'balanced'
 }
@@ -60,18 +45,18 @@ export function formatRecentOpponent(
   if (!session.botKind) return 'Local table'
 
   if (session.botModel) {
-    return `${titleBotKind(session.botKind)} · ${session.botModel}`
+    return `${botKindLabel(session.botKind)} · ${session.botModel}`
   }
 
   if (session.botKind === 'heuristic') {
-    return `${titleBotKind(session.botKind)} · ${profileLabel(session.botProfile)}`
+    return `${botKindLabel(session.botKind)} · ${profileLabel(session.botProfile)}`
   }
 
   if (session.botProfile && !['bento', 'zeca', 'lucia', 'helena', 'simple', 'solver'].includes(session.botKind)) {
-    return `${titleBotKind(session.botKind)} · ${profileLabel(session.botProfile)}`
+    return `${botKindLabel(session.botKind)} · ${profileLabel(session.botProfile)}`
   }
 
-  return titleBotKind(session.botKind)
+  return botKindLabel(session.botKind)
 }
 
 export function buildRecentLiveMatch(
@@ -115,7 +100,7 @@ export function sanitizeRecentLiveMatch(value: unknown): RecentLiveMatch | null 
     ...(typeof candidate.checkpoint === 'string' && candidate.checkpoint.length <= 65536 && candidate.botKind === 'solver'
       ? { checkpoint: candidate.checkpoint } : {}),
     matchId: candidate.matchId,
-    opponent: candidate.opponent,
+    opponent: candidate.botKind === 'solver' ? botKindLabel(candidate.botKind) : candidate.opponent,
     youScore: candidate.youScore,
     themScore: candidate.themScore,
     updatedAt: candidate.updatedAt,

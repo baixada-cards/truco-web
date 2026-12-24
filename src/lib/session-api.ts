@@ -240,10 +240,10 @@ export function createStartRequestId() {
   return crypto.randomUUID()
 }
 
-async function hostedSession(path: string, init: RequestInitWithJson, action?: SessionAction) {
+async function hostedSession(path: string, init: RequestInitWithJson, action?: SessionAction, learn?: boolean) {
   const session = await engineFetch<SessionPayload>(path, init)
   if (session.botKind === 'solver' && typeof indexedDB !== 'undefined') {
-    await recordHostedSnapshot(session, action, { started: path === '' }).catch(() => undefined)
+    await recordHostedSnapshot(session, action, { started: path === '', practice: learn }).catch(() => undefined)
   }
   return session
 }
@@ -268,7 +268,7 @@ async function startBot(options: CreateBotSessionOptions) {
       requestId: options?.requestId,
       replaceMatchId: isLocalMatch(options?.replaceMatchId) ? undefined : options?.replaceMatchId,
     },
-  })
+  }, undefined, options.learn)
 }
 
 export type VillainSampling = 'pinned' | 'posterior' | 'prior'

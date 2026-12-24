@@ -1,4 +1,5 @@
 import type { SessionAction, SessionPayload } from './session-api.ts'
+import { readRecentLiveMatch } from './live-recent-match.ts'
 import { SessionRequestError } from './session-error.ts'
 import { localFrame, makeScorebookMatch, visibleFrame, type Frame, type ScorebookMatch } from './scorebook.ts'
 export type { Frame } from './scorebook.ts'
@@ -56,6 +57,10 @@ export async function listScorebook(): Promise<ScorebookMatch[]> {
     const history = tx.objectStore('scorebook').getAll()
     tx.oncomplete = () => {
       const entries = new Map<string, ScorebookMatch>((history.result as ScorebookMatch[]).map(match => [match.id, match]))
+      // A Learn game saved before practice was tracked still has a mode in Resume.
+      const recent = readRecentLiveMatch()
+      const active = recent?.learn && entries.get(recent.matchId)
+      if (active && !active.outcome && active.opponent === 'solver') active.practice = true
       for (const save of saved.result as Save[]) {
         const session = save.record.session
         if (!entries.has(session.matchId)) entries.set(session.matchId,
@@ -107,7 +112,7 @@ function snapshotKey(frame: Frame) {
 }
 
 /** Hosted games store only the visible table and compact statistics. */
-export async function recordHostedSnapshot(session: SessionPayload, action?: SessionAction, options?: { started?: boolean }) {
+export async function recordHostedSnapshot(session: SessionPayload, action?: SessionAction, options?: { started?: boolean; practice?: boolean }) {
   if (session.matchId.startsWith('local-')) return
   const db = await open()
   return new Promise<void>((resolve, reject) => {
@@ -120,19 +125,27 @@ export async function recordHostedSnapshot(session: SessionPayload, action?: Ses
     request.onsuccess = () => {
       const previous: ScorebookMatch | undefined = request.result
       if (previous?.outcome || previous?.score.some((score, player) => score > session.publicView.score[player === 0 ? session.humanPlayer : session.botPlayer])) return
+      const recent = previous && !previous.practice ? readRecentLiveMatch() : null
+      const practice = previous?.practice || options?.practice || (recent?.learn && recent.matchId === id)
       const write = () => {
         const frameCount = (previous?.frameCount ?? 0) + 1
         frames.put(next, [id, frameCount])
-        history.put(makeScorebookMatch(session, 'hosted', Date.now(), frameCount, previous, action), id)
+        const match = makeScorebookMatch(session, 'hosted', Date.now(), frameCount, previous, action)
+        if (practice) match.practice = true
+        history.put(match, id)
       }
       if (!previous) {
-        if (session.botKind === 'solver' && (!options?.started || next.score[0] !== 10 || next.score[1] !== 10)) return
+        if (session.botKind === 'solver') {
+          if (!options?.started) return
+          if (!options.practice && (next.score[0] !== 10 || next.score[1] !== 10)) return
+        }
         write()
         return
       }
       const last = frames.get([id, previous.frameCount])
       last.onsuccess = () => {
         if (!last.result || snapshotKey(last.result) !== snapshotKey(next)) write()
+        else if (practice && !previous.practice) history.put({ ...previous, practice: true }, id)
       }
     }
     tx.oncomplete = () => resolve()

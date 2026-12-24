@@ -35,6 +35,7 @@ import {
   findLlmProviderCatalog,
   isLocalOpponent,
   isPersona,
+  isRival,
   opponentOptions,
   getLlmSelectionIssue,
   isLlmBotKind,
@@ -1483,7 +1484,7 @@ export default function LiveGame() {
       const profile = recent.botProfile ?? 'balanced'
       return `${kindLabel} · ${tBot(`profile.${profile}.label`)}`
     }
-    if (recent.botProfile && !isPersona(recent.botKind) && recent.botKind !== 'solver') {
+    if (recent.botProfile && !isRival(recent.botKind)) {
       return `${kindLabel} · ${tBot(`profile.${recent.botProfile}.label`)}`
     }
     return kindLabel
@@ -3088,7 +3089,7 @@ export default function LiveGame() {
     ? 0
     : usePostPayoffNextHandDelay ? nextHandAfterPayoffDelayMs : nextHandDelayMs
   const scoreSideLabelText = (side: ScoreSide) => (
-    side === 'hero' ? tCommon('you') : tCommon('them')
+    side === 'hero' ? tCommon('you') : opponentName ?? tCommon('them')
   )
   const scoreSideSubjectText = (side: ScoreSide) => (
     side === 'hero' ? tCommon('you') : tCommon('they')
@@ -3097,7 +3098,7 @@ export default function LiveGame() {
     if (player == null) return tCommon('tie')
     return player === humanPlayer ? tStatus('matchWon') : tStatus('matchLost')
   }
-  const opponent = session && isPersona(session.botKind) ? session.botKind : null
+  const opponent = session && isRival(session.botKind) ? session.botKind : null
   const opponentName = opponent ? tBot(`kind.${opponent}.label`) : undefined
   const namedResponse = opponentName && stakeFx?.actor === 'villain'
     ? tStakeFx(`opponent.${stakeFx.action}`, { name: opponentName, stake: stakeFx.stake })
@@ -5026,6 +5027,7 @@ export default function LiveGame() {
                   onHeroTableCardLayoutComplete={handleHeroTableCardLayoutComplete}
                   villainHandSlot={
                     <LiveVillainHand
+                      opponentName={opponentName ?? tCommon('them')}
                       visibleOpponentSlots={visibleOpponentSlots}
                       opponentSlotRefs={opponentSlotRefs}
                       deckSystem={deckSystem}
@@ -5296,6 +5298,7 @@ export default function LiveGame() {
 
         {displayedMatchCompleteWinner != null && (
           <LiveMatchCompleteOverlay
+            practice={learning}
             matchId={!isDevMatchCompleteScreen && session && (isLocalMatch(session.matchId) || session.botKind === 'solver')
               ? session.matchId : undefined}
             botKind={session?.botKind ?? null}
