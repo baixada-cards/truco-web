@@ -465,6 +465,7 @@ export function LiveMatchCompleteOverlay({
   botKind,
   showStudyLabLink,
   studySpotHref,
+  reviewHand,
   visibleMatchWinner,
   humanPlayer,
   heroScore,
@@ -479,6 +480,7 @@ export function LiveMatchCompleteOverlay({
   matchId?: string
   showStudyLabLink: boolean
   studySpotHref?: string | null
+  reviewHand?: ReactNode
   botKind: BotKind | null
   visibleMatchWinner: Seat
   humanPlayer: Seat
@@ -619,10 +621,10 @@ export function LiveMatchCompleteOverlay({
         <nav className="paper-links">
           <button type="button" onClick={mainMenu}>← {menu('mainMenu')}</button>
           <a href={`/${locale}/history${matchId ? '#match=' + encodeURIComponent(matchId) : ''}`}>{menu('book')}</a>
-          {showStudyLabLink && (
+          {reviewHand || (showStudyLabLink && (
             <a href={studySpotHref ?? `/${locale}/lab/study`} data-testid="match-complete-lab-link"
               title={studySpotHref ? t('studyLastHand') : t('studyLab')}>{menu('study')} ↗</a>
-          )}
+          ))}
         </nav>
         <div className="result-keys" aria-hidden="true">
           <span><kbd>WASD</kbd><kbd>←↑↓→</kbd><span>{t('move')}</span></span>
