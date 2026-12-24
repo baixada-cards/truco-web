@@ -42,7 +42,7 @@
         "description": "The closest table-style opponent: contests, raises, or backs off based on context."
       },
       "solver": {
-        "label": "The Solution",
+        "label": "Vega",
         "summary": "Exact equilibrium, from 10 × 10.",
         "description": "Plays the game's exact solution. It only exists from 10 × 10 up, so the match starts there. Every continuation from that score has been solved to equilibrium."
       },
@@ -113,8 +113,8 @@
       "loadingModels": "Loading provider models...",
       "catalogTimeout": "Loading the LLM provider catalog took too long.",
       "catalogLoadFailed": "The app could not load the LLM provider catalog.",
-      "solverChecking": "Checking whether The Solution is available.",
-      "solverUnavailable": "The Solution is unavailable. Choose another opponent to start a match."
+      "solverChecking": "Checking whether Vega is available.",
+      "solverUnavailable": "Vega is unavailable. Choose another opponent to start a match."
     }
   },
   "Live": {
@@ -373,9 +373,9 @@
       "rollUpScorepad": "Roll up scorepad",
       "clickToRoll": "click to roll",
       "dealerMarker": "Dealer marker",
-      "scoreAria": "Score: You {heroScore}, Them {villainScore}, to {to}",
+      "scoreAria": "Score: You {heroScore}, {opponent} {villainScore}, to {to}",
       "youScoreAria": "You score {score}",
-      "themScoreAria": "Them score {score}",
+      "themScoreAria": "{opponent} score {score}",
       "to": "to {score}",
       "matchPoint": "match point",
       "elevenHand": "eleven-hand",
@@ -393,11 +393,12 @@
       "yourPlaySlot": "Your play slot"
     },
     "result": {
+      "practiceComplete": "Practice complete",
       "complete": "match complete",
       "view": "View result",
       "won": "You won",
       "lost": "You lost",
-      "finalScoreAria": "Final score you {youScore}, them {themScore}",
+      "finalScoreAria": "Final score you {youScore}, {opponent} {themScore}",
       "rematch": "Rematch",
       "rematchAria": "Rematch",
       "space": "Space",
@@ -421,7 +422,7 @@
       "divider": "new match",
       "inProgress": "in progress",
       "against": "against",
-      "currentAria": "Current match in progress, you {youScore}, them {themScore}, against {opponent}",
+      "currentAria": "Current match in progress, you {youScore}, {opponent} {themScore}",
       "replace": "Replace match?",
       "cancelStart": "Cancel",
       "studyConfirm": "Start another match? Your current match will end."
@@ -580,7 +581,7 @@
         "explanation": "Reconnect to resume this match. You can also return to the main menu and play offline."
       },
       "lastEntry": "LAST ENTRY",
-      "recentLine": "{opponent} - you {youScore} - them {themScore} - {when}",
+      "recentLine": "you {youScore} - {opponent} {themScore} - {when}",
       "startFresh": "start fresh match",
       "startLocal": "play on this device",
       "rejoinLast": "rejoin last match",
@@ -654,7 +655,7 @@
       "local": "Local match",
       "endgame": "From 10 × 10",
       "feedback": "Feedback as you play",
-      "learnTitle": "Against The Solution",
+      "learnTitle": "Against Vega",
       "learnBody": "See how each play compares with The Solution. A minus sign shows the estimated drop in your chance of winning, in percentage points (pp). Some plays have no estimate.",
       "practice": "Start practice",
       "play": "Play",
@@ -669,6 +670,7 @@
       "offline": "This opponent needs a connection.",
       "mainMenu": "Main menu",
       "resume": "Resume",
+      "practiceRecord": "Practice",
       "resumeLearn": "Resume practice"
     }
   },
@@ -802,7 +804,7 @@
       "menuGuide": "Open the guide — theory & handbook",
       "menuPlayHand": "Play this hand live",
       "menuPlayHandAria": "Resume this exact position as a live match",
-      "menuPlayHandTitle": "Resume this exact position live: the turn-up and the line carry over, drafted cards stay fixed, and anything undrafted is dealt from its range at this spot. The opponent plays the solution.",
+      "menuPlayHandTitle": "Resume this exact position live: the turn-up and the line carry over, drafted cards stay fixed, and anything undrafted is dealt from its range at this spot. Vega plays the solved strategy.",
       "menuPlayHandHeuristicTitle": "Resume this exact position live: the turn-up and the line carry over, drafted cards stay fixed, and anything undrafted is dealt from its range at this spot. The solved opponent isn't available here, so you'll face the heuristic.",
       "menuPlayHandOver": "This line already ends the hand: there is nothing left to play.",
       "menuPlayHandBusy": "Dealing",

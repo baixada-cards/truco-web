@@ -50,6 +50,7 @@
 .sectionTitle { display: flex; gap: 15px; align-items: baseline; justify-content: space-between; margin: 0 0 13px; }
 .personas, .behavior, .matches { padding-top: 27px; }
 .rivals { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.rivals:where(:has(> :nth-child(6))) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .book button, .book select, .matchActions a {
   background: transparent;
   font: inherit;
@@ -77,15 +78,6 @@
 .formMark { display: grid; place-items: center; width: 18px; height: 18px; color: #967d5d; border: 1px solid #8968483b; border-radius: 2px; font: 600 13px/1 var(--font-sans, Inter, sans-serif); }
 .formMark[data-result='win'] { color: #31563c; border-color: #63856c7d; background: #63856c15; }
 .formMark[data-result='loss'] { color: #87392f; border-color: #a96c5f66; background: #a96c5f12; }
-.solver { margin-top: 13px; }
-.solver .rival { grid-template-rows: auto; grid-template-columns: 100px 1fr; padding: 5px 16px 5px 6px; text-align: left; }
-.solver .rivalPortrait { height: 54px; align-self: center; place-items: center; }
-.solverMark { color: #7f6241; font: italic 650 1.85rem/1 var(--font-serif, Georgia, serif); }
-.solverMark small { margin: 0 2px; font-size: .7em; color: var(--muted); }
-.solver .rivalDetails { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 5px 15px; padding: 0; }
-.solver .rivalDetails h3 { margin-right: -10px; }
-.solver .rivalDetails > span:first-of-type { margin-right: auto; font-style: italic; }
-.solver .form { margin: 0; }
 .insights { display: grid; grid-template-columns: minmax(0, 3fr) minmax(145px, 1fr); gap: 24px; padding: 22px 0; border-bottom: 1px solid var(--rule); }
 .chartPanel { min-width: 0; }
 .chartPanel h3 { font-size: 1.75rem; }
@@ -219,7 +211,6 @@
   .rival { grid-template-rows: 116px auto; }
   .rivalPortrait { height: 116px; }
   .rivalPortrait img { height: 116px; }
-  .solver .rival { grid-template-columns: 68px 1fr; gap: 7px; padding-right: 9px; }
   .insights { grid-template-columns: 1fr; gap: 13px; }
   .streakPanel { grid-template-columns: repeat(3, 1fr); gap: 8px; border-left: 0; border-top: 1px dashed var(--rule); padding: 5px 0 0; }
   .streakPanel > div { align-content: start; font-size: 11px; }
@@ -252,8 +243,6 @@
   .menu { grid-column: 3; grid-row: 1; justify-self: end; }
   .personas { padding-top: 16px; }
   .rivalDetails > span { white-space: normal; }
-  .solver .rivalDetails h3 { margin-right: 0; }
-  .solver .rivalDetails { column-gap: 10px; }
   .chart svg text { font-size: 18px; }
   .matchScore { font-size: 1.55rem; }
   .sectionTitle { gap: 8px; }
@@ -269,7 +258,6 @@
   .trace button { margin-left: 5px; }
   .rival { padding-inline: 5px; }
   .headStats span { letter-spacing: .02em; font-size: 9px; }
-  .solver .rivalDetails { gap: 4px 9px; }
 }
 @media (prefers-reduced-motion: reduce) { .rival { transition: none; } }
 
@@ -286,7 +274,6 @@
   .legend { left: 47%; }
 }
 
-.solver { border-top: 3px double var(--rule); padding-top: 12px; }
 .trace button { border: 0; color: var(--red); padding: 3px 0; }
 .trace button:hover, .positions button:hover { text-decoration: underline; }
 .metrics button:enabled { cursor: pointer; color: var(--red); }

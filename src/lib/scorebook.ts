@@ -9,6 +9,7 @@ export type ScorebookMatch = {
   version: 1
   id: string
   opponent: ScorebookOpponent | null
+  practice?: boolean
   opponentVersion: string | null
   botKind: SessionPayload['botKind']
   botProfile: BotProfile | null
@@ -126,6 +127,7 @@ export type OpponentSummary = {
 }
 
 export type ScorebookSummary = {
+  practice: OpponentSummary
   overall: OpponentSummary
   opponents: Record<ScorebookOpponent, OpponentSummary>
 }
@@ -159,9 +161,10 @@ export function summarizeMatches(matches: readonly ScorebookMatch[]): OpponentSu
 }
 
 export function summarizeScorebook(matches: readonly ScorebookMatch[]): ScorebookSummary {
-  const local = matches.filter(match => match.opponent && match.opponent !== 'solver')
+  const competitive = matches.filter(match => !match.practice)
+  const local = competitive.filter(match => match.opponent && match.opponent !== 'solver')
   const opponents = Object.fromEntries(scorebookOpponents.map(opponent => [
-    opponent, summarizeMatches(matches.filter(match => match.opponent === opponent)),
+    opponent, summarizeMatches(competitive.filter(match => match.opponent === opponent)),
   ])) as ScorebookSummary['opponents']
-  return { overall: summarizeMatches(local), opponents }
+  return { overall: summarizeMatches(local), opponents, practice: summarizeMatches(matches.filter(match => match.practice)) }
 }

@@ -9,7 +9,9 @@ import { ScorebookReplay } from './ScorebookReplay'
 import { clearStoredLastHandReview } from './lib/live-hand-review'
 import { clearRecentLiveMatch, readRecentLiveMatch } from './lib/live-recent-match'
 import { listScorebook, readFrames, removeScorebookMatch } from './lib/offline-store'
-import { scorebookOpponent, personaOpponents, summarizeMatches, summarizeScorebook, type OpponentSummary, type ScorebookMatch, type ScorebookOpponent } from './lib/scorebook'
+import { ARCADE_RIVALS } from './lib/live-bot-selection'
+import { useRivalName } from './lib/use-rival-name'
+import { scorebookOpponent, summarizeMatches, summarizeScorebook, type OpponentSummary, type ScorebookMatch, type ScorebookOpponent } from './lib/scorebook'
 import styles from './LocalHistory.module.css'
 
 const copy = {
@@ -20,7 +22,7 @@ const copy = {
     error: 'Could not access the scorebook. Reload and try again.', replay: 'Replay',
     hero: 'You', bot: 'Opponent', step: 'Step', stake: 'Stake', previous: 'Previous', next: 'Next',
     rivals: 'At the table', form: 'Last five', winRate: 'Win rate', wins: 'Wins', losses: 'Losses', total: 'Matches',
-    win: 'Win', loss: 'Loss', progress: 'In progress', record: 'Record', solver: 'The Solution', solverDetail: '10–10 challenge',
+    win: 'Win', loss: 'Loss', progress: 'In progress', record: 'Record', solverDetail: '10–10 challenge',
     all: 'All matches', others: 'Other opponents', noResults: 'Play a match to start your record.', noReplay: 'No replay recorded.',
     trend: 'Your form over time', rolling: 'Win rate after each match, using up to 10 recent results', streak: 'Current streak', best: 'Best win streak',
     behavior: 'At play', calls: 'Truco calls', raiseAccept: 'Raises accepted', raised: 'Reraises', fold: 'Raises folded to', hidden: 'Cards played face down',
@@ -34,7 +36,7 @@ const copy = {
     error: 'Não foi possível acessar o caderno. Recarregue e tente novamente.', replay: 'Replay',
     hero: 'Você', bot: 'Adversário', step: 'Etapa', stake: 'Valor', previous: 'Anterior', next: 'Próxima',
     rivals: 'Na mesa', form: 'Últimas cinco', winRate: 'Taxa de vitórias', wins: 'Vitórias', losses: 'Derrotas', total: 'Partidas',
-    win: 'Vitória', loss: 'Derrota', progress: 'Em andamento', record: 'Histórico', solver: 'A Solução', solverDetail: 'Desafio 10–10',
+    win: 'Vitória', loss: 'Derrota', progress: 'Em andamento', record: 'Histórico', solverDetail: 'Desafio 10–10',
     all: 'Todas as partidas', others: 'Outros adversários', noResults: 'Jogue uma partida para começar seu registro.', noReplay: 'Nenhum replay registrado.',
     trend: 'Seu desempenho ao longo do tempo', rolling: 'Taxa de vitórias após cada partida, com até 10 resultados recentes', streak: 'Sequência atual', best: 'Maior sequência de vitórias',
     behavior: 'Seu estilo de jogo', calls: 'Pedidos de truco', raiseAccept: 'Aumentos aceitos', raised: 'Repiques', fold: 'Aumentos recusados', hidden: 'Cartas jogadas cobertas',
@@ -48,7 +50,7 @@ const copy = {
     error: 'No se pudo acceder al cuaderno. Recarga e inténtalo de nuevo.', replay: 'Repetición',
     hero: 'Tú', bot: 'Rival', step: 'Paso', stake: 'Valor', previous: 'Anterior', next: 'Siguiente',
     rivals: 'En la mesa', form: 'Últimas cinco', winRate: 'Tasa de victorias', wins: 'Victorias', losses: 'Derrotas', total: 'Partidas',
-    win: 'Victoria', loss: 'Derrota', progress: 'En curso', record: 'Historial', solver: 'La Solución', solverDetail: 'Desafío 10–10',
+    win: 'Victoria', loss: 'Derrota', progress: 'En curso', record: 'Historial', solverDetail: 'Desafío 10–10',
     all: 'Todas las partidas', others: 'Otros rivales', noResults: 'Juega una partida para inaugurar tu registro.', noReplay: 'No hay repetición registrada.',
     trend: 'Tu rendimiento a lo largo del tiempo', rolling: 'Tasa de victorias tras cada partida, con hasta 10 resultados recientes', streak: 'Racha actual', best: 'Mejor racha de victorias',
     behavior: 'Tu estilo de juego', calls: 'Cantos de truco', raiseAccept: 'Subidas aceptadas', raised: 'Resubidas', fold: 'Subidas rechazadas', hidden: 'Cartas jugadas boca abajo',
@@ -58,7 +60,6 @@ const copy = {
 }
 
 export type Copy = typeof copy.en
-const names: Record<ScorebookOpponent, string> = { simple: 'Nico', bento: 'Augusto', zeca: 'Dante', lucia: 'Clara', helena: 'Helena', solver: 'Solver' }
 function percent(rate: number | null, locale: AppLocale) {
   return rate == null ? '—' : rate.toLocaleString(locale, { style: 'percent', maximumFractionDigits: 0 })
 }
@@ -82,14 +83,14 @@ function Form({ summary, t }: { summary: OpponentSummary; t: Copy }) {
 function RivalCard({ opponent, summary, t, locale, onSelect }: {
   opponent: ScorebookOpponent; summary: OpponentSummary; t: Copy; locale: AppLocale; onSelect: () => void
 }) {
+  const rivalName = useRivalName()
   return <button className={styles.rival} onClick={onSelect}>
     <div className={styles.rivalPortrait} aria-hidden="true" data-opponent={opponent}>
-      {opponent === 'solver' ? <span className={styles.solverMark}>10<small>×</small>10</span> :
-        <img alt="" src={`/portraits/${opponent}.png`} />}
+      <img alt="" src={`/portraits/${opponent}.png`} />
     </div>
     <div className={styles.rivalDetails}>
-      <h3>{opponent === 'solver' ? t.solver : names[opponent]}</h3>
-      {opponent === 'solver' && <span>{t.solverDetail}</span>}
+      <h3>{rivalName(opponent)}</h3>
+      <span>{opponent === 'solver' ? t.solverDetail : t.fullGames}</span>
       <strong className={styles.rivalRate}>{summary.wins}–{summary.losses}</strong>
       {summary.winRate != null && <span>{percent(summary.winRate, locale)}</span>}
       <span>{countResult(summary.wins, 'win', t)}, {countResult(summary.losses, 'loss', t)}</span>
@@ -224,7 +225,7 @@ function MatchMenu({ t, onDelete }: { t: Copy; onDelete: () => void }) {
 }
 
 type Section = 'matches' | 'rivalsTab' | 'statistics'
-type Filter = 'all' | 'other' | ScorebookOpponent
+type Filter = 'all' | 'other' | 'practice' | ScorebookOpponent
 
 export default function LocalHistory({ locale }: { locale: AppLocale }) {
   const t = copy[locale]
@@ -234,7 +235,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
   const [active, setActive] = useState<string>()
   const [matches, setMatches] = useState<ScorebookMatch[]>()
   const [error, setError] = useState(false)
-  const [originRival, setOriginRival] = useState<ScorebookOpponent | null>(null)
+  const [origin, setOrigin] = useState<{ rival: ScorebookOpponent; mode?: 'learn' | 'solution' }>()
   const [filter, setFilter] = useState<Filter>('all')
   const [section, setSection] = useState<Section>('matches')
   const [kind, setKind] = useState<Decision>()
@@ -243,10 +244,13 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
   const [replayId, setReplayId] = useState<string>()
   // A fragment opens a local replay without changing the cached offline route.
   useEffect(() => {
-    const rival = scorebookOpponent(new URLSearchParams(window.location.hash.slice(1)).get('rival'))
+    const hash = new URLSearchParams(window.location.hash.slice(1))
+    const rival = scorebookOpponent(hash.get('rival'))
+    const mode = hash.get('mode')
     if (rival) {
-      setOriginRival(rival)
-      setFilter(rival)
+      const source = rival === 'solver' && (mode === 'learn' || mode === 'solution') ? mode : undefined
+      setOrigin({ rival, mode: source })
+      setFilter(source === 'learn' ? 'practice' : rival)
     }
     const syncReplay = () => {
       const id = new URLSearchParams(window.location.hash.slice(1)).get('match')
@@ -293,9 +297,20 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
       window.removeEventListener('pageshow', refresh)
     }
   }, [])
+  const rivalName = useRivalName()
+  const rivals: readonly ScorebookOpponent[] = filter === 'helena' || matches?.some(match => match.opponent === 'helena')
+    ? [...ARCADE_RIVALS, 'helena'] : ARCADE_RIVALS
   const summary = useMemo(() => summarizeScorebook(matches ?? []), [matches])
-  const selected = filter === 'all' ? summary.overall : filter === 'other' ? summarizeMatches((matches ?? []).filter(match => !match.opponent)) : summary.opponents[filter]
-  const visible = (matches ?? []).filter(match => filter === 'all' || (filter === 'other' ? !match.opponent : match.opponent === filter))
+  const visible = (matches ?? []).filter(match => {
+    if (filter === 'all') return true
+    if (filter === 'practice') return match.practice
+    return !match.practice && (filter === 'other' ? !match.opponent : match.opponent === filter)
+  })
+  const selected = filter === 'all' ? summary.overall
+    : filter === 'practice' ? summary.practice
+    : filter === 'other' ? summarizeMatches(visible) : summary.opponents[filter]
+  const backHash = origin ? '#rival=' + origin.rival + (origin.mode ? '&mode=' + origin.mode : '') : ''
+  const backLabel = origin ? roster(origin.mode ?? 'choose') : t.back
   const replay = matches?.find(match => match.id === replayId)
   const dates = new Intl.DateTimeFormat(locale, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
   const times = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' })
@@ -317,8 +332,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
   }
 
   function label(match: ScorebookMatch) {
-    if (match.opponent === 'solver') return t.solver
-    if (match.opponent) return names[match.opponent]
+    if (match.opponent) return rivalName(match.opponent)
     if (!match.botKind) return t.bot
     const legacy = bot(`kind.${match.botKind}.label`)
     return match.botKind === 'heuristic' && match.botProfile ? `${legacy} (${bot(`profile.${match.botProfile}.label`)})` : legacy
@@ -326,7 +340,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
 
   return <main data-game-menu="" className={styles.history}>
     <div className={styles.wrap}>
-      <a className={styles.back} href={originRival ? `/${locale}#rival=${originRival}` : `/${locale}`}>← {originRival ? roster('choose') : t.back}</a>
+      <a className={styles.back} href={`/${locale}${backHash}`}>← {backLabel}</a>
       <div className={styles.book}>
         <header className={styles.header}>
           <h1>{t.title}</h1>
@@ -339,9 +353,8 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
         </header>
         {error && <p role="alert" className={styles.error}>{t.error}</p>}
         {section === 'rivalsTab' ? <section className={styles.personas} aria-label={t.rivals}>
-          <div className={styles.sectionTitle}><h2>{t.fullGames}</h2><span>{t.form}</span></div>
-          <div className={styles.rivals}>{personaOpponents.map(opponent => <RivalCard key={opponent} opponent={opponent} t={t} locale={locale} summary={summary.opponents[opponent]} onSelect={() => changeView('matches', opponent)} />)}</div>
-          <div className={styles.solver}><RivalCard opponent="solver" t={t} locale={locale} summary={summary.opponents.solver} onSelect={() => changeView('matches', 'solver')} /></div>
+          <div className={styles.sectionTitle}><h2>{t.rivals}</h2><span>{t.form}</span></div>
+          <div className={styles.rivals}>{rivals.map(opponent => <RivalCard key={opponent} opponent={opponent} t={t} locale={locale} summary={summary.opponents[opponent]} onSelect={() => changeView('matches', opponent)} />)}</div>
         </section> : <section className={styles.matches} aria-label={stats ? t.statistics : t.history}>
           <div className={styles.sectionTitle}>
             {stats ? <h2>{t.record}</h2> : <div className={styles.record}>
@@ -352,8 +365,8 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
             </div>}
             <select aria-label={t.bot} value={filter} onChange={event => changeView(section, event.target.value as Filter)}>
               <option value="all">{stats ? t.fullGames : t.all}</option>
-              {personaOpponents.map(opponent => <option key={opponent} value={opponent}>{names[opponent]}</option>)}
-              <option value="solver">{t.solver}</option>
+              {rivals.map(opponent => <option key={opponent} value={opponent}>{rivalName(opponent)}</option>)}
+              <option value="practice">{rivalName('solver')} ({roster('practiceRecord')})</option>
               {(matches?.some(match => !match.opponent) || filter === 'other') && <option value="other">{t.others}</option>}
             </select>
           </div>
@@ -400,8 +413,8 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
                 if (!(event.target as Element).closest('button,a,details,svg')) openReplay(match.id)
               }}>
                 <div className={styles.matchDescription}>
-                  {match.opponent && match.opponent !== 'solver' && <img src={`/portraits/${match.opponent}.png`} alt="" loading="lazy" />}
-                  <div><h2>{label(match)}</h2><time dateTime={new Date(match.updatedAt).toISOString()}>{times.format(match.updatedAt)}{match.opponent === 'solver' && `   ${t.solverDetail}`}</time></div>
+                  {match.opponent && <img src={`/portraits/${match.opponent}.png`} alt="" loading="lazy" />}
+                  <div><h2>{label(match)}</h2><time dateTime={new Date(match.updatedAt).toISOString()}>{times.format(match.updatedAt)}{match.opponent === 'solver' && `   ${match.practice ? roster('practiceRecord') : t.solverDetail}`}</time></div>
                 </div>
                 <div className={styles.matchSummary}>
                   <div className={styles.matchResult} data-result={match.outcome ?? 'progress'}>{match.outcome ? t[match.outcome] : active === match.id ? t.progress : t.archived}</div>

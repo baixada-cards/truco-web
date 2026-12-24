@@ -120,6 +120,7 @@ export function PracticeSlip({ item, seen }: { item: Decision; seen: { current: 
       } else if (stake && top < stake.bottom + 6 && top + h > stake.top - 6 &&
           left < stake.right + 6 && left + w > stake.left - 6) {
         left = center <= stake.left + stake.width / 2 ? stake.left - w - 10 : stake.right + 10
+        top = Math.min(top, stake.top + (stake.height - h) / 2)
       }
       const x = Math.min(base.width - w - 8, Math.max(8, left - base.left))
       const y = top - base.top

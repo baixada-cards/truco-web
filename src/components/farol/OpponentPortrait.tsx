@@ -38,7 +38,7 @@ function Fracture() {
 }
 
 export function OpponentPortrait({ opponent, result, animate = false, reaction, className }: {
-  opponent: Persona
+  opponent: Persona | 'solver'
   result?: PortraitResult
   animate?: boolean
   reaction?: string

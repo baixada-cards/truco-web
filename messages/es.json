@@ -42,7 +42,7 @@
         "description": "El rival más parecido a una mesa real: disputa, sube o se frena según el contexto."
       },
       "solver": {
-        "label": "La Solución",
+        "label": "Vega",
         "summary": "El equilibrio exacto, desde 10 × 10.",
         "description": "Juega la solución exacta del juego. Solo existe a partir de 10 × 10, así que la partida empieza en ese marcador. Desde ahí, toda continuación se resolvió hasta el equilibrio."
       },
@@ -113,8 +113,8 @@
       "loadingModels": "Cargando modelos del proveedor...",
       "catalogTimeout": "Cargar el catálogo de proveedores LLM tardó demasiado.",
       "catalogLoadFailed": "La app no pudo cargar el catálogo de proveedores LLM.",
-      "solverChecking": "Comprobando si La Solución está disponible.",
-      "solverUnavailable": "La Solución no está disponible. Elige otro oponente para iniciar una partida."
+      "solverChecking": "Comprobando si Vega está disponible.",
+      "solverUnavailable": "Vega no está disponible. Elige otro oponente para iniciar una partida."
     }
   },
   "Live": {
@@ -373,9 +373,9 @@
       "rollUpScorepad": "Enrollar marcador",
       "clickToRoll": "clic para enrollar",
       "dealerMarker": "Marca de repartidor",
-      "scoreAria": "Marcador: Tú {heroScore}, Él {villainScore}, a {to}",
+      "scoreAria": "Marcador: Tú {heroScore}, {opponent} {villainScore}, a {to}",
       "youScoreAria": "Tu puntuación {score}",
-      "themScoreAria": "Puntuación de él {score}",
+      "themScoreAria": "Puntuación de {opponent} {score}",
       "to": "a {score}",
       "matchPoint": "punto final",
       "elevenHand": "mano de once",
@@ -393,11 +393,12 @@
       "yourPlaySlot": "Espacio de tu jugada"
     },
     "result": {
+      "practiceComplete": "Práctica completada",
       "complete": "partida completa",
       "view": "Ver resultado",
       "won": "Ganaste",
       "lost": "Perdiste",
-      "finalScoreAria": "Marcador final tú {youScore}, él {themScore}",
+      "finalScoreAria": "Marcador final tú {youScore}, {opponent} {themScore}",
       "rematch": "Revancha",
       "rematchAria": "Revancha",
       "space": "Espacio",
@@ -421,7 +422,7 @@
       "divider": "nueva partida",
       "inProgress": "en curso",
       "against": "contra",
-      "currentAria": "Partida actual en curso, tú {youScore}, él {themScore}, contra {opponent}",
+      "currentAria": "Partida actual en curso, tú {youScore}, {opponent} {themScore}",
       "replace": "¿Cambiar de partida?",
       "cancelStart": "Cancelar",
       "studyConfirm": "¿Iniciar otra partida? La partida actual terminará."
@@ -580,7 +581,7 @@
         "explanation": "Vuelve a conectarte para continuar la partida. También puedes volver al menú principal y jugar sin conexión."
       },
       "lastEntry": "ÚLTIMA ENTRADA",
-      "recentLine": "{opponent} - tú {youScore} - él {themScore} - {when}",
+      "recentLine": "tú {youScore} - {opponent} {themScore} - {when}",
       "startFresh": "iniciar partida nueva",
       "startLocal": "jugar en este dispositivo",
       "rejoinLast": "volver a la última partida",
@@ -654,7 +655,7 @@
       "local": "Partida local",
       "endgame": "Desde 10 × 10",
       "feedback": "Análisis de cada jugada",
-      "learnTitle": "Contra la Solución",
+      "learnTitle": "Contra Vega",
       "learnBody": "Compara tus jugadas con las de la Solución. El signo menos indica la caída estimada en tus opciones de ganar en puntos porcentuales (pp). Algunas jugadas no tienen estimación.",
       "practice": "Practicar",
       "play": "Jugar",
@@ -664,11 +665,12 @@
       "none": "Sin partidas",
       "full": "Partida a 12",
       "playName": "Jugar contra {name}",
-      "solution": "La solución",
+      "solution": "La Solución",
       "online": "En línea desde 10 × 10",
       "offline": "Este rival necesita conexión.",
       "mainMenu": "Menú principal",
       "resume": "Continuar",
+      "practiceRecord": "Práctica",
       "resumeLearn": "Seguir practicando"
     }
   },
@@ -802,7 +804,7 @@
       "menuGuide": "Abrir la guía — teoría & manual (en inglés)",
       "menuPlayHand": "Jugar esta mano en vivo",
       "menuPlayHandAria": "Retomar esta posición exacta como partida en vivo",
-      "menuPlayHandTitle": "Retoma esta posición exacta en vivo: la vira y la línea continúan, las cartas definidas quedan fijas, y lo no definido se reparte desde su rango en esta jugada. El rival juega la solución.",
+      "menuPlayHandTitle": "Retoma esta posición exacta en vivo: la vira y la línea continúan, las cartas definidas quedan fijas, y lo no definido se reparte desde su rango en esta jugada. Vega juega la solución.",
       "menuPlayHandHeuristicTitle": "Retoma esta posición exacta en vivo: la vira y la línea continúan, las cartas definidas quedan fijas, y lo no definido se reparte desde su rango en esta jugada. El rival resuelto no está disponible aquí, así que enfrentarás al heurístico.",
       "menuPlayHandOver": "Esta línea ya termina la mano: no queda nada por jugar.",
       "menuPlayHandBusy": "Repartiendo",

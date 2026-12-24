@@ -223,7 +223,7 @@ function ScoreRail({
         {connectionStatus && active && <span className="ft-connection-status" role="status" data-testid="live-connection-status">{connectionStatus}</span>}
       </div>
 
-      <div className="ft-score-rail-score" aria-label={tTable('scoreAria', { heroScore, villainScore, to })}>
+      <div className="ft-score-rail-score" aria-label={tTable('scoreAria', { opponent: opponentName ?? tCommon('them'), heroScore, villainScore, to })}>
         {active && <ScorebookLink />}
         <div
           className="ft-score-rail-side ft-score-rail-side-hero"
@@ -264,7 +264,7 @@ function ScoreRail({
           <DockDealerInset active={dealerSide === 'villain'} size={18} />
           <span
             className="ft-score-rail-num score-number"
-            aria-label={tTable('themScoreAria', { score: villainScore })}
+            aria-label={tTable('themScoreAria', { opponent: opponentName ?? tCommon('them'), score: villainScore })}
             data-score-display-style="farol"
             ref={(node) => {
               if (active) scoreNumberRefs.current.villain = node
@@ -363,6 +363,7 @@ export function FarolTable({
   connectionStatus,
   devControlsButton,
   studyButton,
+  practice,
   practiceSlip,
   practiceSheet,
   scorepadCanUsePaper,
@@ -427,11 +428,12 @@ export function FarolTable({
   onMainMenu?: () => void
   faceDownMode: boolean
   playOnHide: boolean
-  opponent?: Persona | null
+  opponent?: Persona | 'solver' | null
   portraitResult?: PortraitResult
   connectionStatus?: string | null
   devControlsButton?: FarolDockButton | null
   studyButton?: FarolStudyButtonState | null
+  practice?: boolean
   practiceSlip?: ReactNode
   practiceSheet?: ReactNode
   scorepadCanUsePaper: boolean
@@ -857,6 +859,7 @@ export function FarolTable({
         ].filter(Boolean).join(' ')}
         data-lamp-tension={lampTension}
         data-deck-switch-animation={deckSwitchAnimation}
+        data-practice={practice || undefined}
         data-scorepad-mode={scorepadRailVisible ? 'rail' : 'paper'}
         data-eleven-focus={resolvedElevenFocusMode ?? undefined}
         data-stake-callout-style={stakeCalloutStyle}
