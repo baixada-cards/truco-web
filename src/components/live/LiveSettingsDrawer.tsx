@@ -48,7 +48,8 @@ function SettingsToggle({
 
 const shortcutRows: LiveShortcutAction[][] = [
   ['select_left', 'arrow_left'], ['select_right', 'arrow_right'],
-  ['play_selected', 'play_primary'], ['hide_selected', 'hide_primary'],
+  ['select_up', 'arrow_up'], ['select_down', 'arrow_down'],
+  ['play_primary', 'confirm_alternate'], ['hide_selected', 'hide_primary'], ['play_selected'],
   ['raise_stake'], ['accept_raise'], ['decline_raise'],
   ['play_card_1'], ['play_card_2'], ['play_card_3'],
   ['hide_card_1'], ['hide_card_2'], ['hide_card_3'],

@@ -1,6 +1,7 @@
 'use client'
 
 import { useLayoutEffect, useRef, type Dispatch, type KeyboardEvent, type ReactNode, type SetStateAction } from 'react'
+import { menuDirection } from '../../lib/game-navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import type { BotKind, BotProfile, LlmProviderCatalog } from '../../lib/session-api'
 import type { DealerChoice, Seat } from '../../lib/live-bot-selection'
@@ -529,8 +530,9 @@ export function LiveMatchCompleteOverlay({
       }
       return
     }
-    const back = event.key === 'ArrowUp' || event.key === 'ArrowLeft' || (event.key === 'Tab' && event.shiftKey)
-    if (!back && event.key !== 'ArrowDown' && event.key !== 'ArrowRight' && event.key !== 'Tab') return
+    const direction = menuDirection(event.key)
+    if (!direction && event.key !== 'Tab') return
+    const back = direction === 'up' || direction === 'left' || (event.key === 'Tab' && event.shiftKey)
     event.preventDefault()
     const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:enabled, a[href]'))
     if (!items.length || matchEndActionsDisabled) return
@@ -623,9 +625,9 @@ export function LiveMatchCompleteOverlay({
           )}
         </nav>
         <div className="result-keys" aria-hidden="true">
-          <span><kbd>Tab</kbd><kbd>↑</kbd><kbd>↓</kbd> {t('move')}</span>
-          <span><kbd>Enter</kbd> {t('select')}</span>
-          <span><kbd>Esc</kbd> {t('viewTable')}</span>
+          <span><kbd>WASD</kbd><kbd>←↑↓→</kbd><span>{t('move')}</span></span>
+          <span><kbd>Space</kbd><kbd>Enter</kbd><span>{t('select')}</span></span>
+          <span><kbd>Esc</kbd><span>{t('viewTable')}</span></span>
         </div>
       </div>
     </dialog>

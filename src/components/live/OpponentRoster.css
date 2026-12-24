@@ -174,8 +174,11 @@
 }
 
 .home-menu button + button { border-top: 1px solid #80522f55; }
-.home-menu button:first-child { color: #842e1e; }
-.home-menu button:first-child::before, .home-menu button:first-child::after {
+.home-menu button:focus-visible { outline: 2px solid #842e1e; outline-offset: -4px; }
+.home-menu:not(:has(:focus-visible)) button:first-child, .home-menu button:focus-visible { color: #842e1e; }
+.home-menu:not(:has(:focus-visible)) button:first-child::before,
+.home-menu:not(:has(:focus-visible)) button:first-child::after,
+.home-menu button:focus-visible::before, .home-menu button:focus-visible::after {
   content: "♦";
   display: inline-block;
   font-size: 16px;

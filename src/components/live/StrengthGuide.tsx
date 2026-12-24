@@ -46,7 +46,7 @@ function SG3Paper({
       data-testid="strength-guide-panel"
       aria-label={t('panelAria')}
     >
-      <button type="button" className="sg3-close" aria-label={t('closeAria')} onClick={onClose}>×</button>
+      <button type="button" data-menu-start="" className="sg3-close" aria-label={t('closeAria')} onClick={onClose}>×</button>
       <div className="sg3-content">
         <div className="sg3-head">
           <div>

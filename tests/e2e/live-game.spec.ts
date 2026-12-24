@@ -3508,6 +3508,13 @@ test('fast mode offers a keyboard rematch as soon as the result is ready', async
   await page.screenshot({ path: info.outputPath('fast-result.png'), animations: 'disabled' })
   await info.attach('result', { body: await overlay.ariaSnapshot(), contentType: 'text/plain' })
   await overlay.locator('.match-result-slab').screenshot({ path: info.outputPath('rematch.png') })
+  await page.keyboard.press('s')
+  await expect(overlay.getByRole('button', { name: 'Change opponent' })).toBeFocused()
+  await page.keyboard.press('w')
+  await expect(rematch).toBeFocused()
+  await page.keyboard.press('d')
+  await page.keyboard.press('a')
+  await expect(rematch).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await expect(overlay.getByRole('button', { name: 'Change opponent' })).toBeFocused()
   await expect(rematch.locator('kbd')).toBeHidden()
@@ -5051,7 +5058,7 @@ test('decision strip at twelve warns of a match-losing fold and offers no furthe
   await expect(strip.getByRole('button')).toHaveCount(2)
   await expect(strip.locator('kbd:visible')).toHaveCount(0)
   await page.keyboard.press('ArrowLeft')
-  await expect(strip.locator('kbd:visible')).toHaveText(['Space', 'F'])
+  await expect(strip.locator('kbd:visible')).toHaveText(['Space'])
   await expect(strip.getByRole('button', { name: 'Accept 12' })).toHaveAccessibleDescription('Decides the match')
   await expect(strip.getByRole('button', { name: 'Fold' })).toHaveAccessibleDescription('They win the match')
 })
@@ -5136,6 +5143,47 @@ test('study lens leaves no inert control for unavailable charts or a resolved ra
   await expect(rail.locator('.td-rail-sep')).toHaveCount(0)
 })
 
+test('keyboard moves between the hand and action buttons before confirming a raise', async ({ page }) => {
+  const initialSession = buildStakeFxScenarioSession({
+    matchId: 'keyboard-rail', handValue: 1, currentPlayer: 0,
+    legalActions: [{ type: 'raise', to: 3 }, { type: 'concede_hand' }, { type: 'play_face_up', card_id: 'stake-fx-hero-1' }],
+  })
+  await mockStakeFxScenario(page, { initialSession, nextSessionsByAction: {} })
+  await page.goto('/en?match=keyboard-rail')
+  const rail = page.getByTestId('live-decision-panel')
+  const raise = rail.locator('.td-rail-slot-legal')
+  await expect(raise).toBeEnabled()
+  await page.keyboard.press('s')
+  await expect(raise).toBeFocused()
+  await page.keyboard.press('d')
+  await expect(rail.locator('.td-rail-fold')).toBeFocused()
+  await page.keyboard.press('w')
+  await expect(page.locator('.player-hand [data-selected]')).toHaveCount(1)
+  await page.keyboard.press('ArrowDown')
+  const request = page.waitForRequest('**/keyboard-rail/actions')
+  await page.keyboard.press('Enter')
+  expect((await request).postDataJSON().action).toEqual({ type: 'raise', to: 3 })
+})
+
+test('keyboard at eleven cycles between play and fold', async ({ page }) => {
+  const initialSession = buildStakeFxScenarioSession({
+    matchId: 'keyboard-eleven', currentPlayer: 0, handValue: 1,
+    score: { '0': 11, '1': 10 }, pendingDecision: { type: 'mao_de_onze', player: 0 },
+    legalActions: [{ type: 'accept_eleven' }, { type: 'fold_eleven' }],
+  })
+  await mockStakeFxScenario(page, { initialSession, nextSessionsByAction: {} })
+  await page.goto('/en?match=keyboard-eleven')
+  const buttons = page.getByTestId('decision-strip').getByRole('button')
+  await expect(buttons.first()).toBeEnabled()
+  await page.keyboard.press('w')
+  await expect(buttons.last()).toBeFocused()
+  await page.keyboard.press('s')
+  await expect(buttons.first()).toBeFocused()
+  const request = page.waitForRequest('**/keyboard-eleven/actions')
+  await page.keyboard.press('Space')
+  expect((await request).postDataJSON().action.type).toBe('accept_eleven')
+})
+
 test('decision keys follow button order, current bindings and the shortcuts switch', async ({ page }, info) => {
   const initialSession = buildStakeFxScenarioSession({
     matchId: 'decision-keys', handValue: 1, currentPlayer: 0,
@@ -5160,24 +5208,29 @@ test('decision keys follow button order, current bindings and the shortcuts swit
   const guard = observeSessionActionRequests(page)
   await strip.getByRole('button', { name: 'Accept' }).focus()
   await page.keyboard.press('Shift+Space')
-  await page.keyboard.press('s')
-  await page.keyboard.press('w')
+  const buttons = strip.getByRole('button')
+  await expect(buttons.nth(0)).toHaveAccessibleName('Raise to 6')
+  await expect(buttons.nth(1)).toHaveAccessibleName('Accept')
+  await expect(buttons.nth(2)).toHaveAccessibleName('Fold')
+  await page.keyboard.press('r')
+  await page.keyboard.press('f')
+  for (const [key, index] of [['s', 2], ['w', 1], ['a', 0], ['a', 2], ['d', 0]] as const) {
+    await page.keyboard.press(key)
+    await expect(buttons.nth(index)).toBeFocused()
+    await expect(buttons.nth(index).locator('kbd:visible')).toHaveText('Space')
+  }
   await rail.screenshot({ path: info.outputPath('keyboard-raise.png'), animations: 'disabled' })
   expect(guard.actionRequests).toHaveLength(0)
   guard.dispose()
   await info.attach('decisions', { body: await strip.ariaSnapshot(), contentType: 'text/plain' })
-  const buttons = strip.getByRole('button')
-  for (const [index, key, label, action] of [
-    [0, 'R', 'Raise to 6', 'raise'],
-    [1, 'Space', 'Accept', 'accept_raise'],
-    [2, 'F', 'Fold', 'fold'],
-  ] as const) {
-    const button = buttons.nth(index)
-    await expect(button).toHaveAccessibleName(label)
-    await expect(button.locator('kbd:visible')).toHaveText(key)
-    await expect(button).toBeEnabled()
+  for (const [index, action] of [[0, 'raise'], [1, 'accept_raise'], [2, 'fold']] as const) {
+    if (index > 0) {
+      await page.reload()
+      await expect(buttons.nth(index)).toBeEnabled()
+      if (index === 2) await page.keyboard.press('d')
+    }
     const request = page.waitForRequest('**/decision-keys/actions')
-    await page.keyboard.press(key === 'Space' ? key : key.toLowerCase())
+    await page.keyboard.press(index === 2 ? 'Enter' : 'Space')
     expect((await request).postDataJSON().action.type).toBe(action)
   }
 
@@ -7818,7 +7871,7 @@ test('short windows keep the response, player cards and stake in reach', async (
     await expect.poll(() => strip.evaluate(el =>
       window.innerHeight - el.getBoundingClientRect().bottom,
     )).toBeGreaterThanOrEqual(9)
-    await expect(page.locator('.td-rail kbd:visible')).toHaveText(width >= 1280 ? ['R', 'Space', 'F'] : [])
+    await expect(page.locator('.td-rail kbd:visible')).toHaveText(width >= 1280 ? ['Space'] : [])
     if (width === 390) await strip.screenshot({ path: info.outputPath('keys-phone-strip.png'), animations: 'disabled' })
     await expect(page.locator('.ft-portrait[data-persona="zeca"]:visible').first()).toBeInViewport()
     const peg = page.getByTestId('live-stake-indicator')
@@ -7879,8 +7932,8 @@ test('shortcut sheet follows keyboard assignments and blocks play underneath', a
     await page.keyboard.press('Shift+Slash')
     await expect(sheet).toBeVisible()
     await expect(sheet.locator('kbd')).toHaveText([
-      'A', '←', 'D', '→', 'W', 'Space', 'S', 'Shift+Space',
-      '1', '2', '3', 'Shift+1', 'Shift+2', 'Shift+3', 'R', 'Space', 'F', 'Tab', '?', 'Esc', 'Enter',
+      'A', '←', 'D', '→', 'W', '↑', 'S', '↓', 'Space', 'Enter', 'Shift+Space',
+      '1', '2', '3', 'Shift+1', 'Shift+2', 'Shift+3', 'Tab', '?', 'Esc',
     ])
     await page.keyboard.press('1')
     await page.keyboard.press('r')
@@ -8006,7 +8059,7 @@ for (const method of ['touch', 'right-click'] as const) {
   })
 }
 
-for (const key of ['w', 's', 'Space', 'Shift+Space']) {
+for (const key of ['Enter', 'Space', 'Shift+Space']) {
   test(`selected card responds to ${key} once and previews without committing`, async ({ page }, info) => {
     await mockHideCardMatch(page)
     await startMockedMatch(page)
@@ -8022,20 +8075,50 @@ for (const key of ['w', 's', 'Space', 'Shift+Space']) {
       await expect(selected).toHaveAttribute('data-hand-card', 'hero-hide-1')
       await page.keyboard.down('Shift')
       await expect(selected.locator('.card')).toHaveClass(/is-face-down/)
-      if (key === 's') await page.screenshot({ path: info.outputPath('preview.png'), animations: 'disabled' })
+      if (key === 'Space') await page.screenshot({ path: info.outputPath('preview.png'), animations: 'disabled' })
       await page.keyboard.up('Shift')
       await expect(selected.locator('.card')).toHaveClass(/is-face-up/)
-      if (key === 's') await page.screenshot({ path: info.outputPath('selection.png'), animations: 'disabled' })
+      if (key === 'Space') await page.screenshot({ path: info.outputPath('selection.png'), animations: 'disabled' })
       expect(requests.actionRequests).toHaveLength(0)
-      if (key === 'w') await page.getByTestId('face-down-control').getByRole('button').click()
       await page.getByTestId('hero-hand-slot-2').locator('.card').focus()
       await page.keyboard.press(key)
-      if (key === 's' || key === 'Shift+Space') await expectOnlyHiddenPlayRequest(requests.actionRequests)
+      if (key === 'Shift+Space') await expectOnlyHiddenPlayRequest(requests.actionRequests)
       else await expectOnlyFaceUpPlayRequest(requests.actionRequests, 'hero-hide-1')
       expect(requests.actionRequests[0]?.cardId).toBe('hero-hide-1')
     } finally { requests.dispose() }
   })
 }
+
+test('keyboard wrap marks only the selected card beside a glowing ace', async ({ page }, info) => {
+  const session = buildHeroLeadReadySession()
+  session.playerView.hand.hand = [
+    { id: 'hero-1', rank: '5', suit: 'SPADES' },
+    { id: 'hero-2', rank: '5', suit: 'DIAMONDS' },
+    { id: 'hero-3', rank: 'A', suit: 'CLUBS' },
+  ]
+  await mockStaticSession(page, session)
+  await startMockedMatch(page)
+  await waitForHeroTurn(page)
+  const hand = page.getByTestId('hero-hand-row')
+  const slots = hand.locator('[data-hand-card]')
+  await expect(slots.last().locator('.fcard-manilha')).toBeVisible()
+  await slots.last().hover()
+  await slots.last().locator('.card').focus()
+  for (const [key, index] of [['a', 1], ['a', 0], ['a', 2], ['ArrowRight', 0]] as const) {
+    await page.keyboard.press(key)
+    await expect(slots.nth(index)).toHaveAttribute('data-selected', 'true')
+    const markers = await hand.locator('.card').evaluateAll(cards =>
+      cards.map(card => getComputedStyle(card, '::after').content !== 'none'))
+    expect(markers).toEqual([0, 1, 2].map(slot => slot === index))
+    if (index === 1) continue
+    await expect(slots.last().locator('.card')).toHaveCSS('outline-style', 'none')
+    const middle = (await slots.nth(1).boundingBox())!
+    await page.screenshot({ path: info.outputPath('wrap-' + index + '.png'), animations: 'disabled',
+      clip: { x: middle.x + middle.width / 2 - 230, y: middle.y - 42, width: 460, height: middle.height + 80 } })
+  }
+  await slots.first().hover()
+  await expect(hand.locator('[data-selected]')).toHaveCount(0)
+})
 
 test('keyboard selection yields to the pointer and Classic survives reload', async ({ page }, info) => {
   await mockHideCardMatch(page)
@@ -8059,5 +8142,5 @@ test('keyboard selection yields to the pointer and Classic survives reload', asy
   await page.reload()
   await waitForHeroTurn(page)
   await page.keyboard.press('?')
-  await expect(page.locator('.key-sheet kbd')).toHaveText(['1', '2', '3', 'A', 'S', 'D', 'Q', 'W', 'E', 'Tab', '?', 'Esc', 'Enter'])
+  await expect(page.locator('.key-sheet kbd')).toHaveText(['1', '2', '3', 'A', 'S', 'D', 'Q', 'W', 'E', 'Tab', '?', 'Esc'])
 })

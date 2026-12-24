@@ -39,7 +39,7 @@ export function ScorebookReplay(props: Props) {
     }).catch(() => { if (current) setFailed(true) })
     return () => { current = false; dialog.close() }
   }, [match.id])
-  return <dialog ref={modal} className={styles.viewer} aria-label={t.replay}
+  return <dialog data-replay="" ref={modal} className={styles.viewer} aria-label={t.replay}
     onCancel={event => { event.preventDefault(); onClose() }}>
     <article>
       <header className={styles.bar}>
@@ -161,19 +161,20 @@ function Playback({ match, locale, opponent, t, frames, initialIndex }: Props & 
   }
   useEffect(() => {
     function key(event: KeyboardEvent) {
-      if (event.altKey || event.metaKey || event.ctrlKey) return
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return
       if (drawer) {
         if (event.key === 'Escape') { event.preventDefault(); setDrawer(false) }
         return
       }
       if (event.target instanceof HTMLSelectElement) return
       switch (event.key) {
-        case 'ArrowLeft': seek(event.shiftKey ? hands[Math.max(0, handIndex - 1)].start : index - 1); break
-        case 'ArrowRight': seek(event.shiftKey ? hands[handIndex + 1]?.start ?? last : index + 1, !event.shiftKey && index < last); break
+        case 'a': case 'A': case 'ArrowLeft': seek(event.shiftKey ? hands[Math.max(0, handIndex - 1)].start : index - 1); break
+        case 'd': case 'D': case 'ArrowRight': seek(event.shiftKey ? hands[handIndex + 1]?.start ?? last : index + 1, !event.shiftKey && index < last); break
         case 'Home': seek(0); break
         case 'End': seek(last); break
+        case 'Enter':
         case ' ':
-          if (event.target instanceof HTMLButtonElement && event.target.matches(':focus-visible')) return
+          if (event.target instanceof Element && event.target.closest('button, a')) return
           if (!event.repeat) toggle()
           break
         default: return
@@ -366,7 +367,7 @@ function Playback({ match, locale, opponent, t, frames, initialIndex }: Props & 
         <button disabled={!index} aria-keyshortcuts="ArrowLeft" aria-label={t.previous} title={t.previous + ' (←)'} onClick={() => seek(index - 1)}>
           <svg viewBox="0 0 24 24"><path d="M5 4h2v16H5zm14 0v16L8 12z" /></svg>
         </button>
-        <button disabled={!last} aria-keyshortcuts="Space" aria-label={running ? l.pause : l.play} title={(running ? l.pause : l.play) + ' (' + l.space + ')'} onClick={toggle}>
+        <button disabled={!last} aria-keyshortcuts="Space Enter" aria-label={running ? l.pause : l.play} title={(running ? l.pause : l.play) + ' (' + l.space + ')'} onClick={toggle}>
           <svg viewBox="0 0 24 24"><path d={running ? 'M5 4h5v16H5zm9 0h5v16h-5z' : 'M6 3v18l14-9z'} /></svg>
         </button>
         <button disabled={index === last} aria-keyshortcuts="ArrowRight" aria-label={t.next} title={t.next + ' (→)'} onClick={() => seek(index + 1, true)}>

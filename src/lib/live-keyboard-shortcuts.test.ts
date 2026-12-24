@@ -87,12 +87,24 @@ test('shortcut reference follows the typed question mark and respects older cust
   assert.equal(sanitizeLiveShortcutMap({ toggle_shortcuts: '' }).toggle_shortcuts, '')
 })
 
-test('Space shares play and accept only across mutually exclusive decisions', () => {
+test('saved Standard bindings drop direct stake keys without changing card preferences', () => {
+  const keys = { ...buildDefaultLiveShortcutMap(), play_card_1: 'X' }
+  const old = { ...keys, play_selected: 'W', hide_selected: 'S', raise_stake: 'R', accept_raise: 'Space', decline_raise: 'F' }
+  const saved = Object.fromEntries(Object.entries(old).filter(([key]) =>
+    !['select_up', 'select_down', 'arrow_up', 'arrow_down', 'confirm_alternate'].includes(key)))
+  assert.deepEqual(sanitizeLiveShortcutMap(saved), keys)
+  assert.equal(getLiveShortcutAction(keys, 's'), 'select_down')
+  assert.equal(getLiveShortcutAction(keys, 'Enter'), 'confirm_alternate')
+  assert.equal(getLiveShortcutAction(keys, 'r'), null)
+  assert.equal(getLiveShortcutAction(keys, 'f'), null)
+})
+
+test('Space confirms the current selection unless explicitly reassigned', () => {
   const keys = buildDefaultLiveShortcutMap()
   assert.equal(getLiveShortcutAction(keys, 'Space'), 'play_primary')
-  assert.equal(getLiveShortcutAction(keys, 'Space', true), 'accept_raise')
+  assert.equal(getLiveShortcutAction(keys, 'Space', true), 'play_primary')
   assert.equal(getLiveShortcutAction(keys, 'Shift+Space', true), 'hide_primary')
-  assert.equal(getLiveShortcutAction(keys, 'w', true), 'play_selected')
+  assert.equal(getLiveShortcutAction(keys, 'w', true), 'select_up')
   const remap = assignLiveShortcut(keys, 'accept_raise', 'X')
   assert.equal(remap.play_primary, 'Space')
   assert.equal(assignLiveShortcut(remap, 'accept_raise', 'Space').play_primary, 'Space')

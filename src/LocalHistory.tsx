@@ -324,7 +324,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
     return match.botKind === 'heuristic' && match.botProfile ? `${legacy} (${bot(`profile.${match.botProfile}.label`)})` : legacy
   }
 
-  return <main className={styles.history}>
+  return <main data-game-menu="" className={styles.history}>
     <div className={styles.wrap}>
       <a className={styles.back} href={originRival ? `/${locale}#rival=${originRival}` : `/${locale}`}>← {originRival ? roster('choose') : t.back}</a>
       <div className={styles.book}>

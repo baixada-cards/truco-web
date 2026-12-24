@@ -4732,7 +4732,7 @@ export default function LiveGame() {
   const selectHeroCard = faceDownMode ? handleHideCardChoice : submitHeroCardAction
 
   const {
-    keyboardActive, selection, previewDown,
+    keyboardActive, railRef, selection, previewDown,
     shortcutCaptureAction, setShortcutCaptureAction, shortcutSheetOpen, closeShortcutSheet,
   } = useLiveShortcuts({
     handKey: heroHandSlotKey,
@@ -5038,6 +5038,7 @@ export default function LiveGame() {
                   }
                   decisionRailSlot={
                     <FarolActionRail
+                      railRef={railRef}
                       keyboardActive={keyboardActive}
                       finished={matchResultKey != null && dismissedMatchResultKey === matchResultKey ? {
                         mainMenu,

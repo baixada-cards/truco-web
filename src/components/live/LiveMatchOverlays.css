@@ -2825,7 +2825,18 @@
     font: 600 12px/1.15 var(--ts-font-sans);
   }
 
-  .result-keys kbd { margin-right: 3px; }
+  .result-keys > span {
+    display: grid;
+    grid-auto-flow: column;
+    justify-content: center;
+    gap: 5px 3px;
+    flex: 1;
+    text-align: center;
+  }
+
+  .result-keys > span > span { grid-area: 2 / 1 / 3 / -1; }
+  .result-keys > span:not(:last-child) { grid-template-columns: auto auto; }
+  .result-keys > span:last-child { grid-template-columns: auto; justify-items: center; }
 
   .result-actions kbd {
     position: absolute;
