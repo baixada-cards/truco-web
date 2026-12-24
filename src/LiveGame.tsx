@@ -36,6 +36,7 @@ import {
   isLocalOpponent,
   isPersona,
   opponentOptions,
+  type ArcadeRival,
   getLlmSelectionIssue,
   isLlmBotKind,
   resolvePreferredLlmModel,
@@ -1091,6 +1092,7 @@ export default function LiveGame() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const showDevControls = areLiveDevControlsEnabled()
+  const [arcadeRival, setArcadeRival] = useState<ArcadeRival>('simple')
   const [selectedBotKind, setSelectedBotKind] = useState<BotKind>('heuristic')
   const [selectedBotProfile, setSelectedBotProfile] = useState<BotProfile>('balanced')
   const [selectedBotModel, setSelectedBotModel] = useState('')
@@ -3750,12 +3752,12 @@ export default function LiveGame() {
     if (opponentOptions().includes('bento')) {
       mainMenu()
       setNewMatchDealerChoice(dealerChoice)
-      if (selectedBotKind === 'solver') setSelectedBotKind('bento')
+      setSelectedBotKind(arcadeRival)
       setChooseOpponent(true)
     } else {
       requestStartNewGame(dealerChoice, { confirm: true })
     }
-  }, [dismissMatchCompleteOverlay, mainMenu, requestStartNewGame, selectedBotKind])
+  }, [arcadeRival, dismissMatchCompleteOverlay, mainMenu, requestStartNewGame])
 
   const dismissDevMatchCompleteScreen = useCallback(() => {
     clearDevMatchCompletePreview()
@@ -3960,7 +3962,8 @@ export default function LiveGame() {
     const matchSetupPreferences = readLiveMatchSetupPreferences()
     const roster = opponentOptions()
     const saved = matchSetupPreferences.selectedBotKind
-    setSelectedBotKind(roster.includes(saved) ? saved : roster.includes('zeca') ? 'zeca' : roster[0])
+    setArcadeRival(matchSetupPreferences.arcadeRival)
+    setSelectedBotKind(roster.includes(saved) ? saved : roster[0])
     setSelectedBotProfile(matchSetupPreferences.selectedBotProfile)
     setSelectedBotModel(roster.includes(saved) && isLlmBotKind(saved) ? matchSetupPreferences.selectedBotModel : '')
     setNewMatchDealerChoice(matchSetupPreferences.newMatchDealerChoice)
@@ -3990,12 +3993,14 @@ export default function LiveGame() {
   useEffect(() => {
     if (!didHydrateStoredUiSettings) return
     persistLiveMatchSetupPreferences({
+      arcadeRival,
       selectedBotKind,
       selectedBotProfile,
       selectedBotModel,
       newMatchDealerChoice,
     })
   }, [
+    arcadeRival,
     didHydrateStoredUiSettings,
     newMatchDealerChoice,
     selectedBotKind,
@@ -4788,6 +4793,9 @@ export default function LiveGame() {
     }
   }, [clearHeroPlayOverlay, displayedHeroTableCard, heroPlayOverlay, heroPlayOverlayReadyCardId, isPending])
 
+  const showPractice = lastDecision && !settingsDrawerOpen && !strengthGuideOpen && !showLauncherOverlay &&
+    !sessionFailure && !pendingNewMatchRequest && displayedMatchCompleteWinner == null
+
   return (
     <LayoutGroup>
       <div
@@ -4795,20 +4803,14 @@ export default function LiveGame() {
         data-testid="live-game-shell"
         data-compact-play={compactPlayMode ? 'true' : 'false'}
       >
-        {lastDecision && !settingsDrawerOpen && !strengthGuideOpen && !showLauncherOverlay &&
-          !sessionFailure && !pendingNewMatchRequest && displayedMatchCompleteWinner == null && (
-            <>
-              <LearnFeedback key={lastDecision.id} decision={lastDecision} rail={scorepadRailVisible} />
-              {handGraded && session?.publicView.winner == null && !isHandEndSequenceRunning &&
-                !isResolvedRoundPreviewActive && !isPending && !isAutoStartingHand && (
-                  <div className={coachStyles.end}>
-                    <button type="button" onClick={() => setReviewing(true)}>{coach('review')}</button>
-                    <button type="button" disabled={remoteMatchOffline} onClick={() => void continueMatch()}>
-                      {coach('next')} →
-                    </button>
-                  </div>
-                )}
-            </>
+        {showPractice && handGraded && session?.publicView.winner == null && !isHandEndSequenceRunning &&
+          !isResolvedRoundPreviewActive && !isPending && !isAutoStartingHand && (
+            <div className={coachStyles.end}>
+              <button type="button" onClick={() => setReviewing(true)}>{coach('review')}</button>
+              <button type="button" disabled={remoteMatchOffline} onClick={() => void continueMatch()}>
+                {coach('next')} →
+              </button>
+            </div>
           )}
         {reviewing && handGraded && (
           <LearnReview decisions={decisions} manifestUrl={STUDY_MANIFEST_URL} close={() => setReviewing(false)} />
@@ -5007,6 +5009,7 @@ export default function LiveGame() {
                     isOpen: devPanelOpen,
                     onClick: () => { setDevPanelOpen((open) => !open) },
                   } : null}
+                  practiceSheet={showPractice && <LearnFeedback decisions={decisions} rail={scorepadRailVisible} />}
                   scorepadCanUsePaper={scorepadCanUsePaper}
                   scorepadRailVisible={scorepadRailVisible}
                   scorepadRolled={scorepadRolled}
@@ -5264,6 +5267,8 @@ export default function LiveGame() {
 
         {showLauncherOverlay && (
           <LiveLauncherOverlay
+            arcadeRival={arcadeRival}
+            rememberRival={setArcadeRival}
             chooseOpponent={chooseOpponent}
             confirming={Boolean(pendingNewMatchRequest)}
             recent={recentLiveMatch}

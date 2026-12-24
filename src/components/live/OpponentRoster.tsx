@@ -4,11 +4,11 @@ import { useSearchParams } from 'next/navigation'
 import { playArrival } from '../../arrival/launch'
 import { menuDirection } from '../../lib/game-navigation'
 import { FrenchCard } from '../farol/FrenchCard'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import type { RecentLiveMatch } from '../../lib/live-recent-match'
 import { isLocalMatch } from '../../lib/offline-session'
-import { isPersona, ARCADE_RIVALS, NEW_MATCH_DEALER_OPTIONS, type DealerChoice } from '../../lib/live-bot-selection'
+import { isPersona, ARCADE_RIVALS, type ArcadeRival, NEW_MATCH_DEALER_OPTIONS, type DealerChoice } from '../../lib/live-bot-selection'
 import { listScorebook } from '../../lib/offline-store'
 import { summarizeScorebook, type ScorebookOpponent, type ScorebookSummary } from '../../lib/scorebook'
 import { LanguagePicker } from './LanguagePicker'
@@ -40,6 +40,8 @@ export function ResumeButton({ recent, onResume, online }: ResumeProps) {
 }
 
 interface Props extends ResumeProps {
+  arcadeRival: ArcadeRival
+  rememberRival: (id: ArcadeRival) => void
   chooseOpponent: boolean
   selected: ScorebookOpponent
   choose: (id: ScorebookOpponent) => void
@@ -51,7 +53,7 @@ interface Props extends ResumeProps {
   status: string | null
 }
 
-export default function OpponentRoster({ chooseOpponent, recent, onResume, selected, choose, dealer, setDealer, start, disabled, online, study, status }: Props) {
+export default function OpponentRoster({ chooseOpponent, recent, onResume, selected, choose: selectBot, arcadeRival, rememberRival, dealer, setDealer, start, disabled, online, study, status }: Props) {
   const t = useTranslations('Live.roster')
   const bot = useTranslations('Bot')
   const settings = useTranslations('Live.settings')
@@ -63,12 +65,15 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
   const params = useSearchParams()
   const [mode, setMode] = useState<'play' | 'solution' | 'learn' | null>(() =>
     chooseOpponent ? 'play' : params.get('bot') === 'solver' ? 'solution' : null)
-  const [last, setLast] = useState<ScorebookOpponent>('zeca')
+  const choose = useCallback((id: ArcadeRival) => {
+    rememberRival(id)
+    selectBot(id)
+  }, [rememberRival, selectBot])
   const swipe = useRef<number | null>(null)
   const thumbs = useRef<HTMLDivElement>(null)
   const [edges, setEdges] = useState({ left: false, right: false })
-  const rivals: readonly ScorebookOpponent[] = ARCADE_RIVALS
-  const index = rivals.indexOf(selected)
+  const rivals = ARCADE_RIVALS
+  const index = rivals.findIndex(id => id === selected)
   const labelFor = (id: ScorebookOpponent) => id === 'solver' ? 'Vega' : bot(`kind.${id}.label`)
 
   useEffect(() => {
@@ -131,12 +136,7 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
   const learning = mode === 'learn'
   const label = labelFor(selected)
   const openMode = (next: NonNullable<typeof mode>) => {
-    if (next === 'play') {
-      if (selected === 'solver') choose(last)
-    } else if (selected !== 'solver') {
-      setLast(selected)
-      choose('solver')
-    }
+    selectBot(next === 'play' ? arcadeRival : 'solver')
     setMode(next)
   }
 

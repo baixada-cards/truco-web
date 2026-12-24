@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, type Dispatch, type KeyboardEvent, type ReactN
 import { menuDirection } from '../../lib/game-navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import type { BotKind, BotProfile, LlmProviderCatalog } from '../../lib/session-api'
-import type { DealerChoice, Seat } from '../../lib/live-bot-selection'
+import type { ArcadeRival, DealerChoice, Seat } from '../../lib/live-bot-selection'
 import type { OverlayMenuId } from '../../lib/use-live-panel-layout'
 import {
   opponentOptions,
@@ -381,12 +381,14 @@ function CarvedLauncherSetupFields({
 // ---------------------------------------------------------------------------
 
 export function LiveLauncherOverlay({
-  recent, onResume, chooseOpponent, confirming,
+  recent, onResume, chooseOpponent, confirming, arcadeRival, rememberRival,
   matchStartDisabled,
   startLauncherMatch,
   showStudyLabLink,
   ...setup
 }: MatchSetupSharedProps & Omit<ResumeProps, 'online'> & {
+  arcadeRival: ArcadeRival
+  rememberRival: (id: ArcadeRival) => void
   chooseOpponent: boolean
   confirming: boolean
   matchStartDisabled: boolean
@@ -406,7 +408,8 @@ export function LiveLauncherOverlay({
       aria-hidden={confirming}
     >
       {(isPersona(setup.selectedBotKind) || setup.selectedBotKind === 'solver') && opponentOptions().includes('bento') ?
-        <OpponentRoster recent={recent} onResume={onResume} chooseOpponent={chooseOpponent} selected={setup.selectedBotKind} choose={setup.handleBotKindChange}
+        <OpponentRoster arcadeRival={arcadeRival} rememberRival={rememberRival}
+          recent={recent} onResume={onResume} chooseOpponent={chooseOpponent} selected={setup.selectedBotKind} choose={setup.handleBotKindChange}
           dealer={setup.dealerChoice} setDealer={setup.selectNewMatchDealerChoice}
           start={startLauncherMatch} disabled={matchStartDisabled} study={showStudyLabLink}
           online={setup.isBrowserOnline} status={setup.providerStatusCopy} /> :

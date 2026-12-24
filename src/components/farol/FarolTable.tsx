@@ -363,6 +363,7 @@ export function FarolTable({
   connectionStatus,
   devControlsButton,
   studyButton,
+  practiceSheet,
   scorepadCanUsePaper,
   scorepadRailVisible,
   scorepadRolled,
@@ -430,6 +431,7 @@ export function FarolTable({
   connectionStatus?: string | null
   devControlsButton?: FarolDockButton | null
   studyButton?: FarolStudyButtonState | null
+  practiceSheet?: ReactNode
   scorepadCanUsePaper: boolean
   scorepadRailVisible: boolean
   scorepadRolled: boolean
@@ -889,6 +891,7 @@ export function FarolTable({
       )}
       {opponentMark}
 
+      {scorepadRailVisible && practiceSheet}
       {/* ScorePad */}
       {scorepadCanUsePaper && (
         <div
@@ -914,6 +917,7 @@ export function FarolTable({
             scoreDataActive={scorepadDataActive}
             onRollClick={onRollScorepad}
           />
+          {!scorepadRailVisible && practiceSheet}
         </div>
       )}
 
