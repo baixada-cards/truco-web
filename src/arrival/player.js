@@ -78,9 +78,10 @@ export async function present(dialog, audio, words, close, options, started) {
     controls()
   }
   function resize() {
-    const scale = Math.min(devicePixelRatio, 1688 / Math.max(innerWidth, innerHeight))
-    canvas.width = Math.round(innerWidth * scale)
-    canvas.height = Math.round(innerHeight * scale)
+    const { width, height } = canvas.getBoundingClientRect()
+    const scale = Math.min(devicePixelRatio, 1688 / Math.max(width, height))
+    canvas.width = Math.round(width * scale)
+    canvas.height = Math.round(height * scale)
     draw(elapsed)
   }
 
