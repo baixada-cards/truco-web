@@ -81,12 +81,27 @@
 .roster-links {
   display: flex;
   justify-content: center;
-  gap: 26px;
+  flex-wrap: wrap;
+  gap: 0 clamp(2px, 3vw, 18px);
   margin: 26px 0 0;
   color: #ebd5ad;
   font: 600 13px/1.4 Inter, sans-serif;
 }
-.roster-links a:hover { text-decoration: underline; }
+.roster-links button, #home-extras button {
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  border: none;
+  padding: 8px;
+}
+.roster-links a:hover, .roster-links button:hover, .roster-links button[aria-expanded=true] { text-decoration: underline; }
+#home-extras button {
+  font: 600 18px/1.5 var(--ts-font-serif);
+  color: #f6e6c7;
+  border-bottom: 1px solid #e3bc7880;
+}
+#home-extras small { margin-left: 8px; color: #e3bc78; }
 
 
 .truco-home {

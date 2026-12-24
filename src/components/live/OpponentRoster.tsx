@@ -1,6 +1,7 @@
 'use client'
 
 import { useSearchParams } from 'next/navigation'
+import { playArrival } from '../../arrival/launch'
 import { menuDirection } from '../../lib/game-navigation'
 import { FrenchCard } from '../farol/FrenchCard'
 import { useEffect, useRef, useState } from 'react'
@@ -53,6 +54,8 @@ interface Props extends ResumeProps {
 export default function OpponentRoster({ chooseOpponent, recent, onResume, selected, choose, dealer, setDealer, start, disabled, online, study, status }: Props) {
   const t = useTranslations('Live.roster')
   const bot = useTranslations('Bot')
+  const settings = useTranslations('Live.settings')
+  const [extrasOpen, setExtrasOpen] = useState(false)
   const launcher = useTranslations('Live.launcher')
   const common = useTranslations('Common')
   const locale = useLocale()
@@ -157,6 +160,13 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
         {study && (online
           ? <a href={`/${locale}/lab/study`} data-testid="live-game-launcher-lab-link">{t('study')}</a>
           : <span aria-disabled="true">{t('study')}</span>)}
+        <button type="button" aria-expanded={extrasOpen} aria-controls="home-extras"
+          onClick={() => setExtrasOpen(!extrasOpen)}>{settings('section.extras')}</button>
+      </div>
+      <div id="home-extras" hidden={!extrasOpen}>
+        <button type="button" onClick={playArrival}>
+          <span aria-hidden="true">▷ </span>{settings('arrival')} <small>0:20</small>
+        </button>
       </div>
     </div>
   )

@@ -12,6 +12,17 @@
   background: #090807;
 }
 #arrival::backdrop { background: #090807; }
+@media (min-width: 720px) and (min-height: 560px) {
+  #arrival {
+    margin: auto;
+    width: min(960px, 88vw, 144dvh);
+    height: auto;
+    aspect-ratio: 16 / 9;
+    border-radius: 12px;
+    box-shadow: 0 14px 60px #000a;
+  }
+  #arrival::backdrop { background: #090807c9; }
+}
 #arrival button {
   position: absolute;
   bottom: calc(22px + env(safe-area-inset-bottom));
