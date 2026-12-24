@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+import type { ChartDoc, ChartRow } from './study-data.ts'
 
 import {
   buildStudySpotString,
@@ -234,8 +237,8 @@ test('Learn measures actor match win probability, independently of frequency', (
   const row = { hand: [2,1,0] as [number,number,number], w: 1, actions: [
     { c: 0, p: 0.01, q: -0.25 }, { c: 1, p: 0.99, q: -0.25 }, { c: 2, p: 0, q: -0.75 },
   ] }
-  assert.deepEqual(grade(row, 0, 1), { loss: 0, mixed: true })
-  assert.deepEqual(grade(row, 2, 1), { loss: 25, mixed: false })
+  assert.deepEqual(grade(row, 0, 1), { kind: 'mix' })
+  assert.deepEqual(grade(row, 2, 1), { kind: 'loss', loss: 25 })
   assert.equal(grade(row, 27, 1), undefined)
   assert.equal(grade({ ...row, w: 0 }, 0, 1), undefined)
   row.actions[0].q = NaN
@@ -259,10 +262,44 @@ test('Learn excludes an unreliable published eleven opening and malformed values
   assert.equal(grade(row, 34, 5), undefined)
   row.actions[0].p = 1
   row.actions[1].p = 0
-  assert.ok(Math.abs(grade(row, 34, 5)!.loss - 1.375) < 1e-10)
+  const verdict = grade(row, 34, 5)
+  assert.ok(verdict?.kind === 'loss' && Math.abs(verdict.loss - 1.375) < 1e-10)
   assert.equal(grade({ ...row, br: { gap: 0.0381, br_value: 0.1445, eq_value: 0.1064, weight: row.w } }, 34, 5), undefined)
   assert.equal(grade({ ...row, w: Infinity }, 33, 5), undefined)
   assert.equal(grade(row, 33, NaN), undefined)
   row.actions[1].c = 33
   assert.equal(grade(row, 33, 5), undefined)
+})
+
+
+test('Practice separates supported plays, residue and clear deviations on published 11–11 hands', () => {
+  const data = JSON.parse(gunzipSync(readFileSync(new URL('../guide/fixtures/study-guide-data.json.gz', import.meta.url))).toString())
+  const chart: ChartDoc = data.docs['11x11-tc0-d0.json']
+  const cert = chart.certificate!
+  const at = (hand: string, code: number) => grade(
+    chart.nodes[0].rows.find(row => row.hand.join() === hand)!, code, cert.assert_qgap_pp, cert.purify_max_prob,
+  )
+  // 74.5109% vs 25.2705%, separated by 0.02 pp. The 0.2185% tail is inconclusive.
+  assert.deepEqual(at('11,10,5', 11), { kind: 'mix' })
+  assert.deepEqual(at('11,10,5', 10), { kind: 'mix' })
+  assert.equal(at('11,10,5', 5), undefined)
+  assert.deepEqual(at('10,8,2', 8), { kind: 'mix' })
+  assert.deepEqual(at('11,8,0', 0), { kind: 'best' })
+  assert.equal(at('11,8,0', 8), undefined)
+  const missed = at('11,8,0', 11)
+  assert.ok(missed?.kind === 'loss' && Math.abs(missed.loss - 10.62) < 1e-9)
+})
+
+test('Practice never charges positive probability or treats weak evidence as a free play', () => {
+  const row: ChartRow = { hand: [6,2,0], w: 1, actions: [
+    { c: 0, p: .25, q: .20 }, { c: 2, p: .75, q: .22 }, { c: 6, p: 0, q: .21 },
+  ] }
+  assert.deepEqual(grade(row, 0, 1), { kind: 'mix' })
+  assert.equal(grade(row, 6, 1), undefined)
+  assert.equal(grade(row, 0, 1, .3), undefined)
+  assert.equal(grade({ ...row, own_reach: 0 }, 0, 1), undefined)
+  assert.equal(grade({ ...row, actions: [{ c: 0, p: 1, q: .2 }] }, 0, 1), undefined)
+  row.actions[0].q = .18
+  assert.equal(grade(row, 0, 1), undefined)
+  assert.equal(grade(row, 2, 1), undefined)
 })

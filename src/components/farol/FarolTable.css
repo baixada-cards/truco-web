@@ -2435,6 +2435,12 @@ button.ft-stake {
   width: clamp(31px, 11vw, 54px);
 }
 
+/* Reserve room for the folded Practice record before the first play. */
+.app-shell[data-compact-play="true"] .ft-root[data-practice] .ft-portrait {
+  top: calc(105px + env(safe-area-inset-top, 0px));
+  width: clamp(30px, 10vw, 44px);
+}
+
 @media (max-width: 380px) {
   .ft-score-rail .ft-score-rail-name { font-size: 12px; }
   .ft-score-rail-left { margin-right: 3px; }

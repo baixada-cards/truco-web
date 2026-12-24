@@ -5,11 +5,11 @@ import { playArrival } from '../../arrival/launch'
 import { useRivalName } from '../../lib/use-rival-name'
 import { menuDirection } from '../../lib/game-navigation'
 import { FrenchCard } from '../farol/FrenchCard'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import type { RecentLiveMatch } from '../../lib/live-recent-match'
 import { isLocalMatch } from '../../lib/offline-session'
-import { isRival, ARCADE_RIVALS, NEW_MATCH_DEALER_OPTIONS, type DealerChoice } from '../../lib/live-bot-selection'
+import { isRival, ARCADE_RIVALS, type ArcadeRival, NEW_MATCH_DEALER_OPTIONS, type DealerChoice } from '../../lib/live-bot-selection'
 import { listScorebook } from '../../lib/offline-store'
 import { summarizeScorebook, type ScorebookOpponent, type ScorebookSummary } from '../../lib/scorebook'
 import { LanguagePicker } from './LanguagePicker'
@@ -41,6 +41,8 @@ export function ResumeButton({ recent, onResume, online }: ResumeProps) {
 }
 
 interface Props extends ResumeProps {
+  arcadeRival: ArcadeRival
+  rememberRival: (id: ArcadeRival) => void
   chooseOpponent: boolean
   selected: ScorebookOpponent
   choose: (id: ScorebookOpponent) => void
@@ -52,7 +54,7 @@ interface Props extends ResumeProps {
   status: string | null
 }
 
-export default function OpponentRoster({ chooseOpponent, recent, onResume, selected, choose, dealer, setDealer, start, disabled, online, study, status }: Props) {
+export default function OpponentRoster({ chooseOpponent, recent, onResume, selected, choose: selectBot, arcadeRival, rememberRival, dealer, setDealer, start, disabled, online, study, status }: Props) {
   const t = useTranslations('Live.roster')
   const bot = useTranslations('Bot')
   const settings = useTranslations('Live.settings')
@@ -64,12 +66,15 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
   const params = useSearchParams()
   const [mode, setMode] = useState<'play' | 'solution' | 'learn' | null>(() =>
     chooseOpponent ? 'play' : params.get('bot') === 'solver' ? 'solution' : null)
-  const [last, setLast] = useState<ScorebookOpponent>('zeca')
+  const choose = useCallback((id: ArcadeRival) => {
+    rememberRival(id)
+    selectBot(id)
+  }, [rememberRival, selectBot])
   const swipe = useRef<number | null>(null)
   const thumbs = useRef<HTMLDivElement>(null)
   const [edges, setEdges] = useState({ left: false, right: false })
-  const rivals: readonly ScorebookOpponent[] = ARCADE_RIVALS
-  const index = rivals.indexOf(selected)
+  const rivals = ARCADE_RIVALS
+  const index = rivals.findIndex(id => id === selected)
   const labelFor = useRivalName()
 
   useEffect(() => {
@@ -78,11 +83,16 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
     const from = hash.get('mode')
     const rival = rivals.find(kind => kind === id)
     if (rival) {
-      choose(rival)
-      setMode(rival === 'solver' && (from === 'learn' || from === 'solution') ? from : 'play')
+      if (rival === 'solver' && (from === 'learn' || from === 'solution')) {
+        selectBot(rival)
+        setMode(from)
+      } else {
+        choose(rival)
+        setMode('play')
+      }
       window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
     }
-  }, [choose, rivals])
+  }, [choose, rivals, selectBot])
 
   useEffect(() => {
     if (mode === 'play') thumbs.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -135,12 +145,7 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
   const historyHash = '#rival=' + selected + (solved ? '&mode=' + mode : '')
   const label = labelFor(selected)
   const openMode = (next: NonNullable<typeof mode>) => {
-    if (next === 'play') {
-      if (selected === 'solver') choose(last)
-    } else if (selected !== 'solver') {
-      setLast(selected)
-      choose('solver')
-    }
+    selectBot(next === 'play' ? arcadeRival : 'solver')
     setMode(next)
   }
 

@@ -1,5 +1,7 @@
 import type { BotKind, BotProfile } from './session-api.ts'
 import {
+  ARCADE_RIVALS,
+  type ArcadeRival,
   isBotKind,
   isBotProfile,
   isDealerChoice,
@@ -9,6 +11,7 @@ import {
 export const LIVE_MATCH_SETUP_PREFERENCES_STORAGE_KEY = 'truco-live-match-setup-v1'
 
 export type LiveMatchSetupPreferences = {
+  arcadeRival: ArcadeRival
   selectedBotKind: BotKind
   selectedBotProfile: BotProfile
   selectedBotModel: string
@@ -17,6 +20,7 @@ export type LiveMatchSetupPreferences = {
 
 export function buildDefaultLiveMatchSetupPreferences(): LiveMatchSetupPreferences {
   return {
+    arcadeRival: 'simple',
     selectedBotKind: 'heuristic',
     selectedBotProfile: 'balanced',
     selectedBotModel: '',
@@ -29,7 +33,10 @@ export function sanitizeLiveMatchSetupPreferences(value: unknown): LiveMatchSetu
   if (!value || typeof value !== 'object') return defaults
 
   const candidate = value as Partial<LiveMatchSetupPreferences>
+  // Older saves used 'solver' for Vega, The Solution and Practice alike.
+  const rival = candidate.arcadeRival ?? (candidate.selectedBotKind !== 'solver' ? candidate.selectedBotKind : undefined)
   return {
+    arcadeRival: ARCADE_RIVALS.find(id => id === rival) ?? defaults.arcadeRival,
     selectedBotKind: isBotKind(candidate.selectedBotKind)
       ? candidate.selectedBotKind
       : defaults.selectedBotKind,

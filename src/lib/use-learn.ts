@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SessionAction, SessionPayload } from './session-api.ts'
 import type { ChartNode } from './study-data.ts'
-import { actionCode, grade, matchesBand, position, reviewSpot, type Spot } from './learn.ts'
+import { actionCode, grade, matchesBand, position, reviewSpot, type PracticeGrade, type Spot } from './learn.ts'
 import { resolveStudyAssetUrl } from './study-assets.ts'
 
-type WindowData = { nodes: ChartNode[]; threshold: number }
-type Estimate = { loss: number; frequency: number; win: number }
+type WindowData = { nodes: ChartNode[]; threshold: number; residue?: number }
+type Estimate = PracticeGrade & { frequency: number; win: number }
 export type Decision = {
   id: number
   action: SessionAction['type']
   card?: string
+  trick: number
   analysis: Estimate | 'missing' | 'pending' | 'forced' | 'uncertain'
   spot?: string
   code?: number
@@ -19,9 +20,11 @@ export function focusDecision(decisions: Decision[]) {
   let index = 0
   let highest = -1
   decisions.forEach(({ analysis, spot }, i) => {
-    if (spot && typeof analysis === 'object' && analysis.loss > highest) {
+    if (!spot || typeof analysis !== 'object') return
+    const cost = analysis.kind === 'loss' ? analysis.loss : 0
+    if (cost > highest) {
       index = i
-      highest = analysis.loss
+      highest = cost
     }
   })
   return index
@@ -95,7 +98,8 @@ export function useLearn(session: SessionPayload | null, manifestUrl: string) {
     const id = ++seq.current
     const card = 'card_id' in action && session.playerView.hand?.hand.find(c => c.id === action.card_id)
     const suits: Record<string, string> = { HEARTS: '♥', DIAMONDS: '♦', CLUBS: '♣', SPADES: '♠' }
-    const move = { id, action: action.type, card: card ? card.rank + suits[card.suit] : undefined }
+    const trick = session.state.current_hand?.state.completed_rounds.length ?? 0
+    const move = { id, trick, action: action.type, card: card ? card.rank + suits[card.suit] : undefined }
     const code = actionCode(session, action)
     const entry = lookup(session)
     if (entry && (code === 27 || code === 31)) {
@@ -116,9 +120,9 @@ export function useLearn(session: SessionPayload | null, manifestUrl: string) {
       const choice = row?.actions.find(a => a.c === code)
       // A lone exported action cannot establish the cost of a choice
       // when the player had other moves in the live game.
-      const value = chart && row && row.actions.length > 1 && grade(row, code, chart.threshold)
+      const value = chart && row && grade(row, code, chart.threshold, chart.residue)
       const analysis: Decision['analysis'] = !choice ? 'missing' : !value ? 'uncertain' : {
-        loss: value.loss, frequency: choice.p, win: (1 + choice.q) * 50,
+        ...value, frequency: choice.p, win: (1 + choice.q) * 50,
       }
       setDecisions(list => list.map(item => item.id === id ? { ...item, analysis } : item))
     })

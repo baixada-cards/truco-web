@@ -177,6 +177,15 @@ test('bot setup validators accept known persisted choices only', () => {
   assert.equal(isDealerChoice('1'), false)
 })
 
+test('Arcade starts with Nico and migrates only unambiguous legacy rivals', () => {
+  const rival = (value: unknown) => sanitizeLiveMatchSetupPreferences(value).arcadeRival
+  assert.equal(rival(null), 'simple')
+  assert.equal(rival({ selectedBotKind: 'lucia' }), 'lucia')
+  assert.equal(rival({ selectedBotKind: 'solver' }), 'simple')
+  assert.equal(rival({ arcadeRival: 'solver', selectedBotKind: 'zeca' }), 'solver')
+  assert.equal(rival({ arcadeRival: 'unknown' }), 'simple')
+})
+
 test('match setup preferences sanitize invalid storage values', () => {
   assert.deepEqual(
     sanitizeLiveMatchSetupPreferences({
@@ -186,6 +195,7 @@ test('match setup preferences sanitize invalid storage values', () => {
       newMatchDealerChoice: '1',
     }),
     {
+      arcadeRival: 'simple',
       selectedBotKind: 'heuristic',
       selectedBotProfile: 'balanced',
       selectedBotModel: '',
@@ -199,6 +209,7 @@ test('match setup preferences persist selected bot and dealer values', () => {
 
   withWindow(storage, () => {
     persistLiveMatchSetupPreferences({
+      arcadeRival: 'bento',
       selectedBotKind: 'openai',
       selectedBotProfile: 'tricky',
       selectedBotModel: 'gpt-4.1-mini',
@@ -206,6 +217,7 @@ test('match setup preferences persist selected bot and dealer values', () => {
     })
 
     assert.deepEqual(readLiveMatchSetupPreferences(), {
+      arcadeRival: 'bento',
       selectedBotKind: 'openai',
       selectedBotProfile: 'tricky',
       selectedBotModel: 'gpt-4.1-mini',

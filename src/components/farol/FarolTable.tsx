@@ -363,6 +363,9 @@ export function FarolTable({
   connectionStatus,
   devControlsButton,
   studyButton,
+  practice,
+  practiceSlip,
+  practiceSheet,
   scorepadCanUsePaper,
   scorepadRailVisible,
   scorepadRolled,
@@ -430,6 +433,9 @@ export function FarolTable({
   connectionStatus?: string | null
   devControlsButton?: FarolDockButton | null
   studyButton?: FarolStudyButtonState | null
+  practice?: boolean
+  practiceSlip?: ReactNode
+  practiceSheet?: ReactNode
   scorepadCanUsePaper: boolean
   scorepadRailVisible: boolean
   scorepadRolled: boolean
@@ -853,6 +859,7 @@ export function FarolTable({
         ].filter(Boolean).join(' ')}
         data-lamp-tension={lampTension}
         data-deck-switch-animation={deckSwitchAnimation}
+        data-practice={practice || undefined}
         data-scorepad-mode={scorepadRailVisible ? 'rail' : 'paper'}
         data-eleven-focus={resolvedElevenFocusMode ?? undefined}
         data-stake-callout-style={stakeCalloutStyle}
@@ -889,6 +896,8 @@ export function FarolTable({
       )}
       {opponentMark}
 
+      {practiceSlip}
+      {scorepadRailVisible && practiceSheet}
       {/* ScorePad */}
       {scorepadCanUsePaper && (
         <div
@@ -914,6 +923,7 @@ export function FarolTable({
             scoreDataActive={scorepadDataActive}
             onRollClick={onRollScorepad}
           />
+          {!scorepadRailVisible && practiceSheet}
         </div>
       )}
 
@@ -1030,6 +1040,7 @@ export function FarolTable({
                         isActive && !shouldShowHeroTableCard ? 'is-empty-slot' : '',
                       ].filter(Boolean).join(' ')}
                       ref={isActive ? currentPlayerCardRef : undefined}
+                      data-practice-trick={practiceSlip ? index : undefined}
                       data-testid={isActive ? 'hero-table-slot' : undefined}
                       data-motion-state={heroPlayMotionActive && isActive ? 'animating' : 'idle'}
                     >

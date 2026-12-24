@@ -291,7 +291,7 @@ async function practice(page: Page) {
   await page.context().route('**/study/manifest.json', route => route.fulfill({ json: { format: 'study-manifest/v1', queued: [], spots: [{ ...band, file: 'test.json' }] } }))
   await page.context().route('**/study/test.json', route => route.fulfill({ json: {
     ...band, format: 'study-chart/v1', nodes: [{ history: [], player: 1, is_dealer: false,
-      rows: [{ hand: [6,2,0], w: 1, actions: [0,2,6].map(c => ({ c, p: 0.25, q: 0.2 })).concat({ c: 27, p: 0.25, q: 0.22 }) }] }],
+      rows: [{ hand: [6,2,0], w: 1, actions: [0,2,6].map(c => ({ c, p: 0.25, q: 0.2 })).concat({ c: 27, p: 0.25, q: 0.2004 }) }] }],
   } }))
   await page.route('**/api/game/session/solver-bot', route => route.fulfill({ json: { enabled: true, profiles: 1 } }))
   await page.route('**/api/game/session', route => route.fulfill({ json: session }))
@@ -301,7 +301,7 @@ async function practice(page: Page) {
   return { session, hand, cards }
 }
 
-test('Learn grades only a committed move using the original hand and Study values', async ({ page }, info) => {
+test('Practice grades only a committed move using the original hand and Study values', async ({ page }, info) => {
   const { session, hand, cards } = await practice(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await install(page, 'bento')
@@ -313,16 +313,20 @@ test('Learn grades only a committed move using the original hand and Study value
   await expect(page.getByTestId('learn-feedback')).toHaveCount(0)
   await card.click()
   const feedback = page.getByTestId('learn-feedback')
-  await expect(feedback).toContainText('≈1 pp')
-  await expect(feedback).toContainText('Mix')
+  const slip = page.getByTestId('practice-slip')
+  await expect(slip).toHaveText('In the mix')
+  await expect(slip).toHaveCSS('opacity', '1')
+  await expect(feedback.getByRole('button')).toHaveAttribute('aria-expanded', 'false')
+  await expect(feedback).not.toContainText(/pp|%/)
   await expect(page.getByTestId('study-lab-page')).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath('practice-slip.png') })
+  await expect(slip).toHaveCSS('opacity', '0')
   await page.screenshot({ path: info.outputPath('learn-tab.png') })
-  await feedback.getByRole('button').click()
-  await expect(feedback).toContainText('25%')
-  await expect(feedback).toContainText('60%')
-  await expect(feedback).toContainText('61%')
-  await expect(feedback).toContainText('mixes')
+  await feedback.getByRole('button').press('Enter')
+  await expect(feedback.getByRole('listitem')).toContainText('In the mix')
   await page.screenshot({ path: info.outputPath('learn.png') })
+  await page.keyboard.press('Escape')
+  await expect(feedback.getByRole('button')).toHaveAttribute('aria-expanded', 'false')
   await page.getByTestId('live-game-settings-button').click()
   await page.getByTestId('table-main-menu').click()
   await page.getByTestId('live-game-launcher-bot-option-solver').click()
@@ -350,6 +354,113 @@ test('Learn grades only a committed move using the original hand and Study value
   await fresh.getByRole('combobox').selectOption('solver')
   await expect(fresh.locator('article')).toHaveCount(0)
   await fresh.close()
+})
+
+async function twoPracticePlays(page: Page) {
+  const { session, cards } = await practice(page)
+  // Synthetic comparison for the second trick after a tie.
+  await page.route('**/study/test.json', async route => {
+    const row = { hand: [6, 2, 0], w: 1 }
+    await route.fulfill({ json: {
+      score: [10, 10], tc: 0, dealer: 0, format: 'study-chart/v1',
+      nodes: [
+        { history: [], player: 1, is_dealer: false, rows: [{ ...row, actions: [
+          { c: 0, p: .25, q: .2 }, { c: 2, p: .75, q: .2004 }, { c: 6, p: 0, q: .08 },
+        ] }] },
+        { history: [0, 0], player: 1, is_dealer: false, rows: [{ ...row, actions: [
+          { c: 2, p: 0, q: .152 }, { c: 6, p: 1, q: .2 },
+        ] }] },
+      ],
+    } })
+  })
+  const plays = [
+    { player: 0, visibility: 'up', card: cards[0] },
+    { player: 1, visibility: 'up', card: { id: 'r', rank: '4', suit: 'SPADES' } },
+  ]
+  await page.route('**/api/game/session/learn-test/actions', route => {
+    const second = route.request().postDataJSON().action.card_id === 'b'
+    const hand = { ...session.state.current_hand.state, completed_rounds: [{ leader: 0, plays, winner: null }],
+      current_round: { leader: 0, plays: second ? [{ player: 0, visibility: 'up', card: cards[1] }] : [] } }
+    const view = { ...session.publicView, hand }
+    const remaining = cards.slice(second ? 2 : 1)
+    return route.fulfill({ json: { ...session,
+      state: { ...session.state, current_hand: { ...session.state.current_hand, state: hand } },
+      publicView: view, playerView: { ...view, player: 0, hand: { public_state: hand, hand: remaining } },
+      legalActions: remaining.map(card => ({ type: 'play_face_up', card_id: card.id })),
+    } })
+  })
+}
+
+test('Practice keeps the slip beside its trick and files each play below the scorepad', async ({ page }, info) => {
+  await twoPracticePlays(page)
+  await page.setViewportSize({ width: 1710, height: 954 })
+  await install(page, 'bento')
+  await page.getByTestId('launcher-learn').click()
+  await page.getByRole('button', { name: 'Start practice' }).click()
+  const sheet = page.getByTestId('learn-feedback')
+  const rows = sheet.getByRole('listitem')
+  const slip = page.getByTestId('practice-slip')
+  await page.locator('.player-hand [data-card-id="a"].is-playable').click()
+  await expect(rows.first()).toContainText('In the mix')
+  await expect(slip).toHaveCSS('opacity', '1')
+  await expect(slip).toHaveCSS('pointer-events', 'none')
+  const played = (await page.locator('.ft-played-pair').first().boundingBox())!
+  const slipBox = (await slip.boundingBox())!
+  expect(Math.abs(slipBox.x + slipBox.width / 2 - played.x - played.width / 2)).toBeLessThan(8)
+  await page.screenshot({ path: info.outputPath('practice-desktop-slip.png') })
+  const pad = (await page.locator('.ft-scorepad-slot').boundingBox())!
+  const paper = (await sheet.boundingBox())!
+  expect(paper.x).toBeGreaterThanOrEqual(pad.x)
+  expect(paper.x + paper.width).toBeLessThanOrEqual(pad.x + pad.width)
+  expect(paper.y).toBeGreaterThan(pad.y + pad.height)
+  await page.locator('.player-hand [data-card-id="b"].is-playable').click()
+  await expect(rows).toHaveCount(2)
+  await expect(slip).toHaveText('−2.4 pp')
+  await expect(slip).toHaveCSS('opacity', '1')
+  await expect(rows.first().locator('em')).toHaveCSS('opacity', '1')
+  await expect(sheet).not.toContainText(/%|Truco/)
+  await expect(slip).toHaveCSS('opacity', '0')
+  await expect(rows.last()).toContainText('−2.4 pp')
+  await expect(rows.last().locator('em')).toHaveCSS('opacity', '1')
+  await page.screenshot({ path: info.outputPath('practice-wide.png') })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await sheet.getByRole('button').press('Space')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toContainText('In the mix')
+  await expect(rows.last()).toContainText('−2.4 pp')
+  await page.screenshot({ path: info.outputPath('practice-phone.png') })
+  await sheet.getByRole('button', { name: 'Close your plays' }).click()
+  await expect(rows).toHaveCount(0)
+})
+
+test('Practice respects reduced motion and keeps the slip clear of the short table controls', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 568, height: 320 })
+  await twoPracticePlays(page)
+  await install(page, 'bento')
+  await page.getByTestId('launcher-learn').click()
+  await page.getByRole('button', { name: 'Start practice' }).click()
+  const slip = page.getByTestId('practice-slip')
+  await expect(slip).toHaveCount(0)
+  for (const id of ['a', 'b']) {
+    if (id === 'b') await page.setViewportSize({ width: 320, height: 568 })
+    await page.locator('.player-hand [data-card-id="' + id + '"].is-playable').click()
+    await expect(slip).toHaveText(id === 'a' ? 'In the mix' : '−2.4 pp')
+    await expect(slip).toHaveCSS('opacity', '1')
+    const overlaps = await slip.evaluate(el => {
+      const s = el.getBoundingClientRect()
+      return Array.from(document.querySelectorAll('.ft-stake, .td-rail, .ft-played-pair .card')).some(other => {
+        const b = other.getBoundingClientRect()
+        return b.width && b.right > s.left && b.left < s.right && b.bottom > s.top && b.top < s.bottom
+      })
+    })
+    expect(overlaps).toBe(false)
+    const portrait = (await page.locator('.ft-portrait:visible').first().boundingBox())!
+    const tab = (await page.getByTestId('learn-feedback').boundingBox())!
+    expect(tab.x >= portrait.x + portrait.width || tab.y + tab.height <= portrait.y).toBe(true)
+    expect(await slip.evaluate(el => el.getAnimations().some(a =>
+      (a.effect as KeyframeEffect).getKeyframes().some(k => 'transform' in k)))).toBe(false)
+  }
 })
 
 test('Vega keeps practice separate and returns to the right mode from history', async ({ page }, info) => {
@@ -381,7 +492,7 @@ test('Vega keeps practice separate and returns to the right mode from history', 
   await expect(result.locator('.match-result-portrait img')).toHaveAttribute('src', '/portraits/solver.png')
   await page.screenshot({ path: info.outputPath('vega-result.png') })
   await page.goto('/en')
-  for (const [title, filter] of [['Learn', 'practice'], ['The Solution', 'solver']]) {
+  for (const [title, filter] of [['Practice', 'practice'], ['The Solution', 'solver']]) {
     await page.getByRole('button', { name: title, exact: true }).click()
     const history = page.locator('.rival-history')
     await expect(history).toContainText(filter === 'practice' ? '100%' : 'No matches yet')
@@ -490,6 +601,33 @@ test('main menu resumes the same offline hand and only replaces on confirmation'
   await expect(id('live-game-settings-button')).toBeVisible()
 })
 
+test('arcade remembers the preview across solver modes and reloads, including Vega', async ({ page }) => {
+  await page.goto('/en')
+  const open = (id: string) => page.getByTestId(id).click()
+  const hero = page.getByTestId('live-game-launcher-start-button')
+  await expect(page.getByTestId('launcher-learn')).toHaveText('Practice')
+  await open('launcher-play')
+  await expect(hero).toHaveText('Nico')
+  for (const rival of ['Clara', 'Vega']) {
+    await page.getByRole('button', { name: rival }).click()
+    await open('launcher-back')
+    await open('live-game-launcher-bot-option-solver')
+    await open('launcher-back')
+    await open('launcher-play')
+    await expect(hero).toHaveText(rival)
+    await open('launcher-back')
+    await open('launcher-learn')
+    await expect(page.getByRole('button', { name: 'Start practice' })).toBeVisible()
+    await page.locator('.rival-history').click()
+    await page.getByRole('link', { name: '← Practice' }).click()
+    await expect(page.getByRole('heading', { name: 'Practice', exact: true })).toBeVisible()
+    await page.reload()
+    await open('launcher-play')
+    await expect(hero).toHaveText(rival)
+    await expect(page.getByRole('button', { name: rival })).toHaveAttribute('aria-pressed', 'true')
+  }
+})
+
 test('arcade previews rivals, returns from filtered history and leaves deck selection in Settings', async ({ page }, info) => {
   await page.setViewportSize({ width: 375, height: 667 })
   await page.goto('/en')
@@ -498,13 +636,15 @@ test('arcade previews rivals, returns from filtered history and leaves deck sele
   await expect(roster.locator('select, .roster-deck')).toHaveCount(0)
   await expect(roster.locator('.roster-players button')).toHaveText(['Nico', 'Dante', 'Vega', 'Augusto', 'Clara'])
   const hero = page.getByTestId('live-game-launcher-start-button')
-  await expect(hero).toHaveText('Dante')
+  await expect(hero).toHaveText('Nico')
   await page.screenshot({ path: info.outputPath('arcade.png') })
   const box = (await hero.boundingBox())!
   await page.mouse.move(box.x + box.width * .8, box.y + box.height / 2)
   await page.mouse.down()
   await page.mouse.move(box.x + box.width * .2, box.y + box.height / 2)
   await page.mouse.up()
+  await expect(hero).toHaveText('Dante')
+  await roster.getByRole('button', { name: 'Next rival' }).click()
   await expect(hero).toHaveText('Vega')
   await roster.getByRole('button', { name: 'Previous rival' }).click()
   await expect(hero).toHaveText('Dante')
@@ -766,7 +906,7 @@ test('menu keys move through home, opponents and settings without a pointer', as
 })
 
 for (const complete of [false, true]) {
-  test('Learn reviews the accepted action after ' + (complete ? 'match end' : 'a hand'), async ({ page }, info) => {
+  test('Practice reviews the accepted action after ' + (complete ? 'match end' : 'a hand'), async ({ page }, info) => {
     const { session } = await practice(page)
     const score = { 0: complete ? 12 : 11, 1: 10 }
     const winner = complete ? 0 : null
@@ -792,7 +932,7 @@ for (const complete of [false, true]) {
     await review.click()
     const dialog = page.getByRole('dialog', { name: 'Review hand' })
     await expect(dialog).toContainText('25%')
-    await expect(dialog.locator('tr[aria-current=true]')).toContainText('You')
+    await expect(dialog.locator('tr[aria-current=true]')).toContainText('In the mix')
     await expect(dialog.getByTestId('hand-variations')).toBeVisible()
     await expect(dialog.getByTestId('study-lab-play-hand-button')).toHaveCount(0)
     await page.screenshot({ path: info.outputPath('review.png') })
@@ -809,7 +949,7 @@ for (const complete of [false, true]) {
   })
 }
 
-test('Learn at 11–11 selects the largest cost and restores each decision before the play', async ({ page }, info) => {
+test('Practice at 11–11 selects the largest cost and restores each decision before the play', async ({ page }, info) => {
   const { session } = await practice(page)
   const cards = [
     { id: 'm', rank: '5', suit: 'HEARTS' },
@@ -875,7 +1015,7 @@ test('Learn at 11–11 selects the largest cost and restores each decision befor
 })
 
 for (const signal of ['unreliable', 'unavailable']) {
-  test('Learn withholds the cost when values are ' + signal, async ({ page }) => {
+  test('Practice withholds the cost when values are ' + signal, async ({ page }) => {
     await practice(page)
     await page.route('**/study/test.json', route => signal === 'unavailable'
       ? route.fulfill({ status: 404 })
@@ -893,7 +1033,7 @@ for (const signal of ['unreliable', 'unavailable']) {
     await page.getByRole('button', { name: 'Start practice' }).click()
     await page.locator('.player-hand .card.is-playable').first().click()
     const feedback = page.getByTestId('learn-feedback')
-    await expect(feedback).toContainText(signal === 'unavailable' ? 'No data' : 'Unrated')
+    await expect(feedback).toContainText(signal === 'unavailable' ? 'No estimate' : 'Uncertain')
     await expect(feedback).not.toContainText('pp')
   })
 }

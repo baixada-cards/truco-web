@@ -1,5 +1,6 @@
 'use client'
 
+import { grade } from './lib/learn'
 import { HandVariations } from './components/study/HandVariations'
 import { PaperConfirmation } from './components/live/PaperConfirmation'
 import { useLocale, useTranslations } from 'next-intl'
@@ -3053,6 +3054,7 @@ export default function StudyLab({ manifestUrl, review }: {
                   agg={panelAgg}
                   matching={rowsMatching.length}
                   exactRow={exactRow}
+                  certificate={doc?.certificate}
                   playedCode={review?.spot === serialized && cursor === line.length ? review?.code : undefined}
                   labels={labels}
                   infos={infos}
@@ -3581,6 +3583,7 @@ function PinnedHand({
   matching,
   exactRow,
   playedCode,
+  certificate,
   labels,
   infos,
   playableCodes,
@@ -3608,6 +3611,7 @@ function PinnedHand({
   matching: number
   exactRow: ChartRow | undefined
   playedCode?: number
+  certificate?: ChartDoc['certificate']
   labels: string[]
   infos: ClassInfo[]
   playableCodes: Set<number>
@@ -3719,6 +3723,17 @@ function PinnedHand({
     return tt('playCard', { card: labels[code] })
   }
 
+  const coach = useTranslations('Live.coach')
+  // The original Practice position uses the same verdicts as the table.
+  // Alternative branches and the standalone Lab still show raw Q gaps.
+  function reviewCost(code: number, cost: number) {
+    if (exactRow && playedCode !== undefined && unitLabel === 'pp') {
+      const result = grade(exactRow, code, certificate?.assert_qgap_pp ?? 1, certificate?.purify_max_prob)
+      if (!result) return '—'
+      if (result.kind !== 'loss') return coach(result.kind)
+    }
+    return (cost > 0 && cost < 0.05 ? '<0.1' : cost.toFixed(1)) + ' ' + unitLabel
+  }
   const hasPoints = !!exactRow?.actions.every((a) => a.pts !== undefined)
   const unitLabel = costUnit === 'pts' && (!exactRow || hasPoints) ? 'pts' : 'pp'
 
@@ -3996,7 +4011,7 @@ function PinnedHand({
                 </td>
                 <td title={`${win.toFixed(3)}%`}>{win.toFixed(1)}%</td>
                 <td className={cost >= 1 ? styles.expensive : undefined}>
-                  {cost > 0 && cost < 0.05 ? '<0.1' : cost.toFixed(1)} {unitLabel}
+                  {reviewCost(code, cost)}
                 </td>
               </tr>
             ))}

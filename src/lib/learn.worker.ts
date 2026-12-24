@@ -37,7 +37,7 @@ async function load(url: string, band: Band, hand: number[], dealer: boolean) {
     doc.nodes.forEach(keep)
   }
   if (doc.format !== 'study-chart/v1' || !matchesBand(doc, band)) throw Error()
-  return { nodes: rows, threshold: doc.certificate?.assert_qgap_pp ?? 1 }
+  return { nodes: rows, threshold: doc.certificate?.assert_qgap_pp ?? 1, residue: doc.certificate?.purify_max_prob }
 }
 
 self.onmessage = ({ data }) => {

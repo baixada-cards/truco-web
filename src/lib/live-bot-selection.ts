@@ -50,6 +50,7 @@ export const llmBotKinds: LlmBotKind[] = ['openrouter', 'openai', 'anthropic']
 
 // Keep saved Helena games readable without offering new ones. Vega uses the hosted solver.
 export const ARCADE_RIVALS = ['simple', 'zeca', 'solver', 'bento', 'lucia'] as const satisfies readonly (Persona | 'solver')[]
+export type ArcadeRival = typeof ARCADE_RIVALS[number]
 export const BOT_KIND_OPTIONS: BotKind[] = [...ARCADE_RIVALS]
 
 export function opponentOptions(): BotKind[] {

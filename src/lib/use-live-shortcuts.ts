@@ -138,6 +138,8 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const c = ctxRef.current
+      if ((event.key === ' ' || event.key === 'Enter') && event.target instanceof Element &&
+          event.target.closest('[data-practice-open]')) return
       const captureAction = captureActionRef.current
 
       const activeElement = document.activeElement as HTMLElement | null
@@ -304,7 +306,8 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
         // Check overlays before document handlers dismiss them, so a single
         // Escape never both cancels an action and opens settings.
         const c = ctxRef.current
-        if (!c.shortcutsEnabled || c.gameShortcutsBlocked || c.guideOpen || c.faceDownMode) return
+        if (!c.shortcutsEnabled || c.gameShortcutsBlocked || c.guideOpen || c.faceDownMode ||
+            document.querySelector('[data-practice-open="true"]')) return
         event.preventDefault()
         event.stopPropagation()
         if (c.keyboardActive && c.navigation) {

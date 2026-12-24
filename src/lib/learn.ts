@@ -78,13 +78,30 @@ function reliableRow(row: ChartRow, threshold: number) {
     rowSelfLossPP(row) <= Math.min(1, threshold)
 }
 
-export function grade(row: ChartRow, code: number, threshold: number) {
+// A Practice verdict is deliberately more conservative than the Lab's raw
+// action-value spread. It is not a claim that the computed values are equal.
+export type PracticeGrade =
+  | { kind: 'best' | 'mix' }
+  | { kind: 'loss'; loss: number }
+
+export function grade(row: ChartRow, code: number, threshold: number, residue = 0.01): PracticeGrade | undefined {
   const choice = row.actions.find(a => a.c === code)
+  if (row.actions.length < 2 || !Number.isFinite(residue) || residue < 0 || residue >= 1 ||
+    (row.own_reach !== undefined && (!Number.isFinite(row.own_reach) || row.own_reach <= 0))) return
   if (!choice || !Number.isFinite(row.w) || !(row.w > 0) ||
     new Set(row.actions.map(a => a.c)).size !== row.actions.length || row.actions.some(a =>
     !Number.isFinite(a.q) || Math.abs(a.q) > 1 || !Number.isFinite(a.p) || a.p < 0 || a.p > 1)) return
   if (Math.abs(row.actions.reduce((sum,a) => sum + a.p, 0) - 1) > 0.001 || !reliableRow(row, threshold)) return
-  // Actor-relative q = 2P(match win) - 1. Frequency is never an EV.
+  // The exporter only removes small probabilities when their value gap
+  // also clears its purification threshold. Tiny surviving weights can be
+  // residue. Never infer a mistake or a genuine mix from those alone.
+  const supported = row.actions.filter(a => a.p > 0 && a.p >= residue)
   const best = Math.max(...row.actions.map(a => a.q))
-  return { loss: (best - choice.q) * 50, mixed: choice.p > 0 && choice.p < 1 }
+  const gap = (q: number) => (best - q) * 50 // actor-relative q = 2P(win) - 1
+  // Use the same 1 pp caution band as the row checks above. A material
+  // disagreement inside the strategy makes the whole comparison suspect.
+  if (!supported.length || supported.some(a => gap(a.q) > 1 + 1e-9)) return
+  if (supported.includes(choice)) return { kind: supported.length > 1 ? 'mix' : 'best' }
+  const loss = gap(choice.q)
+  if (choice.p === 0 && loss > 1 + 1e-9) return { kind: 'loss', loss }
 }
