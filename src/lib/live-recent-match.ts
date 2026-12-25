@@ -1,3 +1,4 @@
+import { isDrill, type Drill } from './practice-drill.ts'
 import { isPracticeOpening } from './practice-openings.ts'
 import { botKindLabel } from './live-bot-selection.ts'
 import type { BotKind, BotProfile, SessionPayload } from './session-api.ts'
@@ -5,6 +6,7 @@ import type { BotKind, BotProfile, SessionPayload } from './session-api.ts'
 export type RecentLiveMatch = {
   learn?: boolean
   practiceOpening?: string
+  drill?: Drill
   checkpoint?: string
   matchId: string
   opponent: string
@@ -100,6 +102,7 @@ export function sanitizeRecentLiveMatch(value: unknown): RecentLiveMatch | null 
   return {
     ...(candidate.learn === true && candidate.botKind === 'solver' ? {
       learn: true,
+      ...(isPracticeOpening(candidate.practiceOpening) && isDrill(candidate.drill) ? { drill: candidate.drill } : {}),
       ...(isPracticeOpening(candidate.practiceOpening) ? { practiceOpening: candidate.practiceOpening } : {}),
     } : {}),
     ...(typeof candidate.checkpoint === 'string' && candidate.checkpoint.length <= 65536 && candidate.botKind === 'solver'

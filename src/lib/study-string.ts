@@ -56,7 +56,7 @@ const SUIT_CHARS: Record<string, string> = { d: '♦', s: '♠', h: '♥', c: '�
 const SUIT_LETTER: Record<string, string> = { '♦': 'd', '♠': 's', '♥': 'h', '♣': 'c' }
 
 /** tokenize a run of card/unknown tokens; spaces and commas optional */
-function tokenizeCards(src: string, what: string): string[] {
+export function tokenizeCards(src: string, what: string): string[] {
   const out: string[] = []
   let i = 0
   const s = src.toLowerCase()

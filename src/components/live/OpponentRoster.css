@@ -299,3 +299,105 @@
   .roster-bio { margin-bottom: 4px; }
   .roster-bio p { font-size: 16px; }
 }
+
+.drill-repeat { cursor: pointer; }
+.drill-repeat input {
+  appearance: none;
+  width: 19px;
+  height: 19px;
+  margin-right: 5px;
+  border: 1px solid #794522;
+  border-radius: 2px;
+  color: #862d18;
+  cursor: pointer;
+}
+.drill-repeat input:checked::after {
+  content: '';
+  display: block;
+  width: 6px;
+  height: 13px;
+  margin: -1px 0 0 6px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(36deg);
+}
+
+button.drill-range {
+  width: 100%;
+  border-inline: none;
+  border-bottom: none;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  gap: 10px;
+}
+.drill-range b { margin-left: auto; max-width: 52%; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drill-range i { font: 24px Georgia, serif; color: #71451f; }
+.drill-range:hover, .drill-hands button:hover { color: #842e1e; }
+
+dialog.drill-hands {
+  margin: auto;
+  box-sizing: border-box;
+  width: min(496px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 16px clamp(16px, 5vw, 32px);
+  color: #392517;
+  background: linear-gradient(125deg, #8a572512, transparent 44%, #a3723330), #f8edd6;
+  border: 5px double #a98660;
+  box-shadow: 0 10px 38px #12070099;
+  overscroll-behavior: contain;
+  font: 500 14px/1.4 Inter, sans-serif;
+  text-align: center;
+}
+.drill-hands::backdrop { background: #170c06ab; }
+.drill-hands header, .drill-hands footer, .drill-pattern {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.drill-hands header { border-bottom: 1px solid #9c784a80; }
+.drill-hands h2 { margin: 0; font: italic 500 clamp(21px, 6vw, 29px)/1 var(--ts-font-serif); }
+.drill-hands button {
+  border: none;
+  padding: 0;
+  background: transparent;
+  min-height: 44px;
+  color: #76431e;
+  font: 500 13px/1.2 Inter, sans-serif;
+}
+.drill-hands button:disabled { opacity: .5; cursor: default; }
+.drill-hands p { margin: 12px 0; color: #684427; font: italic 500 18px/1.14 var(--ts-font-serif); }
+.drill-pattern { justify-content: center; padding: 6px 0; }
+.drill-pattern button { width: 32px; font: 24px/1 Georgia, serif; }
+.drill-card {
+  position: relative;
+  width: clamp(52px, 15vw, 68px);
+  aspect-ratio: 5 / 6;
+  display: grid;
+  place-content: center;
+  background: #fff6e0;
+  border: 1px solid #ae8d5f;
+  border-radius: 5px;
+  box-shadow: 0 2px 3px #381c0622;
+  font: 600 32px/1 var(--ts-font-serif);
+  font-variant-numeric: lining-nums;
+}
+.drill-card::after { content: ''; width: 6px; height: 6px; border: solid #724321; border-width: 0 1px 1px 0; transform: rotate(45deg); margin: 4px auto; }
+.drill-card:has(:focus-visible) { outline: 2px solid #854115; }
+.drill-card select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; }
+.drill-text { display: block; text-align: left; color: #774623; font-size: 13px; }
+.drill-text input {
+  display: block;
+  margin-top: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #ad8b60;
+  background: #fff8e866;
+  color: #352316;
+  font: 16px/1.4 monospace;
+}
+.drill-text input[aria-invalid="true"] { border-color: #9b2510; }
+.drill-hands footer { border-top: 3px double #ad8b60; text-align: left; }
+.drill-hands footer button { font: 600 25px/1 var(--ts-font-serif); color: #842e1e; }

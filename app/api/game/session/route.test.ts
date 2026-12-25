@@ -575,3 +575,28 @@ function jsonResponse(status: number, body: unknown) {
     },
   })
 }
+
+test('Practice drills use atomic Study deals, sampling only the player and ignoring client seeds', async () => {
+  const calls: Record<string, unknown>[] = []
+  globalThis.fetch = async (url, init) => {
+    assert.match(String(url), /\/bot-matches\/seeded$/)
+    calls.push(JSON.parse(String(init?.body)))
+    return jsonResponse(429, { code: 'RATE_LIMITED', retry_after_seconds: 5 })
+  }
+  const drill = { vira: '4', range: 'mc 3 2 | mh 3 2', dealer: 0 }
+  const start = (override: object) => POST(new Request('http://localhost/api/game/session', {
+    method: 'POST', body: JSON.stringify({ botKind: 'solver', practiceOpening: '11x7', startingDealer: 0,
+      drill, requestId: 'new-hand', replaceMatchId: 'previous', seed: 12, villainHand: [1,2,3], ...override }),
+  }))
+  for (const bad of [{ drill: null }, { botKind: 'simple' }, { startingDealer: 1 }, { drill: { ...drill, range: 'mc mc ?' } }]) {
+    assert.equal((await start(bad)).status, 400)
+  }
+  assert.equal(calls.length, 0)
+  assert.equal((await start({})).status, 429)
+  assert.equal(calls.length, 1)
+  const { owner_subject, hero_hand, ...spec } = calls[0]
+  assert(owner_subject)
+  assert(['12,8,7', '11,8,7'].includes(String(hero_hand)))
+  assert.deepEqual(spec, { score: { 0: 11, 1: 7 }, human_player: 0, bot_kind: 'solver', dealer: 0,
+    vira_rank: '4', villain_hand: null, history: [], request_id: 'new-hand', replace_match_id: 'previous' })
+})

@@ -393,7 +393,7 @@ export function LiveLauncherOverlay({
   chooseOpponent: boolean
   confirming: boolean
   matchStartDisabled: boolean
-  startLauncherMatch: (learn?: boolean, practiceOpening?: string) => void | Promise<void>
+  startLauncherMatch: (learn?: boolean, practiceOpening?: string, drill?: import('../../lib/practice-drill').Drill) => void | Promise<void>
   showStudyLabLink: boolean
 }) {
   const t = useTranslations('Live.launcher')

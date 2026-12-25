@@ -1,4 +1,5 @@
 import { buildRecentLiveMatch, clearRecentLiveMatch, hasClosedMatchSlot, persistRecentLiveMatch, readRecentLiveMatch } from './live-recent-match.ts'
+import type { Drill } from './practice-drill.ts'
 import type { SessionPayload } from './session-api.ts'
 import { SessionRequestError } from './session-error.ts'
 
@@ -11,16 +12,18 @@ async function exclusive<T>(run: () => Promise<T>) {
 
 const changed = () => new SessionRequestError('Match changed in another tab', 'MATCH_CHANGED', 409)
 
-function publish(session: SessionPayload, learn?: boolean, practiceOpening?: string) {
+type PracticeOptions = { learn?: boolean; practiceOpening?: string; drill?: Drill }
+
+function publish(session: SessionPayload, { learn, practiceOpening, drill }: PracticeOptions = {}) {
   const recent = buildRecentLiveMatch(session)
   if (recent) {
-    persistRecentLiveMatch({ ...recent, learn, practiceOpening, checkpoint: session.checkpoint })
+    persistRecentLiveMatch({ ...recent, learn, practiceOpening, drill, checkpoint: session.checkpoint })
   } else if (readRecentLiveMatch()?.matchId === session.matchId) {
     clearRecentLiveMatch()
   }
 }
 
-export function startInSlot<O extends { replaceMatchId?: string; learn?: boolean; practiceOpening?: string }, T extends SessionPayload>(
+export function startInSlot<O extends PracticeOptions & { replaceMatchId?: string }, T extends SessionPayload>(
   options: O,
   create: (attempt: O) => Promise<T>,
 ) {
@@ -39,7 +42,7 @@ export function startInSlot<O extends { replaceMatchId?: string; learn?: boolean
       session = await create({ ...options, replaceMatchId: undefined })
     }
     if (before && session.publicView.winner != null) clearRecentLiveMatch()
-    publish(session, options.learn, options.practiceOpening)
+    publish(session, options)
     return session
   })
 }
@@ -66,7 +69,7 @@ export function withSavedPosition(
     if (session.publicView.winner == null && !current && (before || hasClosedMatchSlot())) {
       throw new SessionRequestError('Another match is in progress', 'MATCH_NOT_FOUND', 404)
     }
-    publish(session, current?.learn, current?.practiceOpening)
+    publish(session, current ?? undefined)
     return session
   })
 }

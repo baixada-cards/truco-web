@@ -287,7 +287,7 @@ reviewed [`design-system`](https://github.com/baixada-cards/design-system)
 commit that supplies the canonical production tokens. Do not copy shared
 tokens or marks back into this repository.
 
-### Practice against The Solution
+### Practice against Vega
 
 Choose the starting score in Practice. The left number belongs to you and
 the right to Vega, independent of the dealer. The public charts cover
@@ -295,6 +295,16 @@ the right to Vega, independent of the dealer. The public charts cover
 only those openings for the hosted solver. Practice remembers the opening
 with the browser save for rematches. Competitive games against Vega still
 start at 10 × 10.
+
+Choose Mão to lead or Pé to deal. **Repeat this spot** is on by default.
+It holds the score, seat and vira rank fixed across fresh deals. Starting
+hands default to all hands. Pick cards or enter up to 32 alternatives with
+three slots each, strongest first. With a 4 turned up, `mc ? ? | 3 2 ?`
+allows any hand with the 5 of clubs or one starting with 3 and 2.
+The server weights hands by their physical combinations, counting overlap
+only once. Each redeal uses the seeded match endpoint and counts toward
+the usual session start limit. Scorebook records these deals under Drills.
+Turn Repeat off to play a full Practice match from the chosen opening.
 
 Configure `NEXT_PUBLIC_STUDY_MANIFEST_URL` at build time to
 point to the same public Study release as the lab. Charts are fetched by

@@ -113,7 +113,7 @@ function snapshotKey(frame: Frame) {
 }
 
 /** Hosted games store only the visible table and compact statistics. */
-export async function recordHostedSnapshot(session: SessionPayload, action?: SessionAction, options?: { started?: boolean; practice?: boolean }) {
+export async function recordHostedSnapshot(session: SessionPayload, action?: SessionAction, options?: { started?: boolean; practice?: boolean; drill?: import('./practice-drill.ts').Drill }) {
   if (session.matchId.startsWith('local-')) return
   const db = await open()
   return new Promise<void>((resolve, reject) => {
@@ -133,6 +133,8 @@ export async function recordHostedSnapshot(session: SessionPayload, action?: Ses
         frames.put(next, [id, frameCount])
         const match = makeScorebookMatch(session, 'hosted', Date.now(), frameCount, previous, action)
         if (practice) match.practice = true
+        const drill = previous?.drill ?? options?.drill
+        if (practice && drill) match.drill = { ...drill, complete: !session.publicView.hand_in_progress }
         history.put(match, id)
       }
       if (!previous) {
