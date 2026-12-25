@@ -1,6 +1,7 @@
 import { chromium, expect, test, type Page } from '@playwright/test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
+import { elevenPins } from '../../src/lib/practice-pins'
 import { practiceRelease, sources } from '../../src/lib/practice-source'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import { tmpdir } from 'node:os'
@@ -987,15 +988,20 @@ test('Practice at 11–11 selects the largest cost and restores each decision be
       publicView: view, playerView: { ...view, player: 0, hand: { public_state: hand, hand: remaining } },
       legalActions: remaining.map(card => ({ type: 'play_face_up', card_id: card.id })) }
   }
-  const band = { score: [11, 11], tc: 0, dealer: 0 }
+  const band = { score: [11, 11], tc: 0, dealer: 1 }
   const chart = JSON.parse(gunzipSync(readFileSync(new URL(
     '../../src/guide/fixtures/study-guide-data.json.gz', import.meta.url,
   ))).toString('utf8')).docs['11x11-tc0-d0.json']
-  // Guide opening values and a synthetic continuation with two equal plays.
-  chart.nodes.push({ history: [11, 0], player: 1, is_dealer: false,
+  // Relabel the guide fixture for seat 1 dealing. The other file is
+  // deliberately unavailable, so both the review and Lab must select seat 1.
+  chart.dealer = 1
+  for (const node of chart.nodes) node.player = 1 - node.player
+  chart.nodes.push({ history: [11, 0], player: 0, is_dealer: false,
     rows: [{ hand: [11, 8, 0], w: 1, actions: [{ c: 8, p: 1, q: 0.4 }, { c: 0, p: 0, q: 0.4 }] }] })
   await page.route('**/study/manifest.json', r => r.fulfill({ json: {
-    format: 'study-manifest/v1', queued: [], spots: [{ ...band, file: 'sample.json' }],
+    format: 'study-manifest/v1', queued: [], spots: [
+      { ...band, dealer: 0, file: 'other-seat.json' }, { ...band, file: 'sample.json' },
+    ],
   } }))
   await page.route('**/study/sample.json', r => r.fulfill({ json: chart }))
   await page.route('**/api/game/session', r => r.fulfill({ json: at(false) }))
@@ -1123,15 +1129,17 @@ for (const retry of [false, true]) {
 // Run with PRACTICE_PACK_TEST=1 after materializing the public release.
 // Only the deal and session replies are fixtures. Both grades come from real files.
 if (process.env.PRACTICE_PACK_TEST === '1') {
-  test('Practice serves real opening and continuation packets without full charts', async ({ page }, info) => {
+  for (const eleven of [false, true]) test('Practice serves real opening and continuation packets without full charts at ' +
+    (eleven ? '11–11' : '10–10'), async ({ page }, info) => {
     const { session } = await practice(page)
-    const cards = ['3', '2', 'K'].map((rank, i) => ({ id: String(i), rank, suit: 'HEARTS' }))
+    const score = eleven ? { 0: 11, 1: 11 } : session.publicView.score
+    const cards = (eleven ? ['K', '2', '3'] : ['3', '2', 'K']).map((rank, i) => ({ id: String(i), rank, suit: 'HEARTS' }))
     const received: string[] = []
     const large: string[] = []
     page.on('response', response => {
       const path = new URL(response.url()).pathname
       if (path.startsWith('/practice/')) received.push(path)
-      if (path.endsWith('/test.json') || path.includes('-tc0-d0.json')) large.push(path)
+      if (path.endsWith('/test.json') || path.includes('-tc0-d')) large.push(path)
     })
     await page.route('**/study/manifest.json', r => r.fulfill({ json: { release: { id: practiceRelease }, spots: [] } }))
     const at = (next: boolean) => {
@@ -1139,17 +1147,17 @@ if (process.env.PRACTICE_PACK_TEST === '1') {
         { player: 0, visibility: 'up', card: cards[0] },
         { player: 1, visibility: 'up', card: { id: 'j', rank: 'J', suit: 'DIAMONDS' } },
       ]
-      const hand = { ...session.state.current_hand.state, completed_rounds: next ? [{ leader: 0, plays, winner: 0 }] : [] }
-      const view = { ...session.publicView, hand }
+      const hand = { ...session.state.current_hand.state, score, hand_value: eleven ? 3 : 1, completed_rounds: next ? [{ leader: 0, plays, winner: 0 }] : [] }
+      const view = { ...session.publicView, score, hand }
       const remaining = cards.slice(Number(next))
-      return { ...session, state: { ...session.state, current_hand: { ...session.state.current_hand, state: hand } },
+      return { ...session, state: { ...session.state, score, current_hand: { ...session.state.current_hand, state: hand } },
         publicView: view, playerView: { ...view, player: 0, hand: { public_state: hand, hand: remaining } },
         legalActions: remaining.map(card => ({ type: 'play_face_up', card_id: card.id })) }
     }
     await page.route('**/api/game/session', r => r.fulfill({ json: at(false) }))
     await page.route('**/api/game/session/learn-test/actions', r => {
       if (r.request().postDataJSON().action.card_id === '0') return r.fulfill({ json: at(true) })
-      const end = { score: { 0: 10, 1: 12 }, winner: 1, hand_in_progress: false, current_player: null, hand: null }
+      const end = { score: eleven ? { 0: 12, 1: 11 } : { 0: 10, 1: 12 }, winner: eleven ? 0 : 1, hand_in_progress: false, current_player: null, hand: null }
       return r.fulfill({ json: { ...session, state: { ...end, current_hand: null },
         publicView: end, playerView: { ...end, player: 0 }, legalActions: [] } })
     })
@@ -1158,10 +1166,25 @@ if (process.env.PRACTICE_PACK_TEST === '1') {
     await page.getByTestId('launcher-learn').click()
     await page.getByRole('button', { name: 'Start practice' }).click()
     await page.locator('.player-hand [data-card-id="0"].is-playable').click()
-    await expect(page.getByTestId('practice-slip')).toHaveText('In the mix')
+    await expect(page.getByTestId('practice-slip')).toHaveText(eleven ? '−8.72 pp' : 'In the mix')
     await page.locator('.player-hand [data-card-id="1"].is-playable').click()
     await page.getByRole('button', { name: 'Review hand' }).click()
     const dialog = page.getByRole('dialog', { name: 'Review hand' })
+    if (eleven) {
+      const prefix = '/practice/v2/' + elevenPins['11x11-tc0-d1'][0] + '/'
+      expect(received).toEqual([prefix + '0.bin', prefix + '0-5-4.bin'])
+      expect(large).toEqual([])
+      await expect(dialog.getByRole('heading')).toHaveText('−8.72 pp')
+      await dialog.getByRole('button', { name: /2\. 2♥/ }).click()
+      await expect(dialog.getByRole('heading')).toHaveText('In the mix')
+      await page.context().setOffline(true)
+      await page.goto('/en/history')
+      await page.reload()
+      await page.getByRole('button', { name: /Review hand 1/ }).click()
+      await expect(dialog.getByRole('heading')).toHaveText('−8.72 pp')
+      await page.screenshot({ path: info.outputPath('eleven-offline.png') })
+      return
+    }
     await expect(dialog.getByRole('heading')).toHaveText('−5.1 pp')
     await expect(dialog.locator('tr[aria-current=true]')).toContainText('58.5%')
     await page.screenshot({ path: info.outputPath('actual-desktop.png') })
@@ -1171,5 +1194,37 @@ if (process.env.PRACTICE_PACK_TEST === '1') {
     await page.screenshot({ path: info.outputPath('actual-phone.png') })
     expect(received).toEqual(['0', '0-8-4'].map(key => '/practice/v1/' + practiceRelease + '/0/' + key + '.bin'))
     expect(large).toEqual([])
+  })
+
+  test('Practice includes the fourth action after accepting eleven', async ({ request }) => {
+    const hash = elevenPins['11x10-tc0-d1'][1]
+    const base = '/practice/v2/' + hash + '/'
+    const response = await request.get(base + '1-33-8-4-7.bin')
+    expect(response.status()).toBe(200)
+    expect(response.headers()['cache-control']).toContain('immutable')
+    const data = JSON.parse(gunzipSync(await response.body()).toString())
+    expect(data.source).toBe(hash)
+    expect(data.key).toBe('1-33-8-4-7')
+    expect(data.nodes[0][0]).toEqual([33, 8, 4, 7])
+    const miss = await request.get(base + '1-33-8-4-18.bin')
+    expect(miss.status()).toBe(404)
+    expect(miss.headers()['cache-control']).toContain('no-store')
+  })
+
+  test('Practice keeps the numbered dealer seat distinct from the acting role at 11–11', async ({ request }) => {
+    // Same opening player holding 3, 2, K after K beats J. Both solves
+    // contain the opening player and dealer, but use different mixtures.
+    for (const seat of [0, 1]) {
+      const hash = elevenPins['11x11-tc0-d' + seat][0]
+      const weights = async (key: string) => {
+        const response = await request.get('/practice/v2/' + hash + '/' + key + '.bin')
+        expect(response.status()).toBe(200)
+        const node = JSON.parse(gunzipSync(await response.body()).toString()).nodes[0]
+        const row = node[1].find((r: { hand: number[] }) => r.hand.join() === '8,7,5')
+        return row.actions.map((a: { p: number }) => a.p)
+      }
+      expect((await weights('0-5-4'))[0]).toBe(seat ? .989419 : .640925)
+      expect(await weights('1-4')).toEqual([1, 0, 0])
+    }
   })
 }

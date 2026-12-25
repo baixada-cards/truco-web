@@ -231,7 +231,7 @@ function DecisionView({ item, manifestUrl, retry }: {
   if (explore && item.spot && item.code !== undefined) return <>
     <button type="button" className={styles.restore} onClick={() => setExplore(false)}>← {t('returnReview')}</button>
     <StudyLab key={revision} manifestUrl={manifestUrl}
-      review={{ spot: item.spot, code: item.code, reset: () => setRevision(n => n + 1) }} />
+      review={{ spot: item.spot, file: item.evidence?.file, code: item.code, reset: () => setRevision(n => n + 1) }} />
   </>
   const point = item.point
   const cards = point && classLabels(point.band.tc, point.vira)

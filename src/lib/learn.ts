@@ -56,10 +56,17 @@ export function actionCode(session: SessionPayload, action: SessionAction) {
   return { accept_raise: 31, fold: 32, accept_eleven: 33, fold_eleven: 34 }[action.type]
 }
 
+// Accepting eleven adds one gate before the three exported card plays.
+export function inChartWindow(point: { band: Band; history: number[] }) {
+  const [a, b] = point.band.score
+  return point.history.length <= 3 || (point.history.length === 4 &&
+    (a === 11) !== (b === 11) && point.history[0] === 33)
+}
+
 // Review shares the exact pre-action position with the Lab. Its input
 // grammar cannot express an opponent's hidden card. Never fill one in.
 export function reviewSpot(point: NonNullable<ReturnType<typeof position>>) {
-  if (point.history.includes(26) || point.history.length > 3) return
+  if (point.history.includes(26) || !inChartWindow(point)) return
   const { band, hand, dealer, history, vira } = point
   return serializeStudyString({
     mao: band.score[1 - band.dealer], pe: band.score[band.dealer],

@@ -53,3 +53,4 @@ public/downloads/
 # Generated from the completed Next.js build and the offline engine artifacts.
 public/offline/shell-manifest.js
 public/practice/
+practice-grid/

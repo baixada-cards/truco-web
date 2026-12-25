@@ -45,59 +45,81 @@ Of 1,628,217 multi-action rows, 1,544,521 (94.86%) pass the checks.
 Rows are counted equally, including rare deals. This does not measure
 coverage of human decisions. The 225 profiles cover 10–10, 11–11 and
 single-eleven scores with both dealer roles. The manifest also lists 225
-deep charts. Practice can request the deep window at three prior actions,
-which is outside this census. Later decisions, concessions, missing chart
-actions and failed lookups remain ungraded.
+deep charts. The deep window includes three prior actions, plus a fourth
+when the first action is accepting eleven. Later decisions, concessions,
+missing chart actions and failed lookups remain ungraded.
 
 ## Compact positions and publication
 
-The Docker build uses the supplied public Study manifest. For the pinned
-release in `src/lib/practice-source.ts`, the independent Practice stage reads
-the nine 10–10 profiles, one window at a time. It checks every input against
-both the release manifest and its pinned SHA-256. A different release needs
-fresh reviewed pins. Do not reuse a release ID for changed data. A container
-without the manifest argument skips this stage's downloads.
+The pinned public release covers 24 ordered scores, each with nine turn-up
+classes. The opening player and dealer have distinct observations in each
+profile. The **numbered seat dealing** also selects the source file.
 
-For this release the 18 charts produce 23,391 immutable gzip files, 84,806,142
-bytes in total. The largest is 19,596 bytes. The build compares every decoded
-row against the source with the same Practice grader, including all withheld
-grades. The current count is 6,031,907 action comparisons in 1,935,414 rows.
-These are transport checks, not a measure of strategy accuracy. The original
-charts are never checked into the repository or copied into the web image.
+- At 10–10, nine profiles have seat zero dealing. Reverse the seats when
+  seat one deals. The acting player's role stays the same.
+- At 11–11, 18 profiles cover both dealer seats. Use the exact seat first,
+  as the bot does. For example, with a 4 turned up and an opening hand of
+  3, 2, K, after K beats J the opening player plays the 2 with probability
+  0.640925 in tc0 d0 and 0.989419 in tc0 d1. The embedded Lab must restore
+  the file used for this decision.
+- With just one player at eleven, 198 profiles put that player in seat zero.
+  When seat one has eleven, transpose score and dealer together.
 
-Practice requests one file for the acting role, vira class and observed public
-line. The score band is fixed at 10–10 in v1. The URL never contains a match
-ID, the player's cards, an unrevealed discard identity or a proposed move.
-Requests omit credentials and referrer. Files contain all holdings at that
-position. The browser selects the original holding and precise observed
-history locally. A face-down play by the actor is routed as hidden and its
-known identity is used only in the local comparison. Changing the transport
-or extending coverage requires a new immutable URL namespace.
+The Docker Practice stage reads the public manifest and one window at a
+time. Both the manifest and reviewed SHA-256 pins must match every input.
+The 450 inputs total 2,296,582,251 bytes. A container without a manifest
+argument skips the downloads. Do not reuse a release ID for changed data.
+A different release needs fresh reviewed pins. For the eleven-point
+profiles, regenerate the hash list with `node scripts/pin-practice.mjs
+path/to/manifest.json` and compare its output with `src/lib/practice-pins.ts`.
 
-Begin loading during the player's turn. Only an accepted move can generate
-a slip. An unavailable compact file can be retried in review and never
-triggers a full chart download. Other score bands still use the existing
-Study worker. Opening the Lab explicitly requests the broader chart.
-The offline shell does not pre-cache the position library.
+The build checks 153,837,071 action grades in 43,069,680 rows after decoding,
+including withheld grades. This verifies transport fidelity. A strategy's
+probabilities alone cannot establish the cost of an alternative play.
+The original charts stay out of the repository and web image.
+
+- V1 keeps the 23,391 immutable 10–10 files (84,806,142 bytes).
+- V2 stores 517,086 eleven-point positions in 432 indexed archives
+  (1,456,072,226 bytes including the indexes). Each archive starts with a
+  four-byte little-endian index size and a JSON map of public keys to
+  offsets relative to the payload and lengths. The server reads the index
+  and just one gzip member. Keep these archives outside the public directory.
+  Budget for the extra image size and full pack time on a cold build.
+
+Practice requests a single position by source chart, acting role and observed
+public line. The largest response body is 19,596 bytes. The URL never
+contains a match ID, the player's cards, an unrevealed discard identity
+or a proposed move. Requests omit credentials and referrer. The browser
+selects the player's holding and precise observation locally, including
+any known own face-down card. A transport change requires a new immutable
+URL namespace.
+
+Loading begins on the player's turn. Only an accepted move generates a
+slip. An unavailable compact file can be retried in review and never
+triggers a full chart download. Other releases retain the existing chart
+reader. Opening the Lab explicitly requests the broader chart. The offline
+shell does not pre-cache the position library.
 
 ### Reproduce
 
-With Node 24, pass a local Study manifest with its sibling files or the
-reviewed public HTTPS manifest to the converter. Use a fresh output root
-per run. The script refuses overwrites. Append a list of vira classes to
-restrict the job. For example, to check just the real two-play fixture:
+Use Node 24 and a reviewed public manifest URL or local path with its
+sibling files. Start with a clean checkout with no generated archives.
+For the full build omit the profile arguments. The following subset
+covers the opt-in browser tests.
 
 ```sh
-node scripts/pack-practice.mjs "$STUDY_MANIFEST_URL" public 0
-PRACTICE_PACK_TEST=1 CI=1 pnpm test:e2e tests/e2e/offline.spec.ts --grep 'Practice serves real'
+out=$(mktemp -d)
+node scripts/pack-practice.mjs "$STUDY_MANIFEST_URL" "$out" 0 11x11-tc0-d0 11x11-tc0-d1 11x10-tc0-d1
+mv "$out/practice" public/practice
+mv "$out/practice-grid" practice-grid
+PRACTICE_PACK_TEST=1 CI=1 pnpm test:e2e tests/e2e/offline.spec.ts --grep 'Practice'
 ```
 
-This opt-in browser test uses a simulated deal and session replies. The two
-strategy responses are actual generated files served by Next. The ordinary
-suite uses small chart and packet fixtures. For a release, check the production
-container with the public manifest argument, confirm the 10–10 opening and
-continuation have immutable cache headers, then test a cold phone on a slow
-connection. Roll back the entire web image if its assets and code disagree.
+The opt-in tests use simulated sessions with published strategy data
+served by Next. For release, verify the production container with its real
+manifest, check both routes and immutable cache headers, and test a cold
+phone on a slow connection. Roll back the entire web image if its assets
+and code disagree.
 
 ## Local history
 
