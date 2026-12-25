@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SessionAction, SessionPayload } from './session-api.ts'
 import type { ChartNode } from './study-data.ts'
-import { actionCode, matchesBand, position, reviewSpot, type Spot } from './learn.ts'
+import { actionCode, inChartWindow, matchesBand, position, reviewSpot, type Spot } from './learn.ts'
 import { resolveStudyAssetUrl } from './study-assets.ts'
 import { savePracticeHand } from './offline-store.ts'
 import { evaluate, retryComparison, type Decision, type PracticeHand } from './practice-review.ts'
@@ -55,7 +55,7 @@ export function useLearn(session: SessionPayload | null, manifestUrl: string) {
     const state = before.state.current_hand?.state
     const key = JSON.stringify([before.matchId, state?.score, state?.dealer])
     const point = position(before, raise.current?.key === key ? raise.current.at : undefined)
-    if (!point || point.history.length > 3) return
+    if (!point || !inChartWindow(point)) return
     const pageKey = JSON.stringify([key, point])
     if (page.current?.key !== pageKey) {
       const entry = { key: pageKey, compact: false, data: Promise.resolve<Evidence | null>(null) }
@@ -76,9 +76,10 @@ export function useLearn(session: SessionPayload | null, manifestUrl: string) {
           entry.compact = true
           return readPacket(point)
         }
-        const deep = point.history.length === 3
+        const deep = point.history.length >= 3
         const windowKey = JSON.stringify([key, point.band.tc, point.hand, deep])
-        const spot = index.spots.find(s => matchesBand(s, point.band))
+        const spot = index.spots.find(s => s.dealer === point.band.dealer && matchesBand(s, point.band))
+          ?? index.spots.find(s => matchesBand(s, point.band))
         const file = deep ? spot?.deep : spot?.file
         if (!file) return null
         if (cache.current?.key !== windowKey) {
@@ -87,7 +88,7 @@ export function useLearn(session: SessionPayload | null, manifestUrl: string) {
         const chart = await cache.current.data
         const row = chart?.nodes.find(n => n.history.join() === point.history.join())?.rows[0]
         if (!chart || !row) return null
-        return { row, threshold: chart.threshold, residue: chart.residue, release: index.release?.id ?? 'legacy' }
+        return { row, file: spot?.file, threshold: chart.threshold, residue: chart.residue, release: index.release?.id ?? 'legacy' }
       }
       entry.data = read()
       // A prefetch may fail while the player is thinking. Consume the rejection

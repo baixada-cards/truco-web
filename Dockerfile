@@ -24,9 +24,9 @@ FROM node:24.12.0-bookworm-slim AS practice
 WORKDIR /pack
 COPY package.json ./
 COPY scripts/pack-practice.mjs scripts/
-COPY src/lib/practice-source.ts src/lib/practice-page.ts src/lib/learn.ts src/lib/study-link.ts src/lib/study-string.ts src/lib/study-data.ts src/lib/
+COPY src/lib/practice-pins.ts src/lib/practice-source.ts src/lib/practice-page.ts src/lib/learn.ts src/lib/study-link.ts src/lib/study-string.ts src/lib/study-data.ts src/lib/
 ARG NEXT_PUBLIC_STUDY_MANIFEST_URL
-RUN mkdir -p out/practice && if [ -n "$NEXT_PUBLIC_STUDY_MANIFEST_URL" ]; then \
+RUN mkdir -p out/practice out/practice-grid && if [ -n "$NEXT_PUBLIC_STUDY_MANIFEST_URL" ]; then \
     node scripts/pack-practice.mjs "$NEXT_PUBLIC_STUDY_MANIFEST_URL" out; fi
 
 FROM dependencies AS build
@@ -50,6 +50,7 @@ ENV PORT=8080
 WORKDIR /app
 COPY --from=build --chown=node:node /app/public ./public
 COPY --from=practice --chown=node:node /pack/out/practice ./public/practice
+COPY --from=practice --chown=node:node /pack/out/practice-grid ./practice-grid
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 

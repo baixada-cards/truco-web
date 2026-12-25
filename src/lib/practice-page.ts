@@ -1,6 +1,7 @@
 import { practiceRelease, sources } from './practice-source.ts'
+import { elevenPins } from './practice-pins.ts'
 import type { ChartRow } from './study-data.ts'
-import type { position } from './learn.ts'
+import { inChartWindow, type position } from './learn.ts'
 
 export type Position = NonNullable<ReturnType<typeof position>>
 export type Evidence = {
@@ -8,6 +9,7 @@ export type Evidence = {
   threshold: number
   residue?: number
   release: string
+  file?: string
 }
 
 // No hand, session identifier, or even the actor's own face-down card in the URL.
@@ -17,8 +19,17 @@ export function publicKey(dealer: boolean, history: number[]) {
 }
 
 export function packetSource(point: Position) {
-  if (point.band.score.some(s => s !== 10) || point.history.length > 3) return
-  return sources[point.band.tc]?.[Number(point.history.length === 3)]
+  const { score: [a, b], dealer, tc } = point.band
+  if (!inChartWindow(point) || (dealer !== 0 && dealer !== 1)) return
+  const deep = point.history.length >= 3
+  if (a === 10 && b === 10) return sources[tc]?.[Number(deep)]
+  if (a !== 11 && b !== 11) return
+  // The charts put the player at eleven in seat zero. Mirror seats and
+  // dealer together. At 11–11 both dealer-specific solves are published.
+  const name = '11x' + (a === 11 ? b : a) + '-tc' + tc + '-d' + (a === 11 ? dealer : 1 - dealer)
+  const hashes = elevenPins[name]
+  if (!hashes) return
+  return { file: name + (deep ? '-deep.json.gz' : '.json'), sha256: hashes[Number(deep)] }
 }
 
 export function packetPath(tc: number, key: string) {
@@ -42,11 +53,17 @@ export function selectEvidence(page: Packet, point: Position): Evidence | null {
   const rows = nodes[0][1].filter(r => r.hand.length === 3 && r.hand.every((card, i) => card === point.hand[i]))
   if (!rows.length) return null
   if (nodes.length !== 1 || rows.length !== 1 || !Array.isArray(rows[0].actions)) throw Error('Invalid Practice page')
-  return { row: rows[0], threshold: page.threshold, residue: page.residue, release: practiceRelease }
+  return { row: rows[0], threshold: page.threshold, residue: page.residue, release: practiceRelease,
+    file: source.file.replace('-deep.json.gz', '.json') }
 }
 
 export async function readPacket(point: Position) {
-  const path = packetPath(point.band.tc, publicKey(point.dealer, point.history))
+  const source = packetSource(point)
+  if (!source) throw Error('Unsupported Practice position')
+  const key = publicKey(point.dealer, point.history)
+  const path = point.band.score.includes(11)
+    ? '/practice/v2/' + source.sha256 + '/' + key + '.bin'
+    : packetPath(point.band.tc, key)
   const response = await fetch(path, {
     credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(5000),
   })

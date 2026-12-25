@@ -293,7 +293,7 @@ interface DraftEntry {
 
 export default function StudyLab({ manifestUrl, review }: {
   manifestUrl: string
-  review?: { spot: string; code: number; reset: () => void }
+  review?: { spot: string; file?: string; code: number; reset: () => void }
 }) {
   const locale = useLocale()
   const coach = useTranslations('Live.coach')
@@ -1254,7 +1254,7 @@ export default function StudyLab({ manifestUrl, review }: {
    * dropped with a note, while errors in explicitly typed sections abort
    * the whole apply (nothing changes).
    */
-  function applyStudyStringInput(input: string) {
+  function applyStudyStringInput(input: string, file?: string) {
     if (!manifest) return
     try {
       const ast = parseStudyString(input)
@@ -1266,7 +1266,7 @@ export default function StudyLab({ manifestUrl, review }: {
         (viraRanks(tc).includes(displayViraRank) ? displayViraRank : viraRank(tc))
       const idx = manifest.spots.findIndex((s) => {
         const rs = spotRoleScores(s)
-        return rs.mao === mao && rs.pe === pe && s.tc === tc
+        return rs.mao === mao && rs.pe === pe && s.tc === tc && (!file || file === s.file)
       })
       if (idx < 0) {
         throw new StudyStringError(
@@ -1354,7 +1354,7 @@ export default function StudyLab({ manifestUrl, review }: {
     setUrlApplied(true)
     const params = new URLSearchParams(window.location.search)
     const s = review?.spot ?? params.get('s')
-    if (s) applyStudyStringInput(s)
+    if (s) applyStudyStringInput(s, review?.file)
     const b = review ? null : params.get('b')
     if (b) {
       // resolve card tokens under the vira the s-string lands on (the apply
