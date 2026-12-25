@@ -1,3 +1,4 @@
+import { handEntry } from './hand-history.ts'
 import type { PracticeHand } from './practice-review.ts'
 import type { SessionAction, SessionPayload } from './session-api.ts'
 import { readRecentLiveMatch } from './live-recent-match.ts'
@@ -48,6 +49,22 @@ export const listSaves = () => read<Save[]>('matches', store => store.getAll())
 export const readFrames = (id: string) => read<Frame[]>('frames', store => store.getAll(range(id)))
 export const changed = () => new SessionRequestError('Match changed in another tab', 'MATCH_CHANGED', 409)
 
+// Deal again starts another hosted match. Link those deals locally, even
+// across a match point, without sending their IDs in the Lab URL.
+export async function readHandFrames(id: string) {
+  const groups = [await readFrames(id)]
+  const seen = new Set([id])
+  let row = await read<ScorebookMatch | undefined>('scorebook', store => store.get(id))
+  while (row?.previousDeal && !seen.has(row.previousDeal)) {
+    const previous = row.previousDeal
+    seen.add(previous)
+    row = await read<ScorebookMatch | undefined>('scorebook', store => store.get(previous))
+    if (!row?.drill?.complete) break
+    groups.push(await readFrames(previous))
+  }
+  return groups.reverse().flat()
+}
+
 // Version-one browsers only saved engine checkpoints. Keep their results and
 // replays readable, while counting player decisions only when observed.
 export async function listScorebook(): Promise<ScorebookMatch[]> {
@@ -59,7 +76,7 @@ export async function listScorebook(): Promise<ScorebookMatch[]> {
     tx.oncomplete = () => {
       const entries = new Map<string, ScorebookMatch>((history.result as ScorebookMatch[]).map(match => [match.id, match]))
       // A Learn game saved before practice was tracked still has a mode in Resume.
-      const recent = readRecentLiveMatch()
+      const recent = readRecentLiveMatch(true)
       const active = recent?.learn && entries.get(recent.matchId)
       if (active && !active.outcome && active.opponent === 'solver') active.practice = true
       for (const save of saved.result as Save[]) {
@@ -93,7 +110,7 @@ export async function commitSave(id: string, revision: number, record?: LocalRec
           if (signal?.aborted) { tx.abort(); return }
           const updatedAt = Date.now()
           matches.put({ record, revision: revision + 1, updatedAt }, id)
-          frames.put(localFrame(record.session, action), [id, revision + 1])
+          frames.put({ ...localFrame(record.session, action), study: handEntry(record.session) }, [id, revision + 1])
           history.put(makeScorebookMatch(record.session, 'local', updatedAt, revision + 1, existing.result, action), id)
         }
       } else {
@@ -109,11 +126,11 @@ export async function commitSave(id: string, revision: number, record?: LocalRec
 
 function snapshotKey(frame: Frame) {
   // Keep the same identity for pre-upgrade saves and resumed snapshots.
-  return JSON.stringify({ ...frame, action: undefined, raiseTo: undefined, dealer: undefined, winners: undefined, raisedBy: undefined })
+  return JSON.stringify({ ...frame, study: undefined, action: undefined, raiseTo: undefined, dealer: undefined, winners: undefined, raisedBy: undefined })
 }
 
 /** Hosted games store only the visible table and compact statistics. */
-export async function recordHostedSnapshot(session: SessionPayload, action?: SessionAction, options?: { started?: boolean; practice?: boolean }) {
+export async function recordHostedSnapshot(session: SessionPayload, action?: SessionAction, options?: { started?: boolean; practice?: boolean; previousDeal?: string; drill?: import('./practice-drill.ts').Drill }) {
   if (session.matchId.startsWith('local-')) return
   const db = await open()
   return new Promise<void>((resolve, reject) => {
@@ -122,17 +139,20 @@ export async function recordHostedSnapshot(session: SessionPayload, action?: Ses
     const frames = tx.objectStore('frames')
     const id = session.matchId
     const request = history.get(id)
-    const next = visibleFrame(session, action)
+    const next = { ...visibleFrame(session, action), study: handEntry(session) }
     request.onsuccess = () => {
       const previous: ScorebookMatch | undefined = request.result
       if (previous?.outcome || previous?.score.some((score, player) => score > session.publicView.score[player === 0 ? session.humanPlayer : session.botPlayer])) return
-      const recent = previous && !previous.practice ? readRecentLiveMatch() : null
+      const recent = previous ? readRecentLiveMatch(true) : null
       const practice = previous?.practice || options?.practice || (recent?.learn && recent.matchId === id)
       const write = () => {
         const frameCount = (previous?.frameCount ?? 0) + 1
         frames.put(next, [id, frameCount])
         const match = makeScorebookMatch(session, 'hosted', Date.now(), frameCount, previous, action)
         if (practice) match.practice = true
+        const drill = options?.started ? options.drill : recent?.matchId === id ? recent.drill : previous?.drill
+        if (practice && drill && options?.previousDeal) match.previousDeal = options.previousDeal
+        if (practice && drill) match.drill = { ...drill, complete: !session.publicView.hand_in_progress }
         history.put(match, id)
       }
       if (!previous) {

@@ -282,7 +282,7 @@ async function startMockedMatch(page: Page, replace = false) {
   await expectLiveMatchReady(page)
 }
 
-test('Farol keeps the photographic walnut on the table and a separate dark-walnut rail', async ({ page }) => {
+test('Farol carries the photographic walnut onto the darkened action rail', async ({ page }) => {
   await startMockedMatch(page)
 
   const materials = await page.evaluate(() => {
@@ -308,8 +308,9 @@ test('Farol keeps the photographic walnut on the table and a separate dark-walnu
   expect(materials.stageBackgroundImage).not.toContain('rich-walnut.webp')
   expect(materials.tableBackgroundImage).toContain('rich-walnut.webp')
   expect(materials.railBackgroundColor).toBe('rgb(22, 13, 8)')
-  expect(materials.railBackgroundImage).not.toContain('rich-walnut.webp')
-  expect(materials.railBackgroundImage).toContain('repeating-linear-gradient')
+  expect(materials.railBackgroundImage).toContain('rich-walnut.webp')
+  expect(materials.railBackgroundImage).toMatch(/^linear-gradient\(rgba\(20, 8, 3, 0\.52\)/)
+  expect(materials.railBackgroundImage).not.toContain('repeating-linear-gradient')
 })
 
 test('round numerals remain legible across the photographic walnut grain', async ({ page }) => {
@@ -5063,7 +5064,7 @@ test('decision strip at twelve warns of a match-losing fold and offers no furthe
   await expect(strip.getByRole('button', { name: 'Fold' })).toHaveAccessibleDescription('They win the match')
 })
 
-test('study lens opens the exact deal from both table layouts and drops out offline', async ({ page, context }, info) => {
+test('Hands opens the exact Lab deal from both layouts', async ({ page, context }, info) => {
   const initialSession = buildStakeFxScenarioSession({
     matchId: 'study-exact', score: { 0: 11, 1: 11 }, handValue: 1, currentPlayer: 0,
     legalActions: [{ type: 'play_face_up', card_id: 'stake-fx-hero-1' }],
@@ -5081,17 +5082,18 @@ test('study lens opens the exact deal from both table layouts and drops out offl
   await page.goto('/en?match=study-exact')
   const lens = page.getByTestId('live-game-study-hand-button')
   const hand = '11x11 v4 pe![a 7 4]'
-  const target = '/en/lab/study?s=' + encodeURIComponent(hand)
+  const target = '/en/lab/study?s=' + encodeURIComponent(hand) + '&seat=0'
   for (const [width, height] of [[1280, 800], [390, 844]]) {
     await page.setViewportSize({ width, height })
-    const rail = page.locator(width === 1280 ? '.td-rail' : '.ft-score-rail')
-    await expect(rail.getByRole('link', { name: 'study this hand' })).toHaveAttribute('href', target)
     await expect(lens).toHaveCount(1)
     await expect(lens).toBeInViewport({ ratio: 1 })
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: info.outputPath(`study-${width}.png`), animations: 'disabled' })
-    const opened = context.waitForEvent('page')
     await lens.click()
+    const link = page.getByRole('link', { name: /Current hand/ })
+    await expect(link).toHaveAttribute('href', target)
+    const opened = context.waitForEvent('page')
+    await link.click()
     const tab = await opened
     await expect(tab).toHaveURL(target)
     await expect(tab.getByRole('toolbar', { name: 'Spot selector' })).toBeVisible()
@@ -5099,23 +5101,12 @@ test('study lens opens the exact deal from both table layouts and drops out offl
     await tab.setViewportSize({ width, height })
     await tab.screenshot({ path: info.outputPath(`lab-${width}.png`), animations: 'disabled' })
     await tab.close()
+    await page.keyboard.press('Escape')
     await expect(page).toHaveURL('/en?match=study-exact')
   }
-  await context.setOffline(true)
-  await expect(lens).toHaveCount(0)
-  await page.route('**/study/manifest.json', route => route.fulfill({ status: 503 }), { times: 1 })
-  const unavailable = page.waitForResponse(response =>
-    response.url().endsWith('/study/manifest.json') && response.status() === 503)
-  await context.setOffline(false)
-  await unavailable
-  await expect(lens).toHaveCount(0)
-  await context.setOffline(true)
-  await expect(page.getByTestId('live-match-not-found')).toBeVisible()
-  await context.setOffline(false)
-  await expect(lens).toHaveAttribute('href', target)
 })
 
-test('study lens leaves no inert control for unavailable charts or a resolved raise', async ({ page }, info) => {
+test('Hands opens the deal without guessing a missing raise', async ({ page }, info) => {
   const initialSession = buildStakeFxScenarioSession({
     matchId: 'study-unsupported', score: { 0: 10, 1: 10 }, handValue: 1, currentPlayer: 0,
     legalActions: [{ type: 'raise', to: 3 }, { type: 'concede_hand' }],
@@ -5123,24 +5114,14 @@ test('study lens leaves no inert control for unavailable charts or a resolved ra
   const raised = buildStakeFxScenarioSession({ matchId: initialSession.matchId,
     score: initialSession.state.score, handValue: 3, currentPlayer: 0, lastRaisedBy: 0 })
   await mockStakeFxScenario(page, { initialSession, nextSessionsByAction: { raise: raised } })
-  let tc = 0
-  await page.route('**/study/manifest.json', route => route.fulfill({
-    json: { spots: [{ score: [10, 10], dealer: 0, tc, file: 'test.json' }] },
-  }))
   await page.goto('/en?match=study-unsupported')
   const rail = page.getByTestId('live-decision-panel')
-  const lens = page.getByTestId('live-game-study-hand-button')
-  await expect(rail.getByRole('button', { name: 'Truco' })).toBeEnabled()
-  await expect(lens).toHaveCount(0)
-  await expect(rail.getByRole('button', { name: 'Keyboard shortcuts' })).toHaveCount(0)
-  await expect(rail.locator('.td-rail-sep')).toHaveCount(0)
-  await rail.screenshot({ path: info.outputPath('unavailable.png'), animations: 'disabled' })
-  tc = 7
-  await page.reload()
-  await expect(lens).toBeVisible()
   await rail.getByRole('button', { name: 'Truco' }).click()
-  await expect(lens).toHaveCount(0)
-  await expect(rail.locator('.td-rail-sep')).toHaveCount(0)
+  await page.getByTestId('live-game-study-hand-button').click()
+  const link = page.getByRole('link', { name: /Current hand/ })
+  await expect(link).toContainText('Opening deal')
+  await expect(link).not.toHaveAttribute('href', /%3A/)
+  await page.screenshot({ path: info.outputPath('opening.png') })
 })
 
 test('keyboard moves between the hand and action buttons before confirming a raise', async ({ page }) => {

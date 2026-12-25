@@ -382,7 +382,7 @@ function CarvedLauncherSetupFields({
 // ---------------------------------------------------------------------------
 
 export function LiveLauncherOverlay({
-  recent, onResume, chooseOpponent, confirming, arcadeRival, rememberRival,
+  recent, practiceSave, onResume, chooseOpponent, confirming, arcadeRival, rememberRival,
   matchStartDisabled,
   startLauncherMatch,
   showStudyLabLink,
@@ -393,7 +393,7 @@ export function LiveLauncherOverlay({
   chooseOpponent: boolean
   confirming: boolean
   matchStartDisabled: boolean
-  startLauncherMatch: (learn?: boolean) => void | Promise<void>
+  startLauncherMatch: (learn?: boolean, practiceOpening?: string, drill?: import('../../lib/practice-drill').Drill) => void | Promise<void>
   showStudyLabLink: boolean
 }) {
   const t = useTranslations('Live.launcher')
@@ -410,7 +410,7 @@ export function LiveLauncherOverlay({
     >
       {isRival(setup.selectedBotKind) && opponentOptions().includes('bento') ?
         <OpponentRoster arcadeRival={arcadeRival} rememberRival={rememberRival}
-          recent={recent} onResume={onResume} chooseOpponent={chooseOpponent} selected={setup.selectedBotKind} choose={setup.handleBotKindChange}
+          recent={recent} practiceSave={practiceSave} onResume={onResume} chooseOpponent={chooseOpponent} selected={setup.selectedBotKind} choose={setup.handleBotKindChange}
           dealer={setup.dealerChoice} setDealer={setup.selectNewMatchDealerChoice}
           start={startLauncherMatch} disabled={matchStartDisabled} study={showStudyLabLink}
           online={setup.isBrowserOnline} status={setup.providerStatusCopy} /> :

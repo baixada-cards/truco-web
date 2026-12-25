@@ -30,7 +30,9 @@ import {
   type SessionPayload,
 } from './lib/session-api'
 import { debugLog } from './lib/debug-log-client.ts'
-import { buildStudySpotString, studySpotSolved } from './lib/study-link.ts'
+import { handEntry, handHref } from './lib/hand-history'
+import { HandHistory } from './components/live/HandHistory'
+import { unlockPractice } from './lib/live-match-slot'
 import {
   findLlmProviderCatalog,
   isLocalOpponent,
@@ -116,6 +118,7 @@ import { useRouter } from './i18n/navigation'
 import './components/live/LiveArena.css'
 import { LearnFeedback, LearnReview, LastDecision, PracticeSlip } from './components/live/LearnFeedback'
 import coachStyles from './components/live/LearnFeedback.module.css'
+import type { Drill } from './lib/practice-drill'
 import { useLearn } from './lib/use-learn.ts'
 import {
   buildLiveSessionPath,
@@ -127,7 +130,7 @@ import {
   toLiveSessionFailure,
 } from './lib/live-session-failures'
 import {
-  RECENT_LIVE_MATCH_STORAGE_KEY,
+  RECENT_LIVE_MATCH_STORAGE_KEY, PRACTICE_STORAGE_KEY, savedMatch,
   readRecentLiveMatch,
   type RecentLiveMatch,
 } from './lib/live-recent-match'
@@ -182,6 +185,8 @@ import { decisionChoices } from './lib/live-decision'
 type PendingNewMatchRequest = {
   fromMenu?: RecentLiveMatch
   learn?: boolean
+  practiceOpening?: string
+  drill?: Drill
   dealerChoice: DealerChoice
 }
 
@@ -1090,7 +1095,7 @@ export default function LiveGame() {
   const tStakeFx = useTranslations('Live.stakeFx')
   const tNewMatch = useTranslations('Live.newMatch')
   const tRecent = useTranslations('Live.recent')
-  const tStudy = useTranslations('Live.study')
+  const tStudy = useTranslations('Live.handLog')
   const locale = useLocale()
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -1103,7 +1108,12 @@ export default function LiveGame() {
   // localStorage (unlike the other match-setup prefs) and sent only on match
   // creation.
   const [selectedApiKey, setSelectedApiKey] = useState('')
-  const [recentLiveMatch, setRecentLiveMatch] = useState<RecentLiveMatch | null>(null)
+  const [recentPlay, setRecentPlay] = useState<RecentLiveMatch | null>(null)
+  const [recentPractice, setRecentPractice] = useState<RecentLiveMatch | null>(null)
+  function refreshMatches() {
+    setRecentPlay(readRecentLiveMatch())
+    setRecentPractice(readRecentLiveMatch(true))
+  }
   const [isBrowserOnline, setIsBrowserOnline] = useState(true)
   const [offlineShellState, setOfflineShellState] = useState('installing')
   const {
@@ -1122,6 +1132,8 @@ export default function LiveGame() {
     closeOverlayMenus()
     setActiveUtilitySurface(null)
   }, [closeOverlayMenus, setActiveUtilitySurface])
+  const [activeDrill, setActiveDrill] = useState<Drill>()
+  const practiceOpeningRef = useRef<string | undefined>(undefined)
   const [newMatchDealerChoice, setNewMatchDealerChoice] = useState<DealerChoice>('random')
   const [pendingNewMatchRequest, setPendingNewMatchRequest] = useState<PendingNewMatchRequest | null>(null)
   const startAttemptRef = useRef<StartMatchAttempt | null>(null)
@@ -1224,22 +1236,12 @@ export default function LiveGame() {
   const [reviewing, setReviewing] = useState(false)
   const { active: learning, start: startLearning, review, retry: retryPractice, decisions, nextHand: clearDecisions } = useLearn(session, STUDY_MANIFEST_URL)
   const lastSlip = useRef(0)
+  const drill = !learning ? undefined : recentPractice && recentPractice.matchId === session?.matchId
+    ? recentPractice.drill : activeDrill
+  const drillEnded = Boolean(drill && !session?.publicView.hand_in_progress)
   const lastDecision = learning ? decisions.at(-1) : undefined
   const handGraded = Boolean(lastDecision && !session?.publicView.hand_in_progress)
-  const [studyManifest, setStudyManifest] = useState<{
-    spots: Array<{ score: [number, number]; tc: number; dealer: number }>
-  } | null>(null)
-  useEffect(() => {
-    if (!STUDY_LAB_LINKS_ENABLED || !isBrowserOnline || !getInitialBrowserOnline()) return
-    const controller = new AbortController()
-    fetch(STUDY_MANIFEST_URL, { signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!controller.signal.aborted && Array.isArray(data?.spots)) setStudyManifest(data)
-      })
-      .catch(() => {})
-    return () => controller.abort()
-  }, [isBrowserOnline])
+  const [handsOpen, setHandsOpen] = useState(false)
   // Whether the engine service has solver policy artifacts mounted; gates the
   // solved-strategy opponent option in the launcher.
   useEffect(() => {
@@ -1269,16 +1271,8 @@ export default function LiveGame() {
     solverDeepLinkAppliedRef.current = true
     setSelectedBotKind('solver')
   }, [searchParams, solverAvailable])
-  // Only offer a shortcut to the Lab when it can open this exact hand.
-  const studySpotText = useMemo(() => {
-    if (!isBrowserOnline || !session || !studyManifest) return null
-    const spot = buildStudySpotString(session)
-    return spot.ok && studySpotSolved(studyManifest, spot) ? spot.text : null
-  }, [session, studyManifest, isBrowserOnline])
-  const studyButton = useMemo(() => !learning && studySpotText ? {
-    label: tStudy('button'),
-    href: `/${locale}/lab/study?s=${encodeURIComponent(studySpotText)}`,
-  } : null, [studySpotText, locale, tStudy, learning])
+  const currentHand = useMemo(() => session && handEntry(session), [session])
+  const studyHref = STUDY_LAB_LINKS_ENABLED && isBrowserOnline && currentHand ? handHref(locale, currentHand) : null
   const [isLoadingProviders, setIsLoadingProviders] = useState(false)
   const [isDealingCards, setIsDealingCards] = useState(false)
   const [heroDealSlotsVisible, setHeroDealSlotsVisible] = useState([true, true, true])
@@ -1409,9 +1403,9 @@ export default function LiveGame() {
   const previousElevenFocusSoundRef = useRef<string | null>(null)
 
   useEffect(() => {
-    const refresh = () => setRecentLiveMatch(readRecentLiveMatch())
+    const refresh = refreshMatches
     const sync = (event: StorageEvent) => {
-      if (!event.key || event.key === RECENT_LIVE_MATCH_STORAGE_KEY) refresh()
+      if (!event.key || event.key === RECENT_LIVE_MATCH_STORAGE_KEY || event.key === PRACTICE_STORAGE_KEY) refresh()
     }
     refresh()
     window.addEventListener('storage', sync)
@@ -1439,7 +1433,6 @@ export default function LiveGame() {
     const updateOnlineState = () => {
       const online = getInitialBrowserOnline()
       setIsBrowserOnline(online)
-      if (!online) setStudyManifest(null)
     }
 
     updateOnlineState()
@@ -1466,6 +1459,8 @@ export default function LiveGame() {
   }, [])
 
   const activeMatchId = session?.matchId ?? bootMatchId
+  const recentLiveMatch = recentPractice && recentPractice.matchId === (sessionFailure?.retryMatchId ?? activeMatchId)
+    ? recentPractice : recentPlay ?? recentPractice
   const remoteMatchOffline = !isBrowserOnline && Boolean(activeMatchId && !isLocalMatch(activeMatchId))
   const matchNotFoundReason = remoteMatchOffline ? 'offline' : matchNotFoundReasonForFailure(sessionFailure, isBrowserOnline, recentLiveMatch)
   const matchNotFoundLink = buildLiveSessionPath(sessionFailure?.retryMatchId ?? bootMatchId ?? 'unknown')
@@ -1505,7 +1500,7 @@ export default function LiveGame() {
       }
     : null
   const matchWinner = session?.publicView.winner ?? null
-  const matchResultKey = session && matchWinner != null ? `${session.matchId}:${matchWinner}` : null
+  const matchResultKey = session && !drill && matchWinner != null ? `${session.matchId}:${matchWinner}` : null
   const isResolvedRoundPreviewActive = resolvedRoundPreview != null
   const isMatchCompletePresentationReady = matchResultKey != null && readyMatchCompleteResultKey === matchResultKey
   const sessionPendingMatchCompleteState = (() => {
@@ -2326,7 +2321,7 @@ export default function LiveGame() {
       completedRoundCount: nextSession.state.current_hand?.state.completed_rounds.length ?? 0,
       handInProgress: nextSession.publicView.hand_in_progress,
     })
-    setRecentLiveMatch(readRecentLiveMatch())
+    refreshMatches()
     // With no plays to review, let the score and sound advance alongside the deal.
     const handEndPayoff = endedOnEmptyTable(nextSession)
       ? null
@@ -3423,7 +3418,7 @@ export default function LiveGame() {
 
   const mainMenu = useCallback(() => {
     resetToLauncher({ clearUrl: true })
-    setRecentLiveMatch(readRecentLiveMatch())
+    refreshMatches()
   }, [resetToLauncher])
 
   const presentSessionFailure = useCallback((
@@ -3588,6 +3583,8 @@ export default function LiveGame() {
       clearResolvedRoundPreview()
       setStagedFaceDownCardIds(new Set<string>())
       setUsePostPayoffNextHandDelay(false)
+      setActiveDrill(attempt.drill)
+      practiceOpeningRef.current = attempt.practiceOpening
       startLearning(attempt.learn ? nextSession.matchId : null)
       setIntroMatchId(nextSession.matchId)
       applySessionSnapshot(nextSession, 'create')
@@ -3626,14 +3623,16 @@ export default function LiveGame() {
     setLastHandReview,
   ])
 
-  const startNewGame = useCallback(async (dealerChoice: DealerChoice = 'random', replaceMatchId?: string, learn = learning && selectedBotKind === 'solver') => {
+  const startNewGame = useCallback(async (dealerChoice: DealerChoice = 'random', replaceMatchId?: string, learn = learning && selectedBotKind === 'solver', opening = practiceOpeningRef.current, nextDrill?: Drill) => {
     if (actionLockRef.current || matchStartBlocked) return
     await submitStartMatch({
       learn,
+      practiceOpening: learn ? opening : undefined,
+      drill: learn ? nextDrill : undefined,
       requestId: createStartRequestId(),
       replaceMatchId,
       humanPlayer: 0,
-      startingDealer: dealerChoice === 'random' ? undefined : dealerChoice,
+      startingDealer: nextDrill ? nextDrill.dealer : dealerChoice === 'random' ? undefined : dealerChoice,
       botKind: selectedBotKind,
       botProfile: selectedBotProfile,
       botModel: isLlmBotKind(selectedBotKind) ? selectedBotModel || undefined : undefined,
@@ -3680,19 +3679,20 @@ export default function LiveGame() {
     requestStartNewGame(newMatchDealerChoice)
   }, [matchNotFoundReason, newMatchDealerChoice, recentLiveMatch, requestStartNewGame, resetToLauncher])
 
-  const startLauncherMatch = useCallback(async (learn = false) => {
+  const startLauncherMatch = useCallback(async (learn = false, practiceOpening?: string, drill?: Drill) => {
     if (launcherTransitioningOut || matchStartDisabled) return
     closeOverlayMenus()
-    const dealerChoice = !learn && opponentOptions().includes('bento') ? 'random' : newMatchDealerChoice
-    const saved = readRecentLiveMatch()
+    const dealerChoice = learn ? drill?.dealer ?? (newMatchDealerChoice === 0 ? 0 : 1)
+      : opponentOptions().includes('bento') ? 'random' : newMatchDealerChoice
+    const saved = readRecentLiveMatch(learn)
     if (saved) {
-      setPendingNewMatchRequest({ dealerChoice, fromMenu: saved, learn })
+      setPendingNewMatchRequest({ dealerChoice, fromMenu: saved, learn, practiceOpening, drill })
       return
     }
     setLauncherTransitioningOut(true)
     await nextFrame()
     await nextFrame()
-    await startNewGame(dealerChoice, undefined, learn)
+    await startNewGame(dealerChoice, undefined, learn, practiceOpening, drill)
   }, [closeOverlayMenus, launcherTransitioningOut, matchStartDisabled, newMatchDealerChoice, setLauncherTransitioningOut, startNewGame])
 
   const cancelPendingNewMatch = useCallback(() => {
@@ -3706,7 +3706,7 @@ export default function LiveGame() {
     setPendingNewMatchRequest(null)
     const replaceMatchId = pendingNewMatchRequest.fromMenu?.matchId ??
       (session?.publicView.winner == null ? session?.matchId : undefined)
-    void startNewGame(pendingNewMatchRequest.dealerChoice, replaceMatchId, pendingNewMatchRequest.learn)
+    void startNewGame(pendingNewMatchRequest.dealerChoice, replaceMatchId, pendingNewMatchRequest.learn, pendingNewMatchRequest.practiceOpening, pendingNewMatchRequest.drill)
   }, [closeOverlayMenus, pendingNewMatchRequest, session, startNewGame])
 
   useEffect(() => {
@@ -3742,6 +3742,7 @@ export default function LiveGame() {
     void submitStartMatch({
       requestId: createStartRequestId(),
       learn: learning && rematchKind === 'solver',
+      practiceOpening: learning && rematchKind === 'solver' ? practiceOpeningRef.current : undefined,
       humanPlayer: 0,
       startingDealer: dealer === 'random' ? undefined : dealer,
       botKind: rematchKind,
@@ -3854,7 +3855,9 @@ export default function LiveGame() {
         setSelectedBotProfile(nextSession.botProfile ?? 'balanced')
         setSelectedBotModel(nextSession.botModel ?? '')
       }
-      const saved = readRecentLiveMatch()
+      const saved = savedMatch(nextSession.matchId)
+      setActiveDrill(saved?.matchId === nextSession.matchId ? saved.drill : undefined)
+      practiceOpeningRef.current = saved?.matchId === nextSession.matchId ? saved.practiceOpening : undefined
       startLearning(saved?.learn && saved.matchId === nextSession.matchId ? saved.matchId : null)
       applySessionSnapshot(nextSession, 'load')
       syncSessionUrl(nextSession.matchId)
@@ -4025,14 +4028,14 @@ export default function LiveGame() {
 
   useEffect(() => {
     if (!session || remoteMatchOffline || sessionFailure || pendingNewMatchRequest || isPending || isAutoStartingHand || isHandEndSequenceRunning || isResolvedRoundPreviewActive) return undefined
-    if (handGraded || session.publicView.winner != null || session.publicView.hand_in_progress) return undefined
+    if (handsOpen || drillEnded || handGraded || session.publicView.winner != null || session.publicView.hand_in_progress) return undefined
 
     const timeoutId = window.setTimeout(() => {
       void continueMatch()
     }, autoStartDelayMs)
 
     return () => { window.clearTimeout(timeoutId) }
-  }, [handGraded, autoStartDelayMs, continueMatch, isAutoStartingHand, isHandEndSequenceRunning, isPending, isResolvedRoundPreviewActive, pendingNewMatchRequest, remoteMatchOffline, session, sessionFailure])
+  }, [handsOpen, drillEnded, handGraded, autoStartDelayMs, continueMatch, isAutoStartingHand, isHandEndSequenceRunning, isPending, isResolvedRoundPreviewActive, pendingNewMatchRequest, remoteMatchOffline, session, sessionFailure])
 
   useEffect(() => {
     return () => {
@@ -4769,7 +4772,7 @@ export default function LiveGame() {
     settingsDrawerOpen,
     strengthGuideAvailable,
     gameShortcutsBlocked: Boolean(
-      reviewing ||
+      reviewing || handsOpen ||
       !session ||
       sessionFailure ||
       pendingNewMatchRequest ||
@@ -4797,7 +4800,25 @@ export default function LiveGame() {
     }
   }, [clearHeroPlayOverlay, displayedHeroTableCard, heroPlayOverlay, heroPlayOverlayReadyCardId, isPending])
 
-  const showPractice = lastDecision && !settingsDrawerOpen && !strengthGuideOpen && !showLauncherOverlay &&
+  const readingBlocked = isPending || isAutoStartingHand || isDealingCards || isHandEndSequenceRunning ||
+    isResolvedRoundPreviewActive || opponentRevealInFlight || Boolean(opponentPlayOverlay || pendingVillainRevealCardId)
+  const studyButton = STUDY_LAB_LINKS_ENABLED ? {
+    label: tStudy('hands'), open: () => setHandsOpen(true), disabled: readingBlocked,
+  } : null
+  const unlock = session && drill && matchWinner == null && !readingBlocked ? async () => {
+    try {
+      await unlockPractice(session.matchId)
+      refreshMatches()
+      setActiveDrill(undefined)
+      setHandsOpen(false)
+      closeUtilitySurface()
+    } catch (error) {
+      setHandsOpen(false)
+      closeUtilitySurface()
+      presentSessionFailure(error, { retryAction: 'refresh-match', retryMatchId: session.matchId })
+    }
+  } : undefined
+  const showPractice = (lastDecision || drillEnded) && !settingsDrawerOpen && !strengthGuideOpen && !showLauncherOverlay &&
     !sessionFailure && !pendingNewMatchRequest && displayedMatchCompleteWinner == null
 
   return (
@@ -4807,15 +4828,24 @@ export default function LiveGame() {
         data-testid="live-game-shell"
         data-compact-play={compactPlayMode ? 'true' : 'false'}
       >
-        {showPractice && handGraded && session?.publicView.winner == null && !isHandEndSequenceRunning &&
+        {showPractice && (drillEnded || (handGraded && session?.publicView.winner == null)) && !isHandEndSequenceRunning &&
           !isResolvedRoundPreviewActive && !isPending && !isAutoStartingHand && (
             <div className={coachStyles.end}>
-              <button type="button" onClick={() => setReviewing(true)}>{coach('review')}</button>
-              <button type="button" disabled={remoteMatchOffline} onClick={() => void continueMatch()}>
-                {coach('next')} →
-              </button>
+              {handGraded && <button type="button" onClick={() => setReviewing(true)}>{coach('review')}</button>}
+              {drill && session ? <button type="button" disabled={remoteMatchOffline}
+                onClick={() => void submitStartMatch({
+                  requestId: createStartRequestId(),
+                  replaceMatchId: session.publicView.winner == null ? session.matchId : undefined,
+                  humanPlayer: 0, botKind: 'solver', learn: true, startingDealer: drill.dealer,
+                  practiceOpening: practiceOpeningRef.current, drill, previousDeal: session.matchId,
+                })}>{coach('repeat')} →</button> :
+                <button type="button" disabled={remoteMatchOffline} onClick={() => void continueMatch()}>
+                  {coach('next')} →
+                </button>}
             </div>
           )}
+        {handsOpen && session && <HandHistory session={session} online={isBrowserOnline} unlock={unlock}
+          close={() => setHandsOpen(false)} />}
         {reviewing && handGraded && (
           <LearnReview decisions={decisions} retry={retryPractice} manifestUrl={STUDY_MANIFEST_URL} close={() => setReviewing(false)} />
         )}
@@ -5015,7 +5045,7 @@ export default function LiveGame() {
                   } : null}
                   practice={learning}
                   practiceSlip={showPractice && lastDecision && <PracticeSlip key={lastDecision.id} item={lastDecision} seen={lastSlip} />}
-                  practiceSheet={showPractice && <LearnFeedback decisions={decisions} rail={scorepadRailVisible} />}
+                  practiceSheet={showPractice && lastDecision && <LearnFeedback decisions={decisions} rail={scorepadRailVisible} />}
                   scorepadCanUsePaper={scorepadCanUsePaper}
                   scorepadRailVisible={scorepadRailVisible}
                   scorepadRolled={scorepadRolled}
@@ -5084,7 +5114,6 @@ export default function LiveGame() {
                       stakeFx={stakeFx}
                       decisionSummary={decisionSummary}
                       decisionFxLabel={decisionFxLabel}
-                      studyButton={!scorepadRailVisible ? studyButton : null}
                     />
                   }
                 />
@@ -5156,7 +5185,8 @@ export default function LiveGame() {
             switchBackToHeuristic={switchBackToHeuristic}
             shortcutCaptureAction={shortcutCaptureAction}
             setShortcutCaptureAction={setShortcutCaptureAction}
-            studySpotText={studySpotText}
+            studyHref={readingBlocked ? null : studyHref}
+            unlock={unlock}
           />
         )}
 
@@ -5278,7 +5308,7 @@ export default function LiveGame() {
             rememberRival={setArcadeRival}
             chooseOpponent={chooseOpponent}
             confirming={Boolean(pendingNewMatchRequest)}
-            recent={recentLiveMatch}
+            recent={recentPlay} practiceSave={recentPractice}
             onResume={rejoinRecentLocalMatch}
             showStudyLabLink={STUDY_LAB_LINKS_ENABLED}
             selectedBotKind={selectedBotKind}
@@ -5313,7 +5343,7 @@ export default function LiveGame() {
               ? session.matchId : undefined}
             botKind={session?.botKind ?? null}
             showStudyLabLink={STUDY_LAB_LINKS_ENABLED}
-            studySpotHref={studyButton?.href ?? null}
+            studySpotHref={studyHref}
             reviewHand={handGraded && lastDecision ? (
               <button type="button" onClick={() => setReviewing(true)}>
                 {coach('review')} <LastDecision item={lastDecision} />

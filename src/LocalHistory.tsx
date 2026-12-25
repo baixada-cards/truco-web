@@ -227,19 +227,20 @@ function MatchMenu({ t, onDelete }: { t: Copy; onDelete: () => void }) {
 }
 
 type Section = 'matches' | 'rivalsTab' | 'statistics'
-type Filter = 'all' | 'other' | 'practice' | ScorebookOpponent
+type Filter = 'all' | 'other' | 'practice' | 'drills' | ScorebookOpponent
 
 export default function LocalHistory({ locale }: { locale: AppLocale }) {
   const t = copy[locale]
   const bot = useTranslations('Bot')
   const roster = useTranslations('Live.roster')
+  const drill = useTranslations('Live.drill')
   const coach = useTranslations('Live.coach')
   const [opened, setOpened] = useState<{ match: string; hand: string }>()
   const [deleting, setDeleting] = useState<string>()
-  const [active, setActive] = useState<string>()
+  const [active, setActive] = useState<(string | undefined)[]>([])
   const [matches, setMatches] = useState<ScorebookMatch[]>()
   const [error, setError] = useState(false)
-  const [origin, setOrigin] = useState<{ rival: ScorebookOpponent; mode?: 'learn' | 'solution' }>()
+  const [origin, setOrigin] = useState<{ rival: ScorebookOpponent; mode?: 'learn'; drills?: boolean }>()
   const [filter, setFilter] = useState<Filter>('all')
   const [section, setSection] = useState<Section>('matches')
   const [kind, setKind] = useState<Decision>()
@@ -252,9 +253,10 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
     const rival = scorebookOpponent(hash.get('rival'))
     const mode = hash.get('mode')
     if (rival) {
-      const source = rival === 'solver' && (mode === 'learn' || mode === 'solution') ? mode : undefined
-      setOrigin({ rival, mode: source })
-      setFilter(source === 'learn' ? 'practice' : rival)
+      const source = rival === 'solver' && mode === 'learn' ? mode : undefined
+      const drills = source === 'learn' && hash.get('drill') === '1'
+      setOrigin({ rival, mode: source, drills })
+      setFilter(drills ? 'drills' : source === 'learn' ? 'practice' : rival)
     }
     const syncReplay = () => {
       const id = new URLSearchParams(window.location.hash.slice(1)).get('match')
@@ -290,7 +292,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
 
   useEffect(() => {
     const refresh = () => {
-      setActive(readRecentLiveMatch()?.matchId)
+      setActive([readRecentLiveMatch()?.matchId, readRecentLiveMatch(true)?.matchId])
       listScorebook().then(setMatches).catch(() => setError(true))
     }
     refresh()
@@ -307,13 +309,15 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
   const summary = useMemo(() => summarizeScorebook(matches ?? []), [matches])
   const visible = (matches ?? []).filter(match => {
     if (filter === 'all') return true
-    if (filter === 'practice') return match.practice
+    if (filter === 'drills') return !!match.drill
+    if (filter === 'practice') return match.practice && !match.drill
     return !match.practice && (filter === 'other' ? !match.opponent : match.opponent === filter)
   })
   const selected = filter === 'all' ? summary.overall
     : filter === 'practice' ? summary.practice
+    : filter === 'drills' ? summarizeMatches([])
     : filter === 'other' ? summarizeMatches(visible) : summary.opponents[filter]
-  const backHash = origin ? '#rival=' + origin.rival + (origin.mode ? '&mode=' + origin.mode : '') : ''
+  const backHash = origin ? '#rival=' + origin.rival + (origin.mode ? '&mode=' + origin.mode : '') + (origin.drills ? '&drill=1' : '') : ''
   const backLabel = origin ? roster(origin.mode ?? 'choose') : t.back
   const saved = matches?.find(m => m.id === opened?.match)?.reviews?.find(h => h.id === opened?.hand)
   function changeReview(matchId: string, hand: PracticeHand) {
@@ -336,7 +340,9 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
       await removeScorebookMatch(id)
       if (replayId === id) openReplay()
       clearStoredLastHandReview(id)
-      if (readRecentLiveMatch()?.matchId === id) clearRecentLiveMatch()
+      for (const learn of [false, true]) {
+        if (readRecentLiveMatch(learn)?.matchId === id) clearRecentLiveMatch(learn)
+      }
       setMatches(rows => rows?.filter(row => row.id !== id))
     } catch { setError(true) }
   }
@@ -367,7 +373,8 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
           <div className={styles.rivals}>{rivals.map(opponent => <RivalCard key={opponent} opponent={opponent} t={t} locale={locale} summary={summary.opponents[opponent]} onSelect={() => changeView('matches', opponent)} />)}</div>
         </section> : <section className={styles.matches} aria-label={stats ? t.statistics : t.history}>
           <div className={styles.sectionTitle}>
-            {stats ? <h2>{t.record}</h2> : <div className={styles.record}>
+            {filter === 'drills' ? <h2>{drill('deals', { n: summary.drills.completed })}</h2>
+              : stats ? <h2>{t.record}</h2> : <div className={styles.record}>
               <strong>{filter === 'all' && visible.some(m => !m.opponent || m.opponent === 'solver')
                 ? t.fullGames : `${visible.length} ${visible.length === 1 ? t.single : t.total.toLocaleLowerCase(locale)}`}</strong>
               <span>{countResult(selected.wins, 'win', t)}</span>
@@ -376,12 +383,17 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
             <select aria-label={t.bot} value={filter} onChange={event => changeView(section, event.target.value as Filter)}>
               <option value="all">{stats ? t.fullGames : t.all}</option>
               {rivals.map(opponent => <option key={opponent} value={opponent}>{rivalName(opponent)}</option>)}
+              <option value="drills">{drill('drills')}</option>
               <option value="practice">{rivalName('solver')} ({roster('practiceRecord')})</option>
               {(matches?.some(match => !match.opponent) || filter === 'other') && <option value="other">{t.others}</option>}
             </select>
           </div>
           {!matches && !error && <p>{t.waiting}</p>}
-          {stats ? <>
+          {stats && filter === 'drills' ? <div className={styles.headStats}>
+            <div><strong>{summary.drills.completed}</strong><span>{drill('completed')}</span></div>
+            <div><strong>{summary.drills.rated}</strong><span>{drill('rated')}</span></div>
+            <div><strong>{summary.drills.losses}</strong><span>{drill('costly')}</span></div>
+          </div> : stats ? <>
             <div className={styles.headStats}>
               <div><strong>{selected.wins + selected.losses}</strong><span>{t.total}</span></div>
               <div><strong>{selected.wins}–{selected.losses}</strong><span>{t.wins} / {t.losses}</span></div>
@@ -424,15 +436,16 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
               }}>
                 <div className={styles.matchDescription}>
                   {match.opponent && <img src={`/portraits/${match.opponent}.png`} alt="" loading="lazy" />}
-                  <div><h2>{label(match)}</h2><time dateTime={new Date(match.updatedAt).toISOString()}>{times.format(match.updatedAt)}{match.opponent === 'solver' && `   ${match.practice ? roster('practiceRecord') : t.solverDetail}`}</time></div>
+                  <div><h2>{label(match)}</h2><time dateTime={new Date(match.updatedAt).toISOString()}>{times.format(match.updatedAt)}{match.opponent === 'solver' && `   ${match.drill ? drill('drills') : match.practice ? roster('practiceRecord') : t.solverDetail}`}</time></div>
                 </div>
                 <div className={styles.matchSummary}>
-                  <div className={styles.matchResult} data-result={match.outcome ?? 'progress'}>{match.outcome ? t[match.outcome] : active === match.id ? t.progress : t.archived}</div>
+                  <div className={styles.matchResult} data-result={match.outcome ?? 'progress'}>{match.drill?.complete ? drill('doneDeal') : match.outcome ? t[match.outcome] : active.includes(match.id) ? t.progress : t.archived}</div>
                   <div className={styles.matchScore} aria-label={`${t.hero} ${match.score[0]}, ${label(match)} ${match.score[1]}`}>{match.score[0]} <span>–</span> {match.score[1]}</div>
                 </div>
-                <MatchTrace match={match} t={t} opponent={label(match)} open={at => openReplay(match.id, at)} />
+                {match.drill ? <div>{drill('vira')} {match.drill.vira} / {match.drill.dealer === 0 ? 'Pé' : 'Mão'}</div> :
+                  <MatchTrace match={match} t={t} opponent={label(match)} open={at => openReplay(match.id, at)} />}
                 <div className={styles.matchActions}>
-                  {!match.outcome && active === match.id && <a href={`/${locale}?match=${encodeURIComponent(match.id)}`}>{t.resume}</a>}
+                  {!match.outcome && active.includes(match.id) && <a href={`/${locale}?match=${encodeURIComponent(match.id)}`}>{t.resume}</a>}
                   <button className={styles.watch} onClick={() => openReplay(match.id)} aria-label={t.replay}>
                     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M3 1.5 14 8 3 14.5Z"/></svg>
                     <span>{t.replay}</span>
@@ -459,7 +472,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
         changeReview(opened.match, { ...saved, decisions: saved.decisions.map(d => d.id === next.id ? next : d) })
       })} />}
     {replay && <ScorebookReplay initialIndex={initialIndex} key={replay.id} match={replay} locale={locale} opponent={label(replay)} t={t}
-      resumable={!replay.outcome && active === replay.id} onClose={() => openReplay()} />}
+      resumable={!replay.outcome && active.includes(replay.id)} onClose={() => openReplay()} />}
     {deleting && <PaperConfirmation
       title={t.confirm}
       action={t.remove}

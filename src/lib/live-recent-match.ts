@@ -1,8 +1,12 @@
+import { isDrill, type Drill } from './practice-drill.ts'
+import { isPracticeOpening } from './practice-openings.ts'
 import { botKindLabel } from './live-bot-selection.ts'
 import type { BotKind, BotProfile, SessionPayload } from './session-api.ts'
 
 export type RecentLiveMatch = {
   learn?: boolean
+  practiceOpening?: string
+  drill?: Drill
   checkpoint?: string
   matchId: string
   opponent: string
@@ -96,7 +100,11 @@ export function sanitizeRecentLiveMatch(value: unknown): RecentLiveMatch | null 
   }
 
   return {
-    ...(candidate.learn === true && candidate.botKind === 'solver' ? { learn: true } : {}),
+    ...(candidate.learn === true && candidate.botKind === 'solver' ? {
+      learn: true,
+      ...(isPracticeOpening(candidate.practiceOpening) && isDrill(candidate.drill) ? { drill: candidate.drill } : {}),
+      ...(isPracticeOpening(candidate.practiceOpening) ? { practiceOpening: candidate.practiceOpening } : {}),
+    } : {}),
     ...(typeof candidate.checkpoint === 'string' && candidate.checkpoint.length <= 65536 && candidate.botKind === 'solver'
       ? { checkpoint: candidate.checkpoint } : {}),
     matchId: candidate.matchId,
@@ -110,39 +118,57 @@ export function sanitizeRecentLiveMatch(value: unknown): RecentLiveMatch | null 
   }
 }
 
-export function readRecentLiveMatch(): RecentLiveMatch | null {
-  if (typeof window === 'undefined') return null
+export const PRACTICE_STORAGE_KEY = 'truco-live-practice-v1'
 
+function readSlot(key: string) {
   try {
-    const stored = window.localStorage.getItem(RECENT_LIVE_MATCH_STORAGE_KEY)
+    const stored = window.localStorage.getItem(key)
     return stored ? sanitizeRecentLiveMatch(JSON.parse(stored)) : null
-  } catch {
-    return null
-  }
+  } catch { return null }
+}
+
+// Copy a pre-lanes Practice save before its old slot can be reused by Play.
+// A retired Practice slot ('null') must never resurrect an older checkpoint.
+export function readRecentLiveMatch(learn = false): RecentLiveMatch | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const play = readSlot(RECENT_LIVE_MATCH_STORAGE_KEY)
+    if (play?.learn && window.localStorage.getItem(PRACTICE_STORAGE_KEY) == null) {
+      try {
+        window.localStorage.setItem(PRACTICE_STORAGE_KEY, JSON.stringify(play))
+        window.localStorage.setItem(RECENT_LIVE_MATCH_STORAGE_KEY, 'null')
+      } catch { return learn ? play : null }
+    }
+    if (learn) return readSlot(PRACTICE_STORAGE_KEY)
+    return play?.learn ? null : play
+  } catch { return null }
+}
+
+export function savedMatch(id: string) {
+  const practice = readRecentLiveMatch(true)
+  if (practice?.matchId === id) return practice
+  const play = readRecentLiveMatch()
+  return play?.matchId === id ? play : null
 }
 
 export function persistRecentLiveMatch(recent: RecentLiveMatch) {
   try {
-    window.localStorage.setItem(
-      RECENT_LIVE_MATCH_STORAGE_KEY,
-      JSON.stringify(sanitizeRecentLiveMatch(recent)),
-    )
-  } catch {
-    return
-  }
+    window.localStorage.setItem(recent.learn ? PRACTICE_STORAGE_KEY : RECENT_LIVE_MATCH_STORAGE_KEY,
+      JSON.stringify(sanitizeRecentLiveMatch(recent)))
+  } catch { return }
 }
 
 export function hasClosedMatchSlot() {
-  try { return window.localStorage.getItem(RECENT_LIVE_MATCH_STORAGE_KEY) === 'null' } catch { return false }
+  try {
+    return window.localStorage.getItem(RECENT_LIVE_MATCH_STORAGE_KEY) === 'null' ||
+      window.localStorage.getItem(PRACTICE_STORAGE_KEY) === 'null'
+  } catch { return false }
 }
 
-export function clearRecentLiveMatch() {
+export function clearRecentLiveMatch(learn = false) {
   try {
-    // Distinguish a retired slot from a first visit with a legacy match URL.
-    window.localStorage.setItem(RECENT_LIVE_MATCH_STORAGE_KEY, 'null')
-  } catch {
-    return
-  }
+    window.localStorage.setItem(learn ? PRACTICE_STORAGE_KEY : RECENT_LIVE_MATCH_STORAGE_KEY, 'null')
+  } catch { return }
 }
 
 export function formatRecentLiveMatchWhen(updatedAt: number, now = Date.now()) {

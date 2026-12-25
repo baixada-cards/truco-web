@@ -1,3 +1,4 @@
+import type { Drill } from './practice-drill.ts'
 import type { PracticeHand } from './practice-review.ts'
 import type { BotProfile, SessionAction, SessionPayload, TurnupCard } from './session-api.ts'
 
@@ -11,6 +12,8 @@ export type ScorebookMatch = {
   id: string
   opponent: ScorebookOpponent | null
   practice?: boolean
+  drill?: Drill & { complete: boolean }
+  previousDeal?: string
   reviews?: PracticeHand[]
   opponentVersion: string | null
   botKind: SessionPayload['botKind']
@@ -26,6 +29,8 @@ export type ScorebookMatch = {
 
 export type ReplayPlay = { player: 0 | 1; visibility: 'up' | 'down'; card?: TurnupCard }
 export type Frame = {
+  // Lab notation contains only the player's abstract ranks and public actions.
+  study?: import('./hand-history.ts').HandEntry
   score: SessionPayload['publicView']['score']
   rounds: ReplayPlay[][]
   stake?: number
@@ -108,6 +113,7 @@ export function makeScorebookMatch(session: SessionPayload, source: ScorebookMat
   frameCount: number, previous?: ScorebookMatch, action?: SessionAction): ScorebookMatch {
   const { matchId, botKind, botProfile, humanPlayer, botPlayer, publicView } = session
   return {
+    ...(previous?.previousDeal && { previousDeal: previous.previousDeal }),
     ...(previous?.reviews && { reviews: previous.reviews }),
     version: 1, id: matchId, source, botKind, botProfile, humanPlayer, updatedAt, frameCount,
     opponent: scorebookOpponent(botKind),
@@ -131,6 +137,7 @@ export type OpponentSummary = {
 
 export type ScorebookSummary = {
   practice: OpponentSummary
+  drills: { completed: number; rated: number; losses: number }
   overall: OpponentSummary
   opponents: Record<ScorebookOpponent, OpponentSummary>
 }
@@ -169,5 +176,12 @@ export function summarizeScorebook(matches: readonly ScorebookMatch[]): Scoreboo
   const opponents = Object.fromEntries(scorebookOpponents.map(opponent => [
     opponent, summarizeMatches(competitive.filter(match => match.opponent === opponent)),
   ])) as ScorebookSummary['opponents']
-  return { overall: summarizeMatches(local), opponents, practice: summarizeMatches(matches.filter(match => match.practice)) }
+  const completed = matches.filter(match => match.drill?.complete)
+  const ratings = completed.flatMap(m => m.reviews ?? []).flatMap(h => h.decisions)
+    .flatMap(d => typeof d.analysis === 'object' ? [d.analysis.kind] : [])
+  return {
+    overall: summarizeMatches(local), opponents,
+    practice: summarizeMatches(matches.filter(match => match.practice && !match.drill)),
+    drills: { completed: completed.length, rated: ratings.length, losses: ratings.filter(k => k === 'loss').length },
+  }
 }

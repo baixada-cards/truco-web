@@ -296,7 +296,7 @@ function ScoreRail({
           </button>
         )}
         {active && studyButton && (
-          <FarolStudyButton className="ft-score-rail-study" variant="outline" {...studyButton} />
+          <FarolStudyButton {...studyButton} />
         )}
         {active && (
           <FarolSettingsButton
@@ -891,6 +891,7 @@ export function FarolTable({
         <div className="ft-table-tools">
           {connectionStatus && <span className="ft-connection-status" role="status" data-testid="live-connection-status">{connectionStatus}</span>}
           <TableMenu onClick={onMainMenu} />
+          {studyButton && <FarolStudyButton {...studyButton} />}
           <FarolSettingsButton isOpen={settingsOpen} hasAlert={settingsAlert} onClick={onSettingsClick} />
         </div>
       )}

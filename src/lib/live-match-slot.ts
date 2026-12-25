@@ -1,4 +1,5 @@
-import { buildRecentLiveMatch, clearRecentLiveMatch, hasClosedMatchSlot, persistRecentLiveMatch, readRecentLiveMatch } from './live-recent-match.ts'
+import { buildRecentLiveMatch, clearRecentLiveMatch, hasClosedMatchSlot, persistRecentLiveMatch, readRecentLiveMatch, savedMatch } from './live-recent-match.ts'
+import type { Drill } from './practice-drill.ts'
 import type { SessionPayload } from './session-api.ts'
 import { SessionRequestError } from './session-error.ts'
 
@@ -11,22 +12,25 @@ async function exclusive<T>(run: () => Promise<T>) {
 
 const changed = () => new SessionRequestError('Match changed in another tab', 'MATCH_CHANGED', 409)
 
-function publish(session: SessionPayload, learn?: boolean) {
+type PracticeOptions = { learn?: boolean; practiceOpening?: string; drill?: Drill }
+
+function publish(session: SessionPayload, { learn, practiceOpening, drill }: PracticeOptions = {}) {
   const recent = buildRecentLiveMatch(session)
   if (recent) {
-    persistRecentLiveMatch({ ...recent, learn, checkpoint: session.checkpoint })
-  } else if (readRecentLiveMatch()?.matchId === session.matchId) {
-    clearRecentLiveMatch()
+    persistRecentLiveMatch({ ...recent, learn, practiceOpening, drill, checkpoint: session.checkpoint })
+  } else if (readRecentLiveMatch(learn)?.matchId === session.matchId) {
+    clearRecentLiveMatch(learn)
   }
 }
 
-export function startInSlot<O extends { replaceMatchId?: string; learn?: boolean }, T extends SessionPayload>(
+export function startInSlot<O extends PracticeOptions & { replaceMatchId?: string }, T extends SessionPayload>(
   options: O,
   create: (attempt: O) => Promise<T>,
 ) {
   return exclusive(async () => {
-    const before = readRecentLiveMatch()
+    const before = readRecentLiveMatch(options.learn)
     if (before && before.matchId !== options.replaceMatchId) throw changed()
+    if (options.replaceMatchId && savedMatch(options.replaceMatchId) && !before) throw changed()
     let session: T
     try {
       session = await create(options)
@@ -38,8 +42,8 @@ export function startInSlot<O extends { replaceMatchId?: string; learn?: boolean
       if (!lostOwner && !['MATCH_EXPIRED', 'MATCH_NOT_FOUND'].includes(error.code ?? '')) throw error
       session = await create({ ...options, replaceMatchId: undefined })
     }
-    if (before && session.publicView.winner != null) clearRecentLiveMatch()
-    publish(session, options.learn)
+    if (before && session.publicView.winner != null) clearRecentLiveMatch(options.learn)
+    publish(session, options)
     return session
   })
 }
@@ -48,9 +52,9 @@ export function withSavedPosition(
   id: string, load: (checkpoint?: string) => Promise<SessionPayload>, readOnly = false,
 ) {
   return exclusive(async () => {
-    const before = readRecentLiveMatch()
-    if (!readOnly && (before ? before.matchId !== id : hasClosedMatchSlot())) throw changed()
-    const current = before?.matchId === id ? before : null
+    const current = savedMatch(id)
+    const occupied = !current && (readRecentLiveMatch() || readRecentLiveMatch(true) || hasClosedMatchSlot())
+    if (!readOnly && occupied) throw changed()
     let session: SessionPayload
     try {
       session = await load(current?.checkpoint)
@@ -59,14 +63,22 @@ export function withSavedPosition(
       // successful replacement, completion or explicit deletion retires it.
       if (readOnly && current && !current.checkpoint && error instanceof SessionRequestError &&
         ['MATCH_NOT_FOUND', 'MATCH_EXPIRED', 'MATCH_FORBIDDEN'].includes(error.code ?? '')) {
-        clearRecentLiveMatch()
+        clearRecentLiveMatch(current.learn)
       }
       throw error
     }
-    if (session.publicView.winner == null && !current && (before || hasClosedMatchSlot())) {
+    if (session.publicView.winner == null && occupied) {
       throw new SessionRequestError('Another match is in progress', 'MATCH_NOT_FOUND', 404)
     }
-    publish(session, current?.learn)
+    publish(session, current ?? undefined)
     return session
+  })
+}
+
+export function unlockPractice(id: string) {
+  return exclusive(async () => {
+    const current = readRecentLiveMatch(true)
+    if (!current?.drill || current.matchId !== id) throw changed()
+    persistRecentLiveMatch({ ...current, drill: undefined })
   })
 }

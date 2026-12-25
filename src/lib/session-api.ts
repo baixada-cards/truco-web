@@ -1,3 +1,4 @@
+import type { Drill } from './practice-drill.ts'
 import { startInSlot, withSavedPosition } from './live-match-slot.ts'
 import { canPlayLocally, createLocal, loadLocal, isLocalMatch, updateLocal } from './offline-session.ts'
 import { recordHostedSnapshot } from './offline-store.ts'
@@ -222,6 +223,9 @@ export type LlmProviderCatalog = {
 
 export type CreateBotSessionOptions = {
   learn?: boolean
+  practiceOpening?: string
+  drill?: Drill
+  previousDeal?: string
   humanPlayer?: 0 | 1
   startingDealer?: 0 | 1
   botKind?: BotKind
@@ -240,10 +244,10 @@ export function createStartRequestId() {
   return crypto.randomUUID()
 }
 
-async function hostedSession(path: string, init: RequestInitWithJson, action?: SessionAction, learn?: boolean) {
+async function hostedSession(path: string, init: RequestInitWithJson, action?: SessionAction, learn?: boolean, drill?: Drill, previousDeal?: string) {
   const session = await engineFetch<SessionPayload>(path, init)
   if (session.botKind === 'solver' && typeof indexedDB !== 'undefined') {
-    await recordHostedSnapshot(session, action, { started: path === '', practice: learn }).catch(() => undefined)
+    await recordHostedSnapshot(session, action, { started: path === '', practice: learn, drill, previousDeal }).catch(() => undefined)
   }
   return session
 }
@@ -260,6 +264,8 @@ async function startBot(options: CreateBotSessionOptions) {
     json: {
       humanPlayer: options?.humanPlayer ?? 0,
       startingDealer: options?.startingDealer,
+      drill: options.learn ? options.drill : undefined,
+      practiceOpening: options.learn ? options.practiceOpening : undefined,
       botKind: options?.botKind,
       botProfile: options?.botProfile,
       botModel: options?.botModel,
@@ -268,7 +274,7 @@ async function startBot(options: CreateBotSessionOptions) {
       requestId: options?.requestId,
       replaceMatchId: isLocalMatch(options?.replaceMatchId) ? undefined : options?.replaceMatchId,
     },
-  }, undefined, options.learn)
+  }, undefined, options.learn, options.drill, options.previousDeal)
 }
 
 export type VillainSampling = 'pinned' | 'posterior' | 'prior'

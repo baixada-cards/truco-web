@@ -157,24 +157,55 @@ test('a lost cookie allows only a confirmed new start and keeps the old save unt
   })
   t.after(() => { Reflect.deleteProperty(globalThis, 'window') })
   const old = createSession({ botKind: 'solver', checkpoint: 'saved' })
-  await startInSlot({ learn: true }, async () => old)
+  const drill = { vira: '4', range: 'mc ? ? | 3 2 ?', dealer: 1 as const }
+  await startInSlot({ learn: true, practiceOpening: '11x3', drill }, async () => old)
+  await withSavedPosition(old.matchId, async () => old, true)
+  assert.equal(readRecentLiveMatch(true)?.practiceOpening, '11x3')
+  assert.deepEqual(readRecentLiveMatch(true)?.drill, drill)
   const forbidden = new SessionRequestError('Wrong browser', 'MATCH_FORBIDDEN', 403)
   await assert.rejects(withSavedPosition(old.matchId, async () => { throw forbidden }, true), forbidden)
-  await assert.rejects(startInSlot({}, async () => assert.fail('unconfirmed start')), { code: 'MATCH_CHANGED' })
+  await assert.rejects(startInSlot({ learn: true }, async () => assert.fail('unconfirmed start')), { code: 'MATCH_CHANGED' })
 
+  const play = createSession({ matchId: 'play' })
+  await startInSlot({}, async () => play)
+  await withSavedPosition('play', async () => play)
+  assert.equal(readRecentLiveMatch()?.matchId, 'play')
+  await assert.rejects(startInSlot({ replaceMatchId: old.matchId }, async () => play), { code: 'MATCH_CHANGED' })
   const next = createSession({ matchId: 'next', botKind: 'solver', checkpoint: 'new' })
-  const confirmed = { requestId: 'start', replaceMatchId: old.matchId }
+  const confirmed = { learn: true, requestId: 'start', replaceMatchId: old.matchId }
   const attempts: unknown[] = []
   await startInSlot(confirmed, async attempt => {
     attempts.push(attempt)
-    assert.equal(readRecentLiveMatch()?.checkpoint, 'saved')
+    assert.equal(readRecentLiveMatch(true)?.checkpoint, 'saved')
     if (attempt.replaceMatchId) throw forbidden
     return next
   })
-  assert.deepEqual(attempts, [confirmed, { requestId: 'start', replaceMatchId: undefined }])
-  assert.equal(readRecentLiveMatch()?.checkpoint, 'new')
+  assert.deepEqual(attempts, [confirmed, { ...confirmed, replaceMatchId: undefined }])
+  assert.equal(readRecentLiveMatch(true)?.checkpoint, 'new')
+  assert.equal(readRecentLiveMatch(true)?.practiceOpening, undefined)
   await withSavedPosition(next.matchId, async () => ({
     ...next, publicView: { ...next.publicView, winner: 0 },
   }))
+  assert.equal(readRecentLiveMatch(true), null)
+  assert.equal(readRecentLiveMatch()?.matchId, 'play')
+})
+
+test('legacy Practice moves out of Play and cannot return after retirement', async t => {
+  const storage = new Map<string, string>()
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { localStorage: { getItem: storage.get.bind(storage), setItem: storage.set.bind(storage) } },
+  })
+  t.after(() => { Reflect.deleteProperty(globalThis, 'window') })
+  const legacy = createSession({ botKind: 'solver' })
+  storage.set('truco-live-recent-match-v1', JSON.stringify({
+    ...buildRecentLiveMatch(legacy), learn: true, checkpoint: 'legacy',
+  }))
+  assert.equal(readRecentLiveMatch(), null)
+  assert.equal(readRecentLiveMatch(true)?.checkpoint, 'legacy')
+  await withSavedPosition(legacy.matchId, async () => ({
+    ...legacy, publicView: { ...legacy.publicView, winner: 0 },
+  }))
+  assert.equal(readRecentLiveMatch(true), null)
   assert.equal(readRecentLiveMatch(), null)
 })

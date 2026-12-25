@@ -163,3 +163,13 @@ test('ledger keeps actual points, ties and pre-action positions in player order'
   assert.deepEqual(hand.decisions.map(i => [i, decisionKind(frames[i + 1])]), [[0, 'calls'], [1, 'raised']])
   assert.equal(decisionKind({ ...deal, action: 'raise' }), undefined)
 })
+
+test('a drill ending at match point stays out of match results', () => {
+  const entry = { ...match('solver', 'win', 1), practice: true,
+    drill: { vira: '4', dealer: 1 as const, range: 'mc ? ?', complete: true } }
+  const scores = summarizeScorebook([entry])
+  assert.deepEqual(scores.drills, { completed: 1, rated: 0, losses: 0 })
+  assert.equal(scores.practice.winRate, null)
+  assert.equal(scores.overall.winRate, null)
+  assert.equal(scores.opponents.solver.winRate, null)
+})

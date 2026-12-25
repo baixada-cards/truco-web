@@ -97,10 +97,6 @@
   background: rgba(120,85,56,0.25);
 }
 
-.td-rail-study-sep {
-  height: 38px;
-}
-
 .td-rail-slot {
   display: flex;
   flex-direction: column;
@@ -164,11 +160,6 @@
   grid-template-columns: minmax(0, 1fr) min(698px, 100%) minmax(0, 1fr);
   box-sizing: border-box;
   padding: 8px 12px 13px;
-}
-
-.td-rail-inner.is-answering:has(.td-rail-study) {
-  grid-template-columns: 1fr minmax(0, min(698px, 100% - 120px)) 1fr;
-  padding-inline: 0;
 }
 
 .is-answering .td-rail-section-right {

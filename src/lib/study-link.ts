@@ -1,9 +1,7 @@
 // Serialize a live hand into a study-lab hand string ("study this spot").
 //
-// The study lab only loads pre-solved spots, so callers should gate the link
-// with `studySpotSolved` against /study/manifest.json. Reconstruction limits:
-// resolved mid-hand raises are not in the client state (only the net stake),
-// so raised non-onze hands return an error instead of a wrong history.
+// Only the net stake survives in the snapshot. When a raise or a hidden
+// discard prevents reconstruction, callers may explicitly request the deal.
 
 import type { SessionPayload } from './session-api.ts'
 import { viraChoices } from './study-data.ts'
@@ -54,7 +52,7 @@ export type StudySpot =
   | { ok: false; code: StudySpotBlockedCode; reason: string }
 
 /** the live hand as a study string, or the reason it cannot be one */
-export function buildStudySpotString(session: SessionPayload): StudySpot {
+export function buildStudySpotString(session: SessionPayload, openingOnly = false): StudySpot {
   const hand = session.state.current_hand
   if (!hand) return { ok: false, code: 'no-hand', reason: 'no hand in progress' }
   const st = hand.state
@@ -66,11 +64,11 @@ export function buildStudySpotString(session: SessionPayload): StudySpot {
   const eleven = (mao === 11) !== (pe === 11)
 
   // resolved raises are not reconstructable from client state (net stake only)
-  const baseStake = eleven ? 3 : 1
+  const baseStake = mao === 11 || pe === 11 ? 3 : 1
   const resolvedRaise = st.pending_raise
     ? st.pending_raise.previous_value > baseStake
     : st.hand_value > baseStake
-  if (resolvedRaise) {
+  if (!openingOnly && resolvedRaise) {
     return { ok: false, code: 'raised', reason: 'raised hands cannot be reconstructed yet' }
   }
 
@@ -79,25 +77,28 @@ export function buildStudySpotString(session: SessionPayload): StudySpot {
     ...st.current_round.plays,
   ]
   const tokens: string[] = []
-  for (const play of plays) {
+  for (const play of openingOnly ? [] : plays) {
     // The local engine has both hands. A Lab URL must only use cards the
     // player knows, even if the transport includes the opponent's hidden face.
-    if ((play.player !== session.humanPlayer && play.visibility === 'down') || !play.card?.rank) {
+    if ((play.player !== session.humanPlayer && play.visibility !== 'up') || !play.card?.rank) {
       return { ok: false, code: 'hidden-card', reason: 'a face-down card is still unknown' }
     }
     tokens.push(cardTokenFor(play.card, viraRank) + (play.visibility === 'down' ? '*' : ''))
   }
-  if (st.pending_raise) {
+  // The Lab reads a leading 'a' at eleven as acceptance. Disambiguate
+  // an ace lead by explicitly recording the acceptance before it.
+  if (!openingOnly && eleven && !st.pending_decision && (!plays.length || tokens[0] === 'a')) tokens.unshift('a')
+  if (!openingOnly && st.pending_raise) {
     tokens.push(st.pending_raise.to === 3 ? 'r' : `r${st.pending_raise.to}`)
   }
 
   // the human's full dealt hand: remaining cards plus their own plays
   const own: Card[] = [
-    ...(session.playerView.hand?.hand ?? []),
+    ...(session.playerView.player === session.humanPlayer ? session.playerView.hand?.hand ?? [] : []),
     ...plays.filter((p) => p.player === session.humanPlayer).map((p) => p.card),
   ]
   const parts = [`${mao}x${pe}`, `v${viraRank.toLowerCase()}`]
-  if (own.length === 3) {
+  if (own.length === 3 && own.every(c => c?.rank)) {
     const sorted = [...own].sort((a, b) => classOf(b, viraRank) - classOf(a, viraRank))
     const who = session.humanPlayer === dealer ? 'pe' : 'mao'
     // pin (!) the hero's hand so the lab conditions on it; the opponent draft is

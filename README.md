@@ -88,11 +88,13 @@ the first deal. Keep the cookie secret stable across web instances. Each new
 start has a request ID. Retrying that start with the same cookie and ID
 recovers the existing match while the server still holds it.
 
-The product offers one current match per browser profile. Main menu leaves
-that match saved. Browsing other modes does not replace it. A successful,
-confirmed start changes the slot, including across local, Solution and Study
-starts. Past games remain available as replays in the scorebook. The slot
-uses localStorage and coordinates updates across tabs with Web Locks where
+Each browser profile can keep one Play match and one Practice session.
+Returning to the title keeps both saves. Open Play or Practice to resume
+that mode from the top of its menu. A confirmed start replaces only the
+save in the selected mode. Vega is available in the Play roster. Games started
+from Study use the Play slot. A pre-existing Practice save is copied into its
+own slot before Play can replace the legacy entry. Both slots use localStorage
+and coordinate updates across tabs with Web Locks where
 available. Clearing site data or blocking browser storage can lose access.
 
 The hosted service separately limits a browser to five live games and ten successful
@@ -105,7 +107,7 @@ leaves the match available. Background reads do not renew it. Finished games
 free their slot immediately and remain readable for 30 minutes from completion.
 These windows govern the server's in-memory sessions.
 
-For The Solution and Practice, the browser also keeps an opaque checkpoint in
+For Vega and Practice, the browser also keeps an opaque checkpoint in
 the active slot, separate from replay data. Explicit resume posts it to the
 same match with the signed owner cookie. After expiry or eviction the server
 can restore the exact position and observed action log under its usual new
@@ -140,8 +142,12 @@ stored in the service worker cache. A successful installation exposes
 Augusto, Dante, Clara and Helena play full matches offline. Their strategy version
 and match-scoped observations survive a reload. The launcher shows each
 opponent's record. The scorebook keeps solved 10–10 challenges separate from
-full matches and excludes custom Study Lab starts. Hosted records contain
-public table information, scores and recorded player actions only.
+full matches and excludes custom Study Lab starts. Hosted records contain public table information, scores, recorded actions
+and a Lab string with the player's card classes. The Hands sheet uses these
+strings for current and prior hands. No opponent holding or hidden opponent
+card is included. When the line cannot be reconstructed, the link names
+the opening deal. Scores missing from the published manifest open a record
+of the position without strategy values.
 New offline replays also include the local player's remaining visible ranks
 and suits at each step. Older frames stay readable. Replays never fill in
 missing faces from later plays, and face-down plays stay face down. The LLM
@@ -287,16 +293,35 @@ reviewed [`design-system`](https://github.com/baixada-cards/design-system)
 commit that supplies the canonical production tokens. Do not copy shared
 tokens or marks back into this repository.
 
-### Learn against The Solution
+### Practice against Vega
 
-Learn starts the hosted solver at 10 × 10 and remembers the practice match
-in this browser profile. Configure `NEXT_PUBLIC_STUDY_MANIFEST_URL` at build time to
+Choose the starting score in Practice. The left number belongs to you and
+the right to Vega, independent of the dealer. The public charts cover
+10 × 10 and every score with either player at 11. The session route accepts
+only those openings for the hosted solver. Practice remembers the opening
+with the browser save for rematches. Competitive games against Vega still
+start at 10 × 10.
+
+Choose Mão to lead or Pé to deal. **Repeat this spot** is on by default.
+It holds the score, seat and vira rank fixed across fresh deals. Starting
+hands default to all hands. Pick cards or enter up to 32 alternatives with
+three slots each, strongest first. With a 4 turned up, `mc ? ? | 3 2 ?`
+allows any hand with the 5 of clubs or one starting with 3 and 2.
+The server weights hands by their physical combinations, counting overlap
+only once. Each redeal uses the seeded match endpoint and counts toward
+the usual session start limit. Scorebook records these deals under Drills.
+Turn Repeat off to play a full Practice match from the chosen opening.
+During a drill, choose Hands and Continue as a match. This keeps the live
+hand and lets the score and dealer advance normally on subsequent deals.
+
+Configure `NEXT_PUBLIC_STUDY_MANIFEST_URL` at build time to
 point to the same public Study release as the lab. Charts are fetched by
 score, dealer and turn-up class. Holding and action matching run locally.
 The installed offline shell and local opponents require no chart data.
 
 The current release has a shallow window (0–2 actions) and a deep window
-(3 actions). Count accepted raises and eleven decisions in the history.
+(3 actions, or 4 after accepting eleven). Count accepted raises and
+eleven decisions in the history.
 For the acting player's original holding and observed history, loss in
 match-win percentage points is 50 times the difference between the highest
 published action q and the chosen q. This estimates play against the Study

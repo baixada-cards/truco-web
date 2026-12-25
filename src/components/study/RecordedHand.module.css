@@ -1,0 +1,18 @@
+.page {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  background: linear-gradient(#170c0555, #170c05aa), url('/brand/rich-walnut.webp') center/cover;
+  color: #442815;
+  font: 500 16px/1.4 var(--ts-font-sans);
+}
+.paper { background-color: #f5e6cd; width: min(90vw, 460px); padding: 30px; margin: 22px 0; text-align: center; box-sizing: border-box; }
+.paper a { color: #832b17; display: block; text-align: left; }
+.paper h1 { font: 500 64px/1 var(--ts-font-serif); margin: 24px 0 0; }
+.paper p { margin: 4px auto; font-style: italic; }
+.paper h2 { font: italic 500 26px/1.15 var(--ts-font-serif); }
+.holding { display: flex; justify-content: center; gap: 8px; align-items: center; margin: 28px 0; }
+.holding strong { background: #fff5dd; padding: 16px 6px; min-width: 36px; font: 600 24px/1.2 var(--ts-font-serif); box-shadow: 0 2px 6px #5328032b; }
+.paper ol { list-style: none; padding: 0; }
+.paper li { display: flex; justify-content: space-between; border-top: 1px solid #82543344; padding: 8px; }
+.paper footer { font-size: 14px; margin-top: 26px; padding-top: 16px; border-top: 3px double #82543377; }
