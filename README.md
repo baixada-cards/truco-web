@@ -287,16 +287,23 @@ reviewed [`design-system`](https://github.com/baixada-cards/design-system)
 commit that supplies the canonical production tokens. Do not copy shared
 tokens or marks back into this repository.
 
-### Learn against The Solution
+### Practice against The Solution
 
-Learn starts the hosted solver at 10 × 10 and remembers the practice match
-in this browser profile. Configure `NEXT_PUBLIC_STUDY_MANIFEST_URL` at build time to
+Choose the starting score in Practice. The left number belongs to you and
+the right to Vega, independent of the dealer. The public charts cover
+10 × 10 and every score with either player at 11. The session route accepts
+only those openings for the hosted solver. Practice remembers the opening
+with the browser save for rematches. Competitive games against Vega still
+start at 10 × 10.
+
+Configure `NEXT_PUBLIC_STUDY_MANIFEST_URL` at build time to
 point to the same public Study release as the lab. Charts are fetched by
 score, dealer and turn-up class. Holding and action matching run locally.
 The installed offline shell and local opponents require no chart data.
 
 The current release has a shallow window (0–2 actions) and a deep window
-(3 actions). Count accepted raises and eleven decisions in the history.
+(3 actions, or 4 after accepting eleven). Count accepted raises and
+eleven decisions in the history.
 For the acting player's original holding and observed history, loss in
 match-win percentage points is 50 times the difference between the highest
 published action q and the chosen q. This estimates play against the Study

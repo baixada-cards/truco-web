@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server.js'
 
 import { isLlmBotKind, validateLlmBotSelection } from '../../../../src/lib/live-bot-selection.ts'
+import { defaultOpening, isPracticeOpening } from '../../../../src/lib/practice-openings.ts'
 import type { BotKind } from '../../../../src/lib/session-api.ts'
 import {
   resolveAnonymousSubject,
@@ -24,6 +25,7 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => ({}))) as {
       humanPlayer?: 0 | 1
       startingDealer?: 0 | 1
+      practiceOpening?: unknown
       botKind?: BotKind
       botProfile?: 'conservative' | 'balanced' | 'aggressive' | 'tricky'
       botModel?: string
@@ -66,12 +68,18 @@ export async function POST(request: Request) {
       }
     }
 
-    // The solver opponent plays the exact solved strategy, which only exists
-    // from 10-10 onward; matches against it start there. The score is derived
-    // here (not client-supplied) so the solved-region invariant holds.
-    const startingScore = body.botKind === 'solver'
-      ? { '0': 10, '1': 10 }
-      : { '0': 0, '1': 0 }
+    // Never forward arbitrary scores. Older clients and competitive Vega
+    // games omit the Practice choice and still start tied at ten.
+    const startingScore = { '0': 0, '1': 0 }
+    if (body.botKind === 'solver') {
+      const { practiceOpening = defaultOpening } = body
+      if (!isPracticeOpening(practiceOpening)) {
+        return NextResponse.json({ code: 'INVALID_START_REQUEST', message: 'Unsupported Practice score' }, { status: 400 })
+      }
+      const [you, vega] = practiceOpening.split('x').map(Number)
+      startingScore[humanPlayer] = you
+      startingScore[humanPlayer === 0 ? 1 : 0] = vega
+    }
 
     const created = await jsonEngineRequest<{
       match_id: string

@@ -182,6 +182,7 @@ import { decisionChoices } from './lib/live-decision'
 type PendingNewMatchRequest = {
   fromMenu?: RecentLiveMatch
   learn?: boolean
+  practiceOpening?: string
   dealerChoice: DealerChoice
 }
 
@@ -1122,6 +1123,7 @@ export default function LiveGame() {
     closeOverlayMenus()
     setActiveUtilitySurface(null)
   }, [closeOverlayMenus, setActiveUtilitySurface])
+  const practiceOpeningRef = useRef<string | undefined>(undefined)
   const [newMatchDealerChoice, setNewMatchDealerChoice] = useState<DealerChoice>('random')
   const [pendingNewMatchRequest, setPendingNewMatchRequest] = useState<PendingNewMatchRequest | null>(null)
   const startAttemptRef = useRef<StartMatchAttempt | null>(null)
@@ -3588,6 +3590,7 @@ export default function LiveGame() {
       clearResolvedRoundPreview()
       setStagedFaceDownCardIds(new Set<string>())
       setUsePostPayoffNextHandDelay(false)
+      practiceOpeningRef.current = attempt.practiceOpening
       startLearning(attempt.learn ? nextSession.matchId : null)
       setIntroMatchId(nextSession.matchId)
       applySessionSnapshot(nextSession, 'create')
@@ -3626,10 +3629,11 @@ export default function LiveGame() {
     setLastHandReview,
   ])
 
-  const startNewGame = useCallback(async (dealerChoice: DealerChoice = 'random', replaceMatchId?: string, learn = learning && selectedBotKind === 'solver') => {
+  const startNewGame = useCallback(async (dealerChoice: DealerChoice = 'random', replaceMatchId?: string, learn = learning && selectedBotKind === 'solver', opening = practiceOpeningRef.current) => {
     if (actionLockRef.current || matchStartBlocked) return
     await submitStartMatch({
       learn,
+      practiceOpening: learn ? opening : undefined,
       requestId: createStartRequestId(),
       replaceMatchId,
       humanPlayer: 0,
@@ -3680,19 +3684,19 @@ export default function LiveGame() {
     requestStartNewGame(newMatchDealerChoice)
   }, [matchNotFoundReason, newMatchDealerChoice, recentLiveMatch, requestStartNewGame, resetToLauncher])
 
-  const startLauncherMatch = useCallback(async (learn = false) => {
+  const startLauncherMatch = useCallback(async (learn = false, practiceOpening?: string) => {
     if (launcherTransitioningOut || matchStartDisabled) return
     closeOverlayMenus()
     const dealerChoice = !learn && opponentOptions().includes('bento') ? 'random' : newMatchDealerChoice
     const saved = readRecentLiveMatch()
     if (saved) {
-      setPendingNewMatchRequest({ dealerChoice, fromMenu: saved, learn })
+      setPendingNewMatchRequest({ dealerChoice, fromMenu: saved, learn, practiceOpening })
       return
     }
     setLauncherTransitioningOut(true)
     await nextFrame()
     await nextFrame()
-    await startNewGame(dealerChoice, undefined, learn)
+    await startNewGame(dealerChoice, undefined, learn, practiceOpening)
   }, [closeOverlayMenus, launcherTransitioningOut, matchStartDisabled, newMatchDealerChoice, setLauncherTransitioningOut, startNewGame])
 
   const cancelPendingNewMatch = useCallback(() => {
@@ -3706,7 +3710,7 @@ export default function LiveGame() {
     setPendingNewMatchRequest(null)
     const replaceMatchId = pendingNewMatchRequest.fromMenu?.matchId ??
       (session?.publicView.winner == null ? session?.matchId : undefined)
-    void startNewGame(pendingNewMatchRequest.dealerChoice, replaceMatchId, pendingNewMatchRequest.learn)
+    void startNewGame(pendingNewMatchRequest.dealerChoice, replaceMatchId, pendingNewMatchRequest.learn, pendingNewMatchRequest.practiceOpening)
   }, [closeOverlayMenus, pendingNewMatchRequest, session, startNewGame])
 
   useEffect(() => {
@@ -3742,6 +3746,7 @@ export default function LiveGame() {
     void submitStartMatch({
       requestId: createStartRequestId(),
       learn: learning && rematchKind === 'solver',
+      practiceOpening: learning && rematchKind === 'solver' ? practiceOpeningRef.current : undefined,
       humanPlayer: 0,
       startingDealer: dealer === 'random' ? undefined : dealer,
       botKind: rematchKind,
@@ -3855,6 +3860,7 @@ export default function LiveGame() {
         setSelectedBotModel(nextSession.botModel ?? '')
       }
       const saved = readRecentLiveMatch()
+      practiceOpeningRef.current = saved?.matchId === nextSession.matchId ? saved.practiceOpening : undefined
       startLearning(saved?.learn && saved.matchId === nextSession.matchId ? saved.matchId : null)
       applySessionSnapshot(nextSession, 'load')
       syncSessionUrl(nextSession.matchId)

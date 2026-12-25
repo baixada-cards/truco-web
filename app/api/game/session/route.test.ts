@@ -357,7 +357,7 @@ test('create session passes the selected LLM model through to the engine', async
   ])
 })
 
-test('create session starts solver matches at 10-10 and everything else at 0-0', async () => {
+test('create session defaults to 10-10 for Vega and 0-0 for other opponents', async () => {
   const scoresSent: Array<Record<string, number>> = []
 
   globalThis.fetch = async (input, init) => {
@@ -412,6 +412,35 @@ test('create session starts solver matches at 10-10 and everything else at 0-0',
     { '0': 10, '1': 10 },
     { '0': 0, '1': 0 },
   ])
+})
+
+test('Practice forwards only published scores in human order regardless of dealer', async () => {
+  const sent: unknown[] = []
+  globalThis.fetch = async (input, init) => {
+    assert.match(String(input), /\/bot-matches$/)
+    const body = JSON.parse(String(init?.body))
+    sent.push([body.starting_dealer, body.score])
+    // Stop at the engine boundary, before session loading.
+    return jsonResponse(429, { code: 'RATE_LIMITED', message: 'fixture' })
+  }
+  const start = (practiceOpening: unknown, humanPlayer = 0, startingDealer = 0, botKind = 'solver') =>
+    POST(new Request('http://localhost/api/game/session', {
+      method: 'POST', body: JSON.stringify({ botKind, humanPlayer, startingDealer, practiceOpening }),
+    }))
+  for (const invalid of [null, 11, '0x0', '10x9', '11x12', '11x-1', '11x1.5', '11x0x1', [11, 1], { 0: 11, 1: 0 }]) {
+    assert.equal((await start(invalid)).status, 400)
+  }
+  assert.equal(sent.length, 0)
+  for (let you = 0; you <= 11; you++) for (let vega = 0; vega <= 11; vega++) {
+    if (you !== 11 && vega !== 11 && !(you === 10 && vega === 10)) continue
+    for (const seat of [0, 1]) for (const dealer of [0, 1]) {
+      assert.equal((await start(you + 'x' + vega, seat, dealer)).status, 429)
+      assert.deepEqual(sent.at(-1), [dealer, { [seat]: you, [1 - seat]: vega }])
+    }
+  }
+  assert.equal(sent.length, 96)
+  await start('11x1', 0, 0, 'simple')
+  assert.deepEqual(sent.at(-1), [0, { 0: 0, 1: 0 }])
 })
 
 test('atomic creates forward the request and replacement IDs and can replay a lost response without redealing', async () => {

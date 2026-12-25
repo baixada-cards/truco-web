@@ -10,6 +10,7 @@ import { useLocale, useTranslations } from 'next-intl'
 import type { RecentLiveMatch } from '../../lib/live-recent-match'
 import { isLocalMatch } from '../../lib/offline-session'
 import { isRival, ARCADE_RIVALS, type ArcadeRival, NEW_MATCH_DEALER_OPTIONS, type DealerChoice } from '../../lib/live-bot-selection'
+import { defaultOpening, practiceOpenings } from '../../lib/practice-openings'
 import { listScorebook } from '../../lib/offline-store'
 import { summarizeScorebook, type ScorebookOpponent, type ScorebookSummary } from '../../lib/scorebook'
 import { LanguagePicker } from './LanguagePicker'
@@ -48,7 +49,7 @@ interface Props extends ResumeProps {
   choose: (id: ScorebookOpponent) => void
   dealer: DealerChoice
   setDealer: (value: DealerChoice) => void
-  start: (learn: boolean) => void | Promise<void>
+  start: (learn: boolean, practiceOpening?: string) => void | Promise<void>
   disabled: boolean
   study: boolean
   status: string | null
@@ -58,6 +59,8 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
   const t = useTranslations('Live.roster')
   const bot = useTranslations('Bot')
   const settings = useTranslations('Live.settings')
+  const [opening, setOpening] = useState(defaultOpening)
+  const [you, vega] = opening.split('x')
   const [extrasOpen, setExtrasOpen] = useState(false)
   const launcher = useTranslations('Live.launcher')
   const common = useTranslations('Common')
@@ -184,7 +187,23 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
     <div className="mmc-slab ts-atlas-paper roster" data-testid="opponent-roster">
       <button type="button" className="roster-back" data-testid="launcher-back" onClick={() => setMode(null)}>← {t('menu')}</button>
       <h1 className="roster-heading">{learning ? t('learn') : solved ? t('solution') : t('choose')}</h1>
-      {solved ? <div className="roster-solution"><span>10 × 10</span><em>{learning ? t('learnTitle') : label}</em></div> :
+      {learning ? (
+        <label className="roster-opening">
+          <strong aria-hidden="true">{t('opening')}</strong>
+          <span aria-hidden="true">{you}<em>{common('you')}</em></span>
+          <i aria-hidden="true">×</i>
+          <span aria-hidden="true">{vega}<em>{label}</em></span>
+          <select aria-label={t('openingLabel')} value={opening} onChange={event => setOpening(event.target.value)}>
+            {(['tied', 'you', 'vega'] as const).map(group => (
+              <optgroup key={group} label={group === 'tied' ? t('tied') : t('atEleven', { name: group === 'you' ? common('you') : label })}>
+                {practiceOpenings[group].map(score => (
+                  <option key={score} value={score}>{score.replace('x', ' × ')}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+      ) : solved ? <div className="roster-solution"><span>10 × 10</span><em>{label}</em></div> :
         <>
           <p className="rival-hint">{t('tapPortrait')}</p>
           <div className="rival-stage" onKeyDown={event => {
@@ -250,7 +269,7 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
         </select>
       </label>}
       {solved && <div className="roster-start">
-        <button type="button" autoFocus data-menu-start="" className="paper-action" aria-label={learning ? t('practice') : launcher('startAria')} data-testid="live-game-launcher-start-button" disabled={disabled || solved !== (selected === 'solver')} onClick={() => void start(learning)}>
+        <button type="button" autoFocus data-menu-start="" className="paper-action" aria-label={learning ? t('practice') : launcher('startAria')} data-testid="live-game-launcher-start-button" disabled={disabled || solved !== (selected === 'solver')} onClick={() => void start(learning, learning ? opening : undefined)}>
           {learning ? t('practice') : launcher('start')}
         </button>
       </div>}

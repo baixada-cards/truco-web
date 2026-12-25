@@ -303,6 +303,42 @@ async function practice(page: Page) {
   return { session, hand, cards }
 }
 
+test('Practice offers all public openings and keeps You × Vega independent of the dealer', async ({ page }, info) => {
+  const { session } = await practice(page)
+  await install(page, 'simple')
+  await page.getByTestId('launcher-learn').click()
+  const opening = page.getByRole('combobox', { name: /Starting score/ })
+  await expect(opening).toHaveValue('10x10')
+  await expect(opening.locator('option')).toHaveCount(24)
+  await opening.selectOption('11x0')
+  await page.getByRole('combobox', { name: /^dealer$/i }).selectOption('0')
+  await expect(opening).toHaveValue('11x0')
+  await page.screenshot({ path: info.outputPath('opening-desktop.png') })
+  await page.setViewportSize({ width: 375, height: 667 })
+  await opening.selectOption('4x11')
+  await page.screenshot({ path: info.outputPath('opening-phone.png') })
+  const score = { 0: 4, 1: 11 }
+  Object.assign(session.state.current_hand.state, { score, dealer: 0 })
+  Object.assign(session.publicView.hand, { score })
+  for (const view of [session.publicView, session.playerView, session.state]) view.score = score
+  const nextStart = () => page.waitForRequest(r => r.url().endsWith('/api/game/session') && r.method() === 'POST')
+  const request = nextStart()
+  await page.getByRole('button', { name: 'Start practice' }).click()
+  expect((await request).postDataJSON()).toMatchObject({ practiceOpening: '4x11', startingDealer: 0, botKind: 'solver' })
+  await expect(page.getByTestId('score-row-hero')).toHaveAttribute('data-score-points', '4')
+  await expect(page.getByTestId('score-row-villain')).toHaveAttribute('data-score-points', '11')
+  const end = { score: { 0: 4, 1: 12 }, winner: 1, current_player: null, hand_in_progress: false, hand: null, next_dealer: 1 }
+  await page.route('**/api/game/session/learn-test/actions', route => route.fulfill({ json: {
+    ...session, state: { ...end, current_hand: null }, publicView: end, playerView: { ...end, player: 0 }, legalActions: [],
+  } }))
+  await page.locator('.player-hand .card.is-playable').first().click()
+  const rematch = page.getByRole('button', { name: 'Rematch' })
+  await expect(rematch).toBeVisible()
+  const again = nextStart()
+  await rematch.click()
+  expect((await again).postDataJSON()).toMatchObject({ practiceOpening: '4x11', botKind: 'solver' })
+})
+
 test('a failed hosted resume keeps the last Practice save until retry succeeds', async ({ page }, info) => {
   const { session, hand, cards } = await practice(page)
   await page.setViewportSize({ width: 390, height: 844 })

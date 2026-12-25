@@ -157,7 +157,9 @@ test('a lost cookie allows only a confirmed new start and keeps the old save unt
   })
   t.after(() => { Reflect.deleteProperty(globalThis, 'window') })
   const old = createSession({ botKind: 'solver', checkpoint: 'saved' })
-  await startInSlot({ learn: true }, async () => old)
+  await startInSlot({ learn: true, practiceOpening: '11x3' }, async () => old)
+  await withSavedPosition(old.matchId, async () => old, true)
+  assert.equal(readRecentLiveMatch()?.practiceOpening, '11x3')
   const forbidden = new SessionRequestError('Wrong browser', 'MATCH_FORBIDDEN', 403)
   await assert.rejects(withSavedPosition(old.matchId, async () => { throw forbidden }, true), forbidden)
   await assert.rejects(startInSlot({}, async () => assert.fail('unconfirmed start')), { code: 'MATCH_CHANGED' })
@@ -173,6 +175,7 @@ test('a lost cookie allows only a confirmed new start and keeps the old save unt
   })
   assert.deepEqual(attempts, [confirmed, { requestId: 'start', replaceMatchId: undefined }])
   assert.equal(readRecentLiveMatch()?.checkpoint, 'new')
+  assert.equal(readRecentLiveMatch()?.practiceOpening, undefined)
   await withSavedPosition(next.matchId, async () => ({
     ...next, publicView: { ...next.publicView, winner: 0 },
   }))

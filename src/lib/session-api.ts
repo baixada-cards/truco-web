@@ -222,6 +222,7 @@ export type LlmProviderCatalog = {
 
 export type CreateBotSessionOptions = {
   learn?: boolean
+  practiceOpening?: string
   humanPlayer?: 0 | 1
   startingDealer?: 0 | 1
   botKind?: BotKind
@@ -260,6 +261,7 @@ async function startBot(options: CreateBotSessionOptions) {
     json: {
       humanPlayer: options?.humanPlayer ?? 0,
       startingDealer: options?.startingDealer,
+      practiceOpening: options.learn ? options.practiceOpening : undefined,
       botKind: options?.botKind,
       botProfile: options?.botProfile,
       botModel: options?.botModel,
