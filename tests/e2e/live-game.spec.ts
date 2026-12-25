@@ -282,7 +282,7 @@ async function startMockedMatch(page: Page, replace = false) {
   await expectLiveMatchReady(page)
 }
 
-test('Farol keeps the photographic walnut on the table and a separate dark-walnut rail', async ({ page }) => {
+test('Farol carries the photographic walnut onto the darkened action rail', async ({ page }) => {
   await startMockedMatch(page)
 
   const materials = await page.evaluate(() => {
@@ -308,8 +308,9 @@ test('Farol keeps the photographic walnut on the table and a separate dark-walnu
   expect(materials.stageBackgroundImage).not.toContain('rich-walnut.webp')
   expect(materials.tableBackgroundImage).toContain('rich-walnut.webp')
   expect(materials.railBackgroundColor).toBe('rgb(22, 13, 8)')
-  expect(materials.railBackgroundImage).not.toContain('rich-walnut.webp')
-  expect(materials.railBackgroundImage).toContain('repeating-linear-gradient')
+  expect(materials.railBackgroundImage).toContain('rich-walnut.webp')
+  expect(materials.railBackgroundImage).toMatch(/^linear-gradient\(rgba\(20, 8, 3, 0\.52\)/)
+  expect(materials.railBackgroundImage).not.toContain('repeating-linear-gradient')
 })
 
 test('round numerals remain legible across the photographic walnut grain', async ({ page }) => {
