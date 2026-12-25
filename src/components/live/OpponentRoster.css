@@ -62,7 +62,7 @@
   align-content: center;
   width: min(242px, 100%);
   min-height: 145px;
-  margin: 0 auto 8px;
+  margin: 0 auto 24px;
   color: #72411b;
 }
 .roster-opening strong {

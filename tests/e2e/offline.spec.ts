@@ -308,6 +308,7 @@ test('Practice offers all public openings and keeps You × Vega independent of t
   await install(page, 'simple')
   await page.getByTestId('launcher-learn').click()
   const opening = page.getByRole('combobox', { name: /Starting score/ })
+  await expect(page.locator('.roster-bio')).toHaveCount(0)
   await expect(opening).toHaveValue('10x10')
   await expect(opening.locator('option')).toHaveCount(24)
   await opening.selectOption('11x0')

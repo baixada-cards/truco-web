@@ -236,10 +236,10 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
             <button type="button" aria-label={t('nextRival')} disabled={index === rivals.length - 1} onClick={() => move(1)}>›</button>
           </div>
         </>}
-      <div className="roster-bio" aria-live="polite">
-        <strong>{learning ? t('feedback') : solved ? t('online') : selected === 'solver' ? t('solution') : bot(`kind.${selected}.summary`)}</strong>
-        <p>{learning ? t('learnBody') : !solved && selected === 'solver' ? t('visitor') : bot(`kind.${selected}.description`)}</p>
-      </div>
+      {!learning && <div className="roster-bio" aria-live="polite">
+        <strong>{solved ? t('online') : selected === 'solver' ? t('solution') : bot(`kind.${selected}.summary`)}</strong>
+        <p>{!solved && selected === 'solver' ? t('visitor') : bot(`kind.${selected}.description`)}</p>
+      </div>}
       <a className="roster-line rival-history" href={`/${locale}/history${historyHash}`}
         onClick={() => {
           window.history.replaceState(window.history.state, '', historyHash)
