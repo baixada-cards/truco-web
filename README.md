@@ -105,7 +105,7 @@ leaves the match available. Background reads do not renew it. Finished games
 free their slot immediately and remain readable for 30 minutes from completion.
 These windows govern the server's in-memory sessions.
 
-For The Solution and Learn, the browser also keeps an opaque checkpoint in
+For The Solution and Practice, the browser also keeps an opaque checkpoint in
 the active slot, separate from replay data. Explicit resume posts it to the
 same match with the signed owner cookie. After expiry or eviction the server
 can restore the exact position and observed action log under its usual new
@@ -115,6 +115,11 @@ same dedicated `TRUCO_CHECKPOINT_KEY` on every Rust replica for recovery
 across replicas or restarts. Without it checkpoints are process-local. See
 the pinned server's README for key format and rotation. Older services and
 non-solver hosted matches retain the original in-memory limits.
+
+A failed resume keeps the checkpoint and offers another attempt. A successful
+replacement, completion or explicit removal retires the save. Losing the
+cookie can make recovery impossible. If the server disappears before a move
+response reaches browser storage, recovery can return to the prior position.
 
 Roll out the server before the web app. The compatibility paths for older
 servers use a separate deal and read-only recovery. Older servers ignore

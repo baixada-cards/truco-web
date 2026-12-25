@@ -1071,9 +1071,11 @@ function getInitialBrowserOnline() {
 function matchNotFoundReasonForFailure(
   failure: SessionFailureState | null,
   isBrowserOnline: boolean,
+  recent: RecentLiveMatch | null,
 ): MatchNotFoundReason | null {
   if (!failure || failure.startFailure) return null
   if (!isBrowserOnline && failure.retryMatchId && !isLocalMatch(failure.retryMatchId) && failure.code === 'ENGINE_UNAVAILABLE') return 'offline'
+  if (recent?.checkpoint && recent.matchId === failure.retryMatchId && shouldClearBrokenMatchQuery(failure.code)) return 'saved'
   if (failure.code === 'MATCH_EXPIRED') return 'expired'
   if (failure.code === 'MATCH_NOT_FOUND' || failure.code === 'MATCH_FORBIDDEN') return 'notfound'
   return null
@@ -1465,7 +1467,7 @@ export default function LiveGame() {
 
   const activeMatchId = session?.matchId ?? bootMatchId
   const remoteMatchOffline = !isBrowserOnline && Boolean(activeMatchId && !isLocalMatch(activeMatchId))
-  const matchNotFoundReason = remoteMatchOffline ? 'offline' : matchNotFoundReasonForFailure(sessionFailure, isBrowserOnline)
+  const matchNotFoundReason = remoteMatchOffline ? 'offline' : matchNotFoundReasonForFailure(sessionFailure, isBrowserOnline, recentLiveMatch)
   const matchNotFoundLink = buildLiveSessionPath(sessionFailure?.retryMatchId ?? bootMatchId ?? 'unknown')
   const formatRecentWhen = (updatedAt: number, now = Date.now()) => {
     const elapsedMs = Math.max(0, now - updatedAt)
@@ -1492,7 +1494,7 @@ export default function LiveGame() {
     }
     return kindLabel
   }
-  const matchNotFoundRecent = recentLiveMatch && recentLiveMatch.matchId !== (sessionFailure?.retryMatchId ?? activeMatchId) &&
+  const matchNotFoundRecent = recentLiveMatch && (matchNotFoundReason === 'saved' || recentLiveMatch.matchId !== (sessionFailure?.retryMatchId ?? activeMatchId)) &&
     (isBrowserOnline || isLocalMatch(recentLiveMatch.matchId))
     ? {
         opponent: recentOpponentLabel(recentLiveMatch),

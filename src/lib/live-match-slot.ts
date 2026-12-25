@@ -31,10 +31,11 @@ export function startInSlot<O extends { replaceMatchId?: string; learn?: boolean
     try {
       session = await create(options)
     } catch (error) {
-      // An idle hosted predecessor can have disappeared before confirmation.
-      // Retry only a rejected replacement, keeping the same start request ID.
-      if (!before || !(error instanceof SessionRequestError) ||
-          !['MATCH_EXPIRED', 'MATCH_NOT_FOUND'].includes(error.code ?? '')) throw error
+      // The confirmed predecessor may be gone or owned by a lost cookie.
+      // In either case start a new game without touching that server match.
+      if (!before || !(error instanceof SessionRequestError)) throw error
+      const lostOwner = before.checkpoint && error.code === 'MATCH_FORBIDDEN'
+      if (!lostOwner && !['MATCH_EXPIRED', 'MATCH_NOT_FOUND'].includes(error.code ?? '')) throw error
       session = await create({ ...options, replaceMatchId: undefined })
     }
     if (before && session.publicView.winner != null) clearRecentLiveMatch()
@@ -54,7 +55,9 @@ export function withSavedPosition(
     try {
       session = await load(current?.checkpoint)
     } catch (error) {
-      if (readOnly && current && error instanceof SessionRequestError &&
+      // A different revision may still be able to open this save. Only a
+      // successful replacement, completion or explicit deletion retires it.
+      if (readOnly && current && !current.checkpoint && error instanceof SessionRequestError &&
         ['MATCH_NOT_FOUND', 'MATCH_EXPIRED', 'MATCH_FORBIDDEN'].includes(error.code ?? '')) {
         clearRecentLiveMatch()
       }

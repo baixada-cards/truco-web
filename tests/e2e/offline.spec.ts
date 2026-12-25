@@ -303,6 +303,41 @@ async function practice(page: Page) {
   return { session, hand, cards }
 }
 
+test('a failed hosted resume keeps the last Practice save until retry succeeds', async ({ page }, info) => {
+  const { session, hand, cards } = await practice(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => localStorage.setItem('baixada-arrival-seen-v1', '1'))
+  await install(page, 'bento')
+  await page.getByTestId('launcher-learn').click()
+  await page.getByRole('button', { name: 'Start practice' }).click()
+  await page.locator('.player-hand .card.is-playable').first().click()
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('truco-live-recent-match-v1') ?? 'null'))
+  await expect.poll(saved).toMatchObject({ learn: true, checkpoint: 'after-move' })
+
+  const attempts: unknown[] = []
+  const failures = [[410, 'MATCH_EXPIRED'], [404, 'MATCH_NOT_FOUND'], [403, 'MATCH_FORBIDDEN']] as const
+  await page.route('**/api/game/session/learn-test/resume', route => {
+    const failure = failures[attempts.length]
+    attempts.push(route.request().postDataJSON())
+    if (failure) return route.fulfill({ status: failure[0], json: { code: failure[1] } })
+    return route.fulfill({ json: {
+      ...session, checkpoint: 'renewed', playerView: { ...session.playerView, hand: { public_state: hand, hand: cards.slice(1) } },
+    } })
+  })
+  await page.reload()
+  for (let i = 0; i < failures.length; i++) {
+    await expect.poll(() => attempts.length).toBe(i + 1)
+    const retry = page.getByRole('button', { name: /try to resume/i })
+    await expect(retry).toBeVisible()
+    expect(await saved()).toMatchObject({ learn: true, checkpoint: 'after-move' })
+    if (i === 0) await page.screenshot({ path: info.outputPath('saved-retry.png') })
+    await retry.click()
+  }
+  await expect(page.locator('.player-hand .card')).toHaveCount(2)
+  await expect.poll(saved).toMatchObject({ learn: true, checkpoint: 'renewed' })
+  expect(attempts).toEqual(Array(4).fill({ checkpoint: 'after-move' }))
+})
+
 test('Practice grades only a committed move using the original hand and Study values', async ({ page }, info) => {
   const { session, hand, cards } = await practice(page)
   await page.setViewportSize({ width: 390, height: 844 })
