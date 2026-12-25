@@ -2,10 +2,13 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import type { SessionPayload } from './session-api.ts'
+import { SessionRequestError } from './session-error.ts'
+import { startInSlot, withSavedPosition } from './live-match-slot.ts'
 import {
   buildRecentLiveMatch,
   formatRecentLiveMatchDisplay,
   formatRecentOpponent,
+  readRecentLiveMatch,
   sanitizeRecentLiveMatch,
 } from './live-recent-match.ts'
 
@@ -144,4 +147,34 @@ test('Vega replaces stale opponent labels and retains practice mode and the chec
   const practice = { ...recent, opponent: 'The Solution', botKind: 'solver', learn: true, checkpoint: 'save' }
   assert.deepEqual(sanitizeRecentLiveMatch(practice), { ...practice, opponent: 'Vega' })
   assert.equal(sanitizeRecentLiveMatch({ ...practice, checkpoint: 'a'.repeat(65537) })?.checkpoint, undefined)
+})
+
+test('a lost cookie allows only a confirmed new start and keeps the old save until success', async t => {
+  const storage = new Map<string, string>()
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { localStorage: { getItem: storage.get.bind(storage), setItem: storage.set.bind(storage) } },
+  })
+  t.after(() => { Reflect.deleteProperty(globalThis, 'window') })
+  const old = createSession({ botKind: 'solver', checkpoint: 'saved' })
+  await startInSlot({ learn: true }, async () => old)
+  const forbidden = new SessionRequestError('Wrong browser', 'MATCH_FORBIDDEN', 403)
+  await assert.rejects(withSavedPosition(old.matchId, async () => { throw forbidden }, true), forbidden)
+  await assert.rejects(startInSlot({}, async () => assert.fail('unconfirmed start')), { code: 'MATCH_CHANGED' })
+
+  const next = createSession({ matchId: 'next', botKind: 'solver', checkpoint: 'new' })
+  const confirmed = { requestId: 'start', replaceMatchId: old.matchId }
+  const attempts: unknown[] = []
+  await startInSlot(confirmed, async attempt => {
+    attempts.push(attempt)
+    assert.equal(readRecentLiveMatch()?.checkpoint, 'saved')
+    if (attempt.replaceMatchId) throw forbidden
+    return next
+  })
+  assert.deepEqual(attempts, [confirmed, { requestId: 'start', replaceMatchId: undefined }])
+  assert.equal(readRecentLiveMatch()?.checkpoint, 'new')
+  await withSavedPosition(next.matchId, async () => ({
+    ...next, publicView: { ...next.publicView, winner: 0 },
+  }))
+  assert.equal(readRecentLiveMatch(), null)
 })

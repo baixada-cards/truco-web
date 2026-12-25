@@ -565,6 +565,12 @@
       "daysAgo": "{count, plural, one {# day ago} other {# days ago}}"
     },
     "notFound": {
+      "saved": {
+        "stamp": "SAVED IN THIS BROWSER",
+        "headline": "We couldn’t resume your match.",
+        "explanation": "Your last save is still here. Try again later in this browser. If you cleared your cookies, the save may no longer work.",
+        "retry": "Try to resume"
+      },
       "expired": {
         "stamp": "RETURNED",
         "headline": "That match is over.",

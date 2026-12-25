@@ -565,6 +565,12 @@
       "daysAgo": "{count, plural, one {hace # día} other {hace # días}}"
     },
     "notFound": {
+      "saved": {
+        "stamp": "GUARDADA EN ESTE NAVEGADOR",
+        "headline": "No pudimos reanudar tu partida.",
+        "explanation": "Tu partida sigue guardada aquí. Vuelve a intentarlo más tarde en este navegador. Si borraste las cookies, es posible que ya no puedas reanudarla.",
+        "retry": "Intentar reanudar"
+      },
       "expired": {
         "stamp": "CERRADA",
         "headline": "Esa partida terminó.",

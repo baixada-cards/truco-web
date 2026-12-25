@@ -3,7 +3,7 @@ import { useLocale, useTranslations } from 'next-intl'
 
 import './LiveMatchNotFound.css'
 
-export type MatchNotFoundReason = 'expired' | 'notfound' | 'offline'
+export type MatchNotFoundReason = 'expired' | 'notfound' | 'offline' | 'saved'
 
 export type MatchNotFoundRecent = {
   opponent: string
@@ -114,7 +114,7 @@ export function LiveMatchNotFound({
         <div className="mnfa-cta-row">
           {recent && onRejoinLocal && (
             <button className="mnfa-cta" type="button" onClick={() => onRejoinLocal(recent.matchId)}>
-              <span className="mnfa-return">{t('rejoinLast')}</span>
+              <span className="mnfa-return">{reason === 'saved' ? t('saved.retry') : t('rejoinLast')}</span>
               <span className="mnfa-recent-line"><RecentMatchLine recent={recent} /></span>
             </button>
           )}
