@@ -410,6 +410,23 @@
       "studyLab": "Study the solutions →",
       "studyLastHand": "Study the last hand →"
     },
+    "handLog": {
+      "hands": "Hands",
+      "current": "Current hand",
+      "number": "Hand {n}",
+      "open": "Open in Lab",
+      "opening": "Opening deal",
+      "empty": "No hands yet",
+      "unlock": "Continue as a match",
+      "hint": "Keep this hand. The score and deal will advance normally.",
+      "uncharted": "This chart hasn’t been published yet.",
+      "noMoves": "No plays yet",
+      "vira": "Vira",
+      "accept": "Accept",
+      "fold": "Fold",
+      "opponent": "Opponent",
+      "offline": "Reconnect to open the Lab."
+    },
     "study": {
       "button": "study this hand"
     },

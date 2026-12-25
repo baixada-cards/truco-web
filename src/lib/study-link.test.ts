@@ -1,3 +1,4 @@
+import { handEntry, handList, handHref, recording } from './hand-history.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -302,4 +303,36 @@ test('Practice never charges positive probability or treats weak evidence as a f
   row.actions[0].q = .18
   assert.equal(grade(row, 0, 1), undefined)
   assert.equal(grade(row, 2, 1), undefined)
+})
+
+test('history never exports the opponent holding, a hidden rank or the final reveal', () => {
+  const deal = session({ score: { 0: 0, 1: 0 }, handValue: 1, remaining: [card('3'), card('2'), card('A')] })
+  const plays = [{ player: 0 as const, visibility: 'up' as const, card: card('A') },
+    { player: 1 as const, visibility: 'down' as const, card: card('5') }]
+  const hidden = session({ score: deal.state.score, handValue: 1, current: plays, remaining: [card('3'), card('2')] })
+  const first = handEntry(hidden)!
+  assert.equal(first.text, '0x0 v4 mao![3 2 a]')
+  plays[1].card = card('6')
+  assert.deepEqual(handEntry(hidden), first)
+  const next = session({ score: { 0: 11, 1: 11 }, dealer: 0, remaining: [card('3'), card('2'), card('7')] })
+  const history = handList([
+    { score: deal.state.score, rounds: [], study: handEntry(deal), inProgress: true },
+    { score: deal.state.score, rounds: [plays], study: first, inProgress: true },
+    { score: next.state.score, rounds: [plays], inProgress: false },
+  ], next)
+  assert.deepEqual(history, [first, handEntry(next)])
+  assert.equal(recording(first.text)?.ranks.join(), '3,2,A')
+  assert.match(handHref('en', history[1]), /&seat=0$/)
+})
+
+test('hand history includes only plays already face up and the human draft', () => {
+  const s = session({ dealer: 0, handValue: 1, score: { 0: 2, 1: 4 },
+    current: [{ player: 1, visibility: 'up', card: card('5') }], remaining: [card('A'), card('Q'), card('7')] })
+  assert.equal(handEntry(s)?.text, '4x2 v4 pe![a q 7] : 5c')
+  assert.equal(recording(handEntry(s)!.text)?.steps[0].code, 12)
+})
+
+test('a first ace at eleven survives the Lab acceptance token', () => {
+  const s = session({ current: [{ player: 0, visibility: 'up', card: card('A') }], remaining: [card('2'), card('3')] })
+  assert.deepEqual(recording(handEntry(s)!.text)?.steps.map(step => step.code), [33, 6])
 })

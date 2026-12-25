@@ -13,6 +13,7 @@ export type ScorebookMatch = {
   opponent: ScorebookOpponent | null
   practice?: boolean
   drill?: Drill & { complete: boolean }
+  previousDeal?: string
   reviews?: PracticeHand[]
   opponentVersion: string | null
   botKind: SessionPayload['botKind']
@@ -28,6 +29,8 @@ export type ScorebookMatch = {
 
 export type ReplayPlay = { player: 0 | 1; visibility: 'up' | 'down'; card?: TurnupCard }
 export type Frame = {
+  // Lab notation contains only the player's abstract ranks and public actions.
+  study?: import('./hand-history.ts').HandEntry
   score: SessionPayload['publicView']['score']
   rounds: ReplayPlay[][]
   stake?: number
@@ -110,6 +113,7 @@ export function makeScorebookMatch(session: SessionPayload, source: ScorebookMat
   frameCount: number, previous?: ScorebookMatch, action?: SessionAction): ScorebookMatch {
   const { matchId, botKind, botProfile, humanPlayer, botPlayer, publicView } = session
   return {
+    ...(previous?.previousDeal && { previousDeal: previous.previousDeal }),
     ...(previous?.reviews && { reviews: previous.reviews }),
     version: 1, id: matchId, source, botKind, botProfile, humanPlayer, updatedAt, frameCount,
     opponent: scorebookOpponent(botKind),

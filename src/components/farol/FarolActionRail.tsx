@@ -6,7 +6,6 @@ import type { DecisionChoice } from '../../lib/live-decision'
 import type { LiveShortcutMap } from '../../lib/live-keyboard-shortcuts'
 import type { SessionAction } from '../../lib/session-api'
 import type { StakeFx } from '../../lib/live-stake-fx'
-import { FarolStudyButton, type FarolStudyButtonState } from './FarolStudyButton'
 import { Peg } from './Peg'
 import './FarolActionRail.css'
 
@@ -66,7 +65,6 @@ export function FarolActionRail({
   stakeFx,
   decisionSummary,
   decisionFxLabel,
-  studyButton,
   faceDownMode,
   onToggleFaceDown,
 }: {
@@ -86,7 +84,6 @@ export function FarolActionRail({
   stakeFx: StakeFx | null
   decisionSummary: string
   decisionFxLabel: string | null
-  studyButton?: FarolStudyButtonState | null
 }) {
   const t = useTranslations('Live.actions')
   const foldDisabled = disabled || !concedeHandAction
@@ -159,10 +156,7 @@ export function FarolActionRail({
               <span className="td-rail-slot-label">{t('fold')}</span>
             </button>
           )}
-          {!finished && !responses && studyButton && (
-            <div className="td-rail-sep td-rail-study-sep" />
-          )}
-          {studyButton && <FarolStudyButton className="td-rail-study" {...studyButton} />}
+
         </div>
       </div>
     </div>

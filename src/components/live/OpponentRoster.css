@@ -222,19 +222,17 @@
 }
 
 .home-menu button + button { border-top: 1px solid #80522f55; }
-.home-menu button:focus-visible { outline: 2px solid #842e1e; outline-offset: -4px; }
-.home-menu:not(:has(:focus-visible)) button:first-child, .home-menu button:focus-visible { color: #842e1e; }
-.home-menu:not(:has(:focus-visible)) button:first-child::before,
-.home-menu:not(:has(:focus-visible)) button:first-child::after,
-.home-menu button:focus-visible::before, .home-menu button:focus-visible::after {
-  content: "♦";
-  display: inline-block;
-  font-size: 16px;
-  margin: 0 18px;
-  vertical-align: middle;
+.home-menu button:focus-visible { outline: none; }
+.home-menu button:enabled:is(:hover, :active),
+.home-menu:not(:has(button:enabled:hover)) button:focus-visible {
+  color: #fff3d8;
+  background: #882f20;
 }
-.home-menu button:hover, .home-menu button:focus-visible { background: #93542c18; color: #842e1e; }
-.home-menu button:active { background: #93542c30; }
+.home-menu button:enabled:is(:hover, :active) small,
+.home-menu:not(:has(button:enabled:hover)) button:focus-visible small { color: inherit; }
+@media (forced-colors: active) {
+  .home-menu button:focus-visible { outline: 2px solid Highlight; }
+}
 .roster-links a { color: inherit; text-decoration: none; padding: 8px; }
 
 .roster-back {
@@ -275,10 +273,10 @@
 .resume-match img { mix-blend-mode: multiply; }
 .resume-match small { display: block; color: #624120; font: 600 13px/1.55 var(--ts-font-sans); }
 .resume-match:disabled { cursor: default; color: #715945; }
-.home-menu .resume-match:first-child { padding: 9px 0; border-bottom: 3px double #88552488; }
-.home-menu .resume-match:first-child::before, .home-menu .resume-match:first-child::after { display: none; }
-.home-menu .resume-match + button { border: none; }
-.has-resume .home-menu button:not(:first-child) { min-height: clamp(44px, 6.6dvh, 54px); font-size: 26px; }
+.home-menu .resume-match { padding: 7px 0; }
+.home-menu .resume-match + .resume-match { border-top: 1px solid #80522f55; }
+.home-menu:has(.resume-match + .resume-match) .resume-match { font-size: 22px; }
+.has-resume .home-menu button:not(.resume-match) { min-height: clamp(44px, 6.6dvh, 54px); font-size: 26px; }
 @media (height >= 690px) {
   .has-resume h1 { font-size: 110px; margin: 9px 0 25px; }
   .has-resume .home-fan { height: 126px; transform: scale(.84); transform-origin: top; }

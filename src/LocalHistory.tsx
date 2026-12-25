@@ -237,10 +237,10 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
   const coach = useTranslations('Live.coach')
   const [opened, setOpened] = useState<{ match: string; hand: string }>()
   const [deleting, setDeleting] = useState<string>()
-  const [active, setActive] = useState<string>()
+  const [active, setActive] = useState<(string | undefined)[]>([])
   const [matches, setMatches] = useState<ScorebookMatch[]>()
   const [error, setError] = useState(false)
-  const [origin, setOrigin] = useState<{ rival: ScorebookOpponent; mode?: 'learn' | 'solution'; drills?: boolean }>()
+  const [origin, setOrigin] = useState<{ rival: ScorebookOpponent; mode?: 'learn'; drills?: boolean }>()
   const [filter, setFilter] = useState<Filter>('all')
   const [section, setSection] = useState<Section>('matches')
   const [kind, setKind] = useState<Decision>()
@@ -253,7 +253,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
     const rival = scorebookOpponent(hash.get('rival'))
     const mode = hash.get('mode')
     if (rival) {
-      const source = rival === 'solver' && (mode === 'learn' || mode === 'solution') ? mode : undefined
+      const source = rival === 'solver' && mode === 'learn' ? mode : undefined
       const drills = source === 'learn' && hash.get('drill') === '1'
       setOrigin({ rival, mode: source, drills })
       setFilter(drills ? 'drills' : source === 'learn' ? 'practice' : rival)
@@ -292,7 +292,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
 
   useEffect(() => {
     const refresh = () => {
-      setActive(readRecentLiveMatch()?.matchId)
+      setActive([readRecentLiveMatch()?.matchId, readRecentLiveMatch(true)?.matchId])
       listScorebook().then(setMatches).catch(() => setError(true))
     }
     refresh()
@@ -340,7 +340,9 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
       await removeScorebookMatch(id)
       if (replayId === id) openReplay()
       clearStoredLastHandReview(id)
-      if (readRecentLiveMatch()?.matchId === id) clearRecentLiveMatch()
+      for (const learn of [false, true]) {
+        if (readRecentLiveMatch(learn)?.matchId === id) clearRecentLiveMatch(learn)
+      }
       setMatches(rows => rows?.filter(row => row.id !== id))
     } catch { setError(true) }
   }
@@ -437,13 +439,13 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
                   <div><h2>{label(match)}</h2><time dateTime={new Date(match.updatedAt).toISOString()}>{times.format(match.updatedAt)}{match.opponent === 'solver' && `   ${match.drill ? drill('drills') : match.practice ? roster('practiceRecord') : t.solverDetail}`}</time></div>
                 </div>
                 <div className={styles.matchSummary}>
-                  <div className={styles.matchResult} data-result={match.outcome ?? 'progress'}>{match.drill?.complete ? drill('doneDeal') : match.outcome ? t[match.outcome] : active === match.id ? t.progress : t.archived}</div>
+                  <div className={styles.matchResult} data-result={match.outcome ?? 'progress'}>{match.drill?.complete ? drill('doneDeal') : match.outcome ? t[match.outcome] : active.includes(match.id) ? t.progress : t.archived}</div>
                   <div className={styles.matchScore} aria-label={`${t.hero} ${match.score[0]}, ${label(match)} ${match.score[1]}`}>{match.score[0]} <span>–</span> {match.score[1]}</div>
                 </div>
                 {match.drill ? <div>{drill('vira')} {match.drill.vira} / {match.drill.dealer === 0 ? 'Pé' : 'Mão'}</div> :
                   <MatchTrace match={match} t={t} opponent={label(match)} open={at => openReplay(match.id, at)} />}
                 <div className={styles.matchActions}>
-                  {!match.outcome && active === match.id && <a href={`/${locale}?match=${encodeURIComponent(match.id)}`}>{t.resume}</a>}
+                  {!match.outcome && active.includes(match.id) && <a href={`/${locale}?match=${encodeURIComponent(match.id)}`}>{t.resume}</a>}
                   <button className={styles.watch} onClick={() => openReplay(match.id)} aria-label={t.replay}>
                     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M3 1.5 14 8 3 14.5Z"/></svg>
                     <span>{t.replay}</span>
@@ -470,7 +472,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
         changeReview(opened.match, { ...saved, decisions: saved.decisions.map(d => d.id === next.id ? next : d) })
       })} />}
     {replay && <ScorebookReplay initialIndex={initialIndex} key={replay.id} match={replay} locale={locale} opponent={label(replay)} t={t}
-      resumable={!replay.outcome && active === replay.id} onClose={() => openReplay()} />}
+      resumable={!replay.outcome && active.includes(replay.id)} onClose={() => openReplay()} />}
     {deleting && <PaperConfirmation
       title={t.confirm}
       action={t.remove}

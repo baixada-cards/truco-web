@@ -225,6 +225,7 @@ export type CreateBotSessionOptions = {
   learn?: boolean
   practiceOpening?: string
   drill?: Drill
+  previousDeal?: string
   humanPlayer?: 0 | 1
   startingDealer?: 0 | 1
   botKind?: BotKind
@@ -243,10 +244,10 @@ export function createStartRequestId() {
   return crypto.randomUUID()
 }
 
-async function hostedSession(path: string, init: RequestInitWithJson, action?: SessionAction, learn?: boolean, drill?: Drill) {
+async function hostedSession(path: string, init: RequestInitWithJson, action?: SessionAction, learn?: boolean, drill?: Drill, previousDeal?: string) {
   const session = await engineFetch<SessionPayload>(path, init)
   if (session.botKind === 'solver' && typeof indexedDB !== 'undefined') {
-    await recordHostedSnapshot(session, action, { started: path === '', practice: learn, drill }).catch(() => undefined)
+    await recordHostedSnapshot(session, action, { started: path === '', practice: learn, drill, previousDeal }).catch(() => undefined)
   }
   return session
 }
@@ -273,7 +274,7 @@ async function startBot(options: CreateBotSessionOptions) {
       requestId: options?.requestId,
       replaceMatchId: isLocalMatch(options?.replaceMatchId) ? undefined : options?.replaceMatchId,
     },
-  }, undefined, options.learn, options.drill)
+  }, undefined, options.learn, options.drill, options.previousDeal)
 }
 
 export type VillainSampling = 'pinned' | 'posterior' | 'prior'

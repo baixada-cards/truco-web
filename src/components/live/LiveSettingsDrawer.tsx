@@ -112,8 +112,7 @@ export function LiveSettingsDrawer({
   // Shortcuts
   shortcutCaptureAction,
   setShortcutCaptureAction,
-  // Study lab link (null when the lab is disabled or the spot has no solve)
-  studySpotText,
+  studyHref, unlock,
 }: {
   mainMenu: () => void
   closeUtilitySurface: () => void
@@ -155,9 +154,11 @@ export function LiveSettingsDrawer({
   switchBackToHeuristic: () => void
   shortcutCaptureAction: LiveShortcutAction | null
   setShortcutCaptureAction: Dispatch<SetStateAction<LiveShortcutAction | null>>
-  studySpotText: string | null
+  studyHref: string | null
+  unlock?: () => void
 }) {
   const locale = useLocale()
+  const handLog = useTranslations('Live.handLog')
   const tCommon = useTranslations('Common')
   const menu = useTranslations('Live.roster')
   const tSettings = useTranslations('Live.settings')
@@ -331,9 +332,11 @@ export function LiveSettingsDrawer({
               {tCommon('newMatch')}
             </button>
           </nav>
-          {studySpotText && (
+          {unlock && <button type="button" className="settings-study" title={handLog('hint')}
+            onClick={unlock}>{handLog('unlock')} →</button>}
+          {studyHref && (
             <a className="settings-study" data-testid="live-game-study-spot-link"
-              href={`/${locale}/lab/study?s=${encodeURIComponent(studySpotText)}`}
+              href={studyHref}
               target="_blank" rel="noreferrer">{tSettings('studySpot')} ↗</a>
           )}
         </>

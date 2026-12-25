@@ -1,6 +1,7 @@
 'use client'
 
 import { grade } from './lib/learn'
+import { RecordedHand } from './components/study/RecordedHand'
 import { HandVariations } from './components/study/HandVariations'
 import { PaperConfirmation } from './components/live/PaperConfirmation'
 import { useLocale, useTranslations } from 'next-intl'
@@ -430,6 +431,7 @@ export default function StudyLab({ manifestUrl, review }: {
   /** the hand-string field while it is being edited, and its last error */
   const [stringDraft, setStringDraft] = useState<string | null>(null)
   const [stringError, setStringError] = useState<string | null>(null)
+  const [recording, setRecording] = useState<string>()
   const [urlApplied, setUrlApplied] = useState(false)
 
   useEffect(() => {
@@ -504,7 +506,7 @@ export default function StudyLab({ manifestUrl, review }: {
    * and an active comparison target instead of downloading the whole manifest
    * eagerly on first visit. */
   useEffect(() => {
-    if (!manifest || !urlApplied) return
+    if (!manifest || !urlApplied || recording) return
     const wanted = [spotIdx, ...(view === 'diff' && diffIdx !== null ? [diffIdx] : [])]
     for (const idx of wanted) {
       const candidate = manifest.spots[idx]
@@ -523,7 +525,7 @@ export default function StudyLab({ manifestUrl, review }: {
           }))
         })
     }
-  }, [manifest, urlApplied, spotIdx, view, diffIdx, docs, manifestUrl, t, tt])
+  }, [manifest, urlApplied, recording, spotIdx, view, diffIdx, docs, manifestUrl, t, tt])
 
   // Older releases keep these measurements in a separate, potentially
   // very large file. Only fetch it on request when the row has no inline gap.
@@ -1254,7 +1256,7 @@ export default function StudyLab({ manifestUrl, review }: {
    * dropped with a note, while errors in explicitly typed sections abort
    * the whole apply (nothing changes).
    */
-  function applyStudyStringInput(input: string, file?: string) {
+  function applyStudyStringInput(input: string, file?: string, seat?: string | null) {
     if (!manifest) return
     try {
       const ast = parseStudyString(input)
@@ -1264,10 +1266,17 @@ export default function StudyLab({ manifestUrl, review }: {
       const targetViraRank =
         ast.viraRankLabel ??
         (viraRanks(tc).includes(displayViraRank) ? displayViraRank : viraRank(tc))
-      const idx = manifest.spots.findIndex((s) => {
+      const matches = manifest.spots.filter((s) => {
         const rs = spotRoleScores(s)
         return rs.mao === mao && rs.pe === pe && s.tc === tc && (!file || file === s.file)
       })
+      const fromGame = seat === '0' || seat === '1'
+      const selected = matches.find(s => String(s.dealer) === seat) ?? matches[0]
+      if (fromGame && !selected) {
+        setRecording(input)
+        return
+      }
+      const idx = manifest.spots.indexOf(selected)
       if (idx < 0) {
         throw new StudyStringError(
           t('notSolvedYetSpot', { mao, pe, vira: targetViraRank }),
@@ -1354,7 +1363,7 @@ export default function StudyLab({ manifestUrl, review }: {
     setUrlApplied(true)
     const params = new URLSearchParams(window.location.search)
     const s = review?.spot ?? params.get('s')
-    if (s) applyStudyStringInput(s, review?.file)
+    if (s) applyStudyStringInput(s, review?.file, review ? null : params.get('seat'))
     const b = review ? null : params.get('b')
     if (b) {
       // resolve card tokens under the vira the s-string lands on (the apply
@@ -1381,7 +1390,7 @@ export default function StudyLab({ manifestUrl, review }: {
   }, [manifest, urlApplied])
 
   useEffect(() => {
-    if (review || !serialized || !urlApplied || typeof window === 'undefined') return
+    if (review || recording || !serialized || !urlApplied || typeof window === 'undefined') return
     const b = spot
       ? formatBlockView(
           { split: blockSplit, mode: blockMode, single: singleBlock },
@@ -1390,8 +1399,10 @@ export default function StudyLab({ manifestUrl, review }: {
         )
       : null
     const query = `?s=${encodeURIComponent(serialized)}${b ? `&b=${encodeURIComponent(b)}` : ''}`
-    window.history.replaceState(null, '', `${window.location.pathname}${query}`)
-  }, [review, serialized, spot, displayViraRank, blockSplit, blockMode, singleBlock, urlApplied])
+    const seat = spot && (new URLSearchParams(window.location.search).has('seat') ||
+      (spot.score[0] === 11 && spot.score[1] === 11 && spot.dealer === 1)) ? '&seat=' + spot.dealer : ''
+    window.history.replaceState(null, '', `${window.location.pathname}${query}${seat}`)
+  }, [review, recording, serialized, spot, displayViraRank, blockSplit, blockMode, singleBlock, urlApplied])
 
   /** store a remaining-hand draft, re-inserting the cards already played.
    *  Acceptance is the gate: an edit no placement can reconcile with the
@@ -1905,6 +1916,7 @@ export default function StudyLab({ manifestUrl, review }: {
     if (!blocksInfo || !blocksInfo.visible.includes(blockMenuFor)) setBlockMenuFor(null)
   }, [blocksInfo, blockMenuFor])
 
+  if (recording) return <RecordedHand text={recording} />
   if (error) {
     return (
       <div className={styles.page} data-testid="study-lab-page">

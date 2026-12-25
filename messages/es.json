@@ -410,6 +410,23 @@
       "studyLab": "Estudiar las soluciones →",
       "studyLastHand": "Estudiar la última mano →"
     },
+    "handLog": {
+      "hands": "Manos",
+      "current": "Mano actual",
+      "number": "Mano {n}",
+      "open": "Abrir en el Lab",
+      "opening": "Reparto inicial",
+      "empty": "Aún no hay manos",
+      "unlock": "Continuar como partida",
+      "hint": "Conservas esta mano. El marcador y el reparto avanzarán normalmente.",
+      "uncharted": "Esta tabla aún no está publicada.",
+      "noMoves": "Aún no hay jugadas",
+      "vira": "Vira",
+      "accept": "Aceptar",
+      "fold": "Pasar",
+      "opponent": "Rival",
+      "offline": "Reconéctate para abrir el Lab."
+    },
     "study": {
       "button": "estudiar esta mano"
     },

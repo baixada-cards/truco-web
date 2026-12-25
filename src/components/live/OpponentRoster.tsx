@@ -21,6 +21,7 @@ import './OpponentRoster.css'
 
 export interface ResumeProps {
   recent: RecentLiveMatch | null
+  practiceSave?: RecentLiveMatch | null
   onResume: (id: string) => void
   online: boolean
 }
@@ -76,12 +77,12 @@ function practiceSetup(recent: RecentLiveMatch | null) {
   return { opening: recent?.practiceOpening ?? defaultOpening, vira: recent?.drill?.vira ?? '4', ranges }
 }
 
-export default function OpponentRoster({ chooseOpponent, recent, onResume, selected, choose: selectBot, arcadeRival, rememberRival, dealer, setDealer, start, disabled, online, study, status }: Props) {
+export default function OpponentRoster({ chooseOpponent, recent, practiceSave, onResume, selected, choose: selectBot, arcadeRival, rememberRival, dealer, setDealer, start, disabled, online, study, status }: Props) {
   const t = useTranslations('Live.roster')
   const bot = useTranslations('Bot')
   const settings = useTranslations('Live.settings')
   const d = useTranslations('Live.drill')
-  const [setup] = useState(() => practiceSetup(recent))
+  const [setup] = useState(() => practiceSetup(practiceSave ?? null))
   const [opening, setOpening] = useState(setup.opening)
   const [repeat, setRepeat] = useState(true)
   const [vira, setVira] = useState(setup.vira)
@@ -96,8 +97,8 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
   const locale = useLocale()
   const [summary, setSummary] = useState<ScorebookSummary>()
   const params = useSearchParams()
-  const [mode, setMode] = useState<'play' | 'solution' | 'learn' | null>(() =>
-    chooseOpponent ? 'play' : params.get('bot') === 'solver' ? 'solution' : null)
+  const [mode, setMode] = useState<'play' | 'learn' | null>(() =>
+    chooseOpponent || params.get('bot') === 'solver' ? 'play' : null)
   const choose = useCallback((id: ArcadeRival) => {
     rememberRival(id)
     selectBot(id)
@@ -115,10 +116,10 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
     const from = hash.get('mode')
     const rival = rivals.find(kind => kind === id)
     if (rival) {
-      if (rival === 'solver' && (from === 'learn' || from === 'solution')) {
+      if (rival === 'solver' && from === 'learn') {
         selectBot(rival)
         setMode(from)
-        if (from === 'learn') setRepeat(hash.get('drill') === '1')
+        setRepeat(hash.get('drill') === '1')
       } else {
         choose(rival)
         setMode('play')
@@ -172,7 +173,6 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
     window.addEventListener('keydown', back)
     return () => window.removeEventListener('keydown', back)
   }, [mode, editing])
-  const solved = mode !== 'play'
   const learning = mode === 'learn'
   const record = learning ? summary?.practice : summary?.opponents[selected]
   const locked = learning && repeat
@@ -182,7 +182,7 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
       sessionStorage.setItem(setupKey, JSON.stringify({ opening, vira, ranges }))
     } catch { /* In-memory settings still work. */ }
   }, [learning, opening, vira, ranges])
-  const historyHash = '#rival=' + selected + (solved ? '&mode=' + mode : '') + (locked ? '&drill=1' : '')
+  const historyHash = '#rival=' + selected + (learning ? '&mode=' + mode : '') + (locked ? '&drill=1' : '')
   const label = labelFor(selected)
   const openMode = (next: NonNullable<typeof mode>) => {
     selectBot(next === 'play' ? arcadeRival : 'solver')
@@ -190,7 +190,7 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
   }
 
   if (!mode) return (
-    <div className={recent ? 'truco-home has-resume' : 'truco-home'} data-testid="truco-home">
+    <div className={recent || practiceSave ? 'truco-home has-resume' : 'truco-home'} data-testid="truco-home">
       <LanguagePicker variant="launcher" />
       <div className="home-fan" aria-hidden="true">
         <FrenchCard rank={7} suit="copas" />
@@ -200,8 +200,8 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
       <h1 aria-label="Baixada Truco"><span>Baixada</span></h1>
       <nav className="home-menu ts-atlas-paper" aria-label={launcher('ariaLabel')}>
         <ResumeButton recent={recent} onResume={onResume} online={online} />
+        <ResumeButton recent={practiceSave ?? null} onResume={onResume} online={online} />
         <button type="button" aria-label={t('play')} data-testid="launcher-play" onClick={() => openMode('play')}>{t('play')}</button>
-        <button type="button" data-testid="live-game-launcher-bot-option-solver" onClick={() => openMode('solution')}>{t('solution')}</button>
         <button type="button" data-testid="launcher-learn" onClick={() => openMode('learn')}>{t('learn')}</button>
       </nav>
       <div className="roster-links">
@@ -223,7 +223,7 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
   return (
     <div className="mmc-slab ts-atlas-paper roster" data-testid="opponent-roster">
       <button type="button" className="roster-back" data-testid="launcher-back" onClick={() => setMode(null)}>← {t('menu')}</button>
-      <h1 className="roster-heading">{learning ? t('learn') : solved ? t('solution') : t('choose')}</h1>
+      <h1 className="roster-heading">{learning ? t('learn') : t('choose')}</h1>
       {learning ? (
         <label className="roster-opening">
           <strong aria-hidden="true">{t('opening')}</strong>
@@ -240,7 +240,7 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
             ))}
           </select>
         </label>
-      ) : solved ? <div className="roster-solution"><span>10 × 10</span><em>{label}</em></div> :
+      ) :
         <>
           <p className="rival-hint">{t('tapPortrait')}</p>
           <div className="rival-stage" onKeyDown={event => {
@@ -274,8 +274,8 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
           </div>
         </>}
       {!learning && <div className="roster-bio" aria-live="polite">
-        <strong>{solved ? t('online') : selected === 'solver' ? t('solution') : bot(`kind.${selected}.summary`)}</strong>
-        <p>{!solved && selected === 'solver' ? t('visitor') : bot(`kind.${selected}.description`)}</p>
+        <strong>{selected === 'solver' ? t('online') : bot(`kind.${selected}.summary`)}</strong>
+        <p>{selected === 'solver' ? t('visitor') : bot(`kind.${selected}.description`)}</p>
       </div>}
       {learning && <>
         <label className="roster-line drill-repeat">
@@ -315,7 +315,7 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
         </div> : <em>{t('none')}</em>}
         <span aria-hidden="true">›</span>
       </a>
-      {!solved && <div className="rival-strip">
+      {!learning && <div className="rival-strip">
         {edges.left && <button className="rival-edge" type="button" aria-label={t('previousRival')} onClick={() => scrollRow(-1)}>‹</button>}
         <div className="roster-players" ref={thumbs} role="group" aria-label={launcher('opponent')}>
           {rivals.map(kind => <button key={kind} type="button" aria-pressed={kind === selected}
@@ -326,12 +326,12 @@ export default function OpponentRoster({ chooseOpponent, recent, onResume, selec
         </div>
         {edges.right && <button className="rival-edge" type="button" aria-label={t('nextRival')} onClick={() => scrollRow(1)}>›</button>}
       </div>}
-      {solved && <div className="roster-start">
-        <button type="button" autoFocus data-menu-start="" className="paper-action" aria-label={learning ? t('practice') : launcher('startAria')} data-testid="live-game-launcher-start-button" disabled={disabled || solved !== (selected === 'solver')} onClick={() => void start(learning, learning ? opening : undefined, locked ? { vira, dealer: position, range } : undefined)}>
-          {learning ? t('practice') : launcher('start')}
+      {learning && <div className="roster-start">
+        <button type="button" autoFocus data-menu-start="" className="paper-action" aria-label={t('practice')} data-testid="live-game-launcher-start-button" disabled={disabled || selected !== 'solver'} onClick={() => void start(true, opening, locked ? { vira, dealer: position, range } : undefined)}>
+          {t('practice')}
         </button>
       </div>}
-      <div className="roster-status" data-testid="live-match-connection-note" role="status">{disabled || (solved && !locked) ? status : !solved && selected === 'solver' ? t('endgame') : null}</div>
+      <div className="roster-status" data-testid="live-match-connection-note" role="status">{disabled || (learning && !locked) ? status : !learning && selected === 'solver' ? t('endgame') : null}</div>
     </div>
   )
 

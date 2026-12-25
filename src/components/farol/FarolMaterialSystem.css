@@ -111,7 +111,12 @@
 
 .ft-root-rich-walnut .td-rail {
   background-color: var(--wood-0);
-  background-image: var(--walnut-rail-image);
+  background-image:
+    linear-gradient(180deg, rgba(20, 8, 3, .52), rgba(14, 6, 3, .68)),
+    url('/brand/rich-walnut.webp');
+  background-size: cover;
+  background-position: center 82%;
+  background-repeat: no-repeat;
 }
 
 .ft-root-rich-walnut .td-rail::before {

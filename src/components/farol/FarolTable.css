@@ -1121,12 +1121,10 @@
   transform: translate(-50%, 4px);
 }
 
-.ft-study-lens {
-  text-decoration: none;
-}
-
-.ft-study-lens::after {
-  content: attr(data-label);
+.ft-hands span { font-size: 14px; transform: translateY(-2px); }
+@media (width <= 410px) {
+  .ft-hands span { display: none; }
+  .ft-score-rail .ft-hands { font-size: 16px; }
 }
 
 .app-shell[data-compact-play="true"] .ft-score-rail .dm-dock-inset {
