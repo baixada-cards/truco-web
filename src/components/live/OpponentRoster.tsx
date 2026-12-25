@@ -26,7 +26,7 @@ export interface ResumeProps {
   online: boolean
 }
 
-export function ResumeButton({ recent, onResume, online }: ResumeProps) {
+export function ResumeButton({ recent, onResume, online, primary }: ResumeProps & { primary?: boolean }) {
   const t = useTranslations('Live.roster')
   const common = useTranslations('Common')
   const bot = useTranslations('Bot')
@@ -35,6 +35,7 @@ export function ResumeButton({ recent, onResume, online }: ResumeProps) {
   const offline = !online && !isLocalMatch(matchId)
   return (
     <button type="button" className="resume-match" data-testid="launcher-resume"
+      autoFocus={primary} data-menu-start={primary ? '' : undefined}
       disabled={offline} onClick={() => onResume(matchId)}>
       {isRival(botKind) && <img alt="" src={`/portraits/${botKind}.png`} width="58" height="58" />}
       <span>{learn ? t('resumeLearn') : t('resume')}
@@ -174,6 +175,9 @@ export default function OpponentRoster({ chooseOpponent, recent, practiceSave, o
     return () => window.removeEventListener('keydown', back)
   }, [mode, editing])
   const learning = mode === 'learn'
+  const saved = learning ? practiceSave ?? null : recent
+  const canResume = !!saved && (online || isLocalMatch(saved.matchId))
+  const startProps = { autoFocus: !canResume, 'data-menu-start': canResume ? undefined : '' }
   const record = learning ? summary?.practice : summary?.opponents[selected]
   const locked = learning && repeat
   useEffect(() => {
@@ -190,7 +194,7 @@ export default function OpponentRoster({ chooseOpponent, recent, practiceSave, o
   }
 
   if (!mode) return (
-    <div className={recent || practiceSave ? 'truco-home has-resume' : 'truco-home'} data-testid="truco-home">
+    <div className="truco-home" data-testid="truco-home">
       <LanguagePicker variant="launcher" />
       <div className="home-fan" aria-hidden="true">
         <FrenchCard rank={7} suit="copas" />
@@ -199,8 +203,6 @@ export default function OpponentRoster({ chooseOpponent, recent, practiceSave, o
       </div>
       <h1 aria-label="Baixada Truco"><span>Baixada</span></h1>
       <nav className="home-menu ts-atlas-paper" aria-label={launcher('ariaLabel')}>
-        <ResumeButton recent={recent} onResume={onResume} online={online} />
-        <ResumeButton recent={practiceSave ?? null} onResume={onResume} online={online} />
         <button type="button" aria-label={t('play')} data-testid="launcher-play" onClick={() => openMode('play')}>{t('play')}</button>
         <button type="button" data-testid="launcher-learn" onClick={() => openMode('learn')}>{t('learn')}</button>
       </nav>
@@ -223,7 +225,8 @@ export default function OpponentRoster({ chooseOpponent, recent, practiceSave, o
   return (
     <div className="mmc-slab ts-atlas-paper roster" data-testid="opponent-roster">
       <button type="button" className="roster-back" data-testid="launcher-back" onClick={() => setMode(null)}>← {t('menu')}</button>
-      <h1 className="roster-heading">{learning ? t('learn') : t('choose')}</h1>
+      <ResumeButton recent={saved} onResume={onResume} online={online} primary={canResume} />
+      <h1 className="roster-heading">{learning ? t(saved ? 'newPractice' : 'learn') : t('choose')}</h1>
       {learning ? (
         <label className="roster-opening">
           <strong aria-hidden="true">{t('opening')}</strong>
@@ -265,7 +268,7 @@ export default function OpponentRoster({ chooseOpponent, recent, practiceSave, o
             if (event.detail && swipe.current === null) event.stopPropagation()
           }}>
             <button type="button" aria-label={t('previousRival')} disabled={index <= 0} onClick={() => move(-1)}>‹</button>
-            <button type="button" autoFocus data-menu-start="" className="rival-hero" aria-label={launcher('startAria')}
+            <button type="button" {...startProps} className="rival-hero" aria-label={launcher('startAria')}
               data-testid="live-game-launcher-start-button" disabled={disabled} onClick={() => void start(false)}>
               <img src={`/portraits/${selected}.png`} alt="" draggable={false} width="180" height="180" />
               <span>{label}</span>
@@ -327,7 +330,7 @@ export default function OpponentRoster({ chooseOpponent, recent, practiceSave, o
         {edges.right && <button className="rival-edge" type="button" aria-label={t('nextRival')} onClick={() => scrollRow(1)}>›</button>}
       </div>}
       {learning && <div className="roster-start">
-        <button type="button" autoFocus data-menu-start="" className="paper-action" aria-label={t('practice')} data-testid="live-game-launcher-start-button" disabled={disabled || selected !== 'solver'} onClick={() => void start(true, opening, locked ? { vira, dealer: position, range } : undefined)}>
+        <button type="button" {...startProps} className="paper-action" aria-label={t('practice')} data-testid="live-game-launcher-start-button" disabled={disabled || selected !== 'solver'} onClick={() => void start(true, opening, locked ? { vira, dealer: position, range } : undefined)}>
           {t('practice')}
         </button>
       </div>}

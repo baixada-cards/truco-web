@@ -89,7 +89,8 @@ start has a request ID. Retrying that start with the same cookie and ID
 recovers the existing match while the server still holds it.
 
 Each browser profile can keep one Play match and one Practice session.
-Main menu leaves both saved. A successful confirmed start replaces only the
+Returning to the title keeps both saves. Open Play or Practice to resume
+that mode from the top of its menu. A confirmed start replaces only the
 save in the selected mode. Vega is available in the Play roster. Games started
 from Study use the Play slot. A pre-existing Practice save is copied into its
 own slot before Play can replace the legacy entry. Both slots use localStorage
