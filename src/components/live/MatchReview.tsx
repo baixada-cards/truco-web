@@ -59,12 +59,7 @@ function Summary({report}:{report:Report}) {
   const locale=useLocale()
   const [reading,read]=useState<'luck'|'adjusted'>()
   const note=useId()
-  const {hands,adjusted,luck}=report
-  const won=hands.at(-1)!.after===1
-  const direction=tone(adjusted)
-  const verdict=direction==='neutral'?'balanced'
-    : direction==='loss'?(luck<adjusted?'against':'lost')
-    : !won?'gained':luck>adjusted?'favored':luck<-.05?'despite':'gained'
+  const {hands}=report
   return <div className={styles.reading} onKeyDown={e=>{
     if(reading && e.key==='Escape') {
       e.preventDefault()
@@ -72,13 +67,12 @@ function Summary({report}:{report:Report}) {
       read(undefined)
     }
   }}>
-    <div className={styles.verdict}>{t(verdict)}</div>
     <div className={styles.metrics}>
-      {(['luck','adjusted'] as const).map(key=>
+      {(['adjusted','luck'] as const).map(key=>
         <button key={key} type="button" aria-expanded={reading===key} aria-controls={note}
           onClick={()=>read(reading===key?undefined:key)}>
           <span>{t(key)}</span>
-          <strong data-tone={tone(report[key])}>{pp(report[key],locale)}</strong>
+          <strong data-tone={key==='adjusted'?tone(report.adjusted):undefined}>{pp(report[key],locale)}</strong>
         </button>)}
     </div>
     <div id={note} className={styles.note} hidden={!reading} role="status">
@@ -163,8 +157,8 @@ function Review({report,close}:{report:Report;close:()=>void}) {
       <div className={styles.sequence}>
         {(['before','dealt','after'] as const).map(k=><span key={k}>{t(k)} <b>{pct(hand[k],locale)}</b></span>)}
       </div>
-      <div>{t('luck')} <b data-tone={tone(hand.dealt-hand.before)}>{pp(hand.dealt-hand.before,locale)}</b></div>
       <div>{t('adjusted')} <b data-tone={tone(hand.after-hand.dealt)}>{pp(hand.after-hand.dealt,locale)}</b></div>
+      <div>{t('luck')} <b>{pp(hand.dealt-hand.before,locale)}</b></div>
       <details className={styles.breakdown}>
         <summary>{t('decisions')}</summary>
         {hands.length>1 && <>

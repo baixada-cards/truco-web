@@ -399,9 +399,6 @@
       "luck": "Card luck",
       "adjusted": "Adjusted result",
       "cost": "Hand decision cost",
-      "favored": "The cards were kind to you.",
-      "against": "The cards went against you.",
-      "despite": "You won against the cards.",
       "move": "Move {n}",
       "own": "An earlier play of yours left the reference strategy.",
       "opponent": "The opponent’s actions no longer fit any hand in the reference strategy.",
@@ -436,14 +433,11 @@
       "perMove": "Cost per graded move",
       "costHint": "Estimates only cover graded moves. Missing grades can skew the average.",
       "calculation": "Calculation and decision cost",
-      "gained": "You gained ground in play.",
-      "lost": "You lost ground in play.",
       "trend": "Win chance after each hand",
       "start": "Start",
       "finish": "Finish",
       "luckNote": "Each deal changes your chance of winning. We add those swings in percentage points (pp), so card luck can exceed 100 pp.",
-      "adjustedNote": "Your win chance went from {start} to {end} ({change}). Subtract card luck to see the combined effect of both players’ moves.",
-      "balanced": "Play broke even."
+      "adjustedNote": "Your win chance went from {start} to {end} ({change}). Subtract card luck to see the combined effect of both players’ moves."
     },
     "result": {
       "practiceComplete": "Practice complete",

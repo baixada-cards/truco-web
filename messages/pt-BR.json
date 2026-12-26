@@ -399,9 +399,6 @@
       "luck": "Sorte",
       "adjusted": "Saldo ajustado",
       "cost": "Custo na mão",
-      "favored": "As cartas te favoreceram.",
-      "against": "As cartas vieram contra você.",
-      "despite": "Você venceu mesmo com as cartas contra.",
       "move": "Jogada {n}",
       "own": "Uma jogada sua anterior saiu da estratégia de referência.",
       "opponent": "As jogadas do adversário já não correspondem a nenhuma mão da estratégia de referência.",
@@ -436,14 +433,11 @@
       "perMove": "Custo por jogada avaliada",
       "costHint": "A média considera apenas as jogadas avaliadas. As que ficaram de fora podem distorcer o resultado.",
       "calculation": "Cálculo e custo das decisões",
-      "gained": "Você ganhou terreno no jogo.",
-      "lost": "Você perdeu terreno no jogo.",
       "trend": "Chance de vitória após cada mão",
       "start": "Início",
       "finish": "Fim",
       "luckNote": "Cada distribuição muda sua chance de vencer. Somamos as variações em pontos percentuais (pp), então a sorte pode passar de 100 pp.",
-      "adjustedNote": "Sua chance de vencer foi de {start} para {end} ({change}). Descontando a sorte, sobra o efeito das jogadas dos dois.",
-      "balanced": "O jogo ficou equilibrado."
+      "adjustedNote": "Sua chance de vencer foi de {start} para {end} ({change}). Descontando a sorte, sobra o efeito das jogadas dos dois."
     },
     "result": {
       "practiceComplete": "Treino concluído",

@@ -5,15 +5,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-.verdict {
-  margin: 10px auto 4px;
-  font: italic 500 clamp(19px, 2.9dvh, 25px)/1.12 var(--ts-font-serif);
-  text-wrap: balance;
-}
 .metrics {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-top: 6px;
+  margin-top: 12px;
 }
 .reading .metrics button {
   padding: 4px 0;
