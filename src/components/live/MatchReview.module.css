@@ -6,19 +6,49 @@
 }
 
 .verdict {
-  margin: 10px auto;
-  font: italic 500 clamp(20px, 3dvh, 26px)/1.12 var(--ts-font-serif);
+  margin: 10px auto 4px;
+  font: italic 500 clamp(19px, 2.9dvh, 25px)/1.12 var(--ts-font-serif);
+  text-wrap: balance;
 }
-
 .metrics {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  margin: 10px 0 2px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 6px;
 }
-
-.metrics div + div { border-left: 1px solid #70472155; }
-.metrics dt { font-size: clamp(10px, 2.7vw, 12px); color: #64431f; }
-.metrics dd { margin: 2px 0; font: 600 clamp(16px, 4.6vw, 22px)/1.1 var(--ts-font-serif); }
+.reading .metrics button {
+  padding: 4px 0;
+  min-height: 48px;
+  min-width: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+  color: #603c1c;
+  font: 500 clamp(11px, 2.7vw, 13px)/1.25 var(--ts-font-sans);
+  text-align: center;
+}
+.reading .metrics button + button { border-left: 1px solid #70472155; }
+.metrics span { text-decoration: underline dotted #88623f; text-underline-offset: 3px; }
+.metrics strong { display: block; margin-top: 5px; font: 600 clamp(18px, 4.6vw, 24px)/1.1 var(--ts-font-serif); }
+.reading .metrics button:enabled:is(:hover,:focus-visible), .reading .metrics button[aria-expanded="true"] {
+  background: #87532112;
+  color: #442613;
+}
+.reading .metrics button:focus-visible { outline: 2px solid #842e1e; outline-offset: -2px; }
+.reading .metrics button[aria-expanded="true"] span { text-decoration-style: solid; }
+.reading [data-tone="gain"], .detail [data-tone="gain"] { color: #205742; }
+.reading [data-tone="loss"], .detail [data-tone="loss"] { color: #932e20; }
+.note {
+  padding: 10px 12px;
+  color: #50331e;
+  background: #87532112;
+  font: 500 13px/1.45 var(--ts-font-sans);
+  text-align: left;
+  transform-origin: top;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .note:not([hidden]) { animation: unfold .14s ease-out; }
+}
 
 .open, .sheet button, .sheet a {
   background: none;
@@ -76,15 +106,34 @@
 .sheet h2 { font: italic 500 30px/1.15 var(--ts-font-serif); margin: 0; }
 .sheet small, .summary small, .rate small { font-size: 12px; color: #69482a; }
 .chart { margin-top: 14px; border-top: 1px solid #78432055; padding-top: 10px; }
-.plot { position: relative; margin: 12px 4px 34px 40px; height: clamp(70px, 14dvh, 130px); }
+.plot { position: relative; margin: 14px 6px 32px 44px; height: clamp(70px, 14dvh, 130px); }
 .plot svg { width: 100%; height: 100%; overflow: visible; background: #70472108; }
 .plot > span { position: absolute; right: calc(100% + 6px); font-size: 11px; transform: translateY(-50%); }
 .plot > span:nth-of-type(1) { top: 0; }
 .plot > span:nth-of-type(2) { top: 50%; }
 .plot > span:nth-of-type(3) { top: 100%; }
-.legend { display: flex; justify-content: center; gap: 14px; font-size: 12px; }
-.legend span::before { content: ''; display: inline-block; width: 14px; margin: 0 5px 3px 0; border-top: 3px solid #986120; }
-.legend span + span::before { border-color: #23574b; }
+.plot i {
+  position: absolute;
+  transform: translate(-50%, 50%);
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  background: #f6ead3;
+  border: 2px solid #23574b;
+  border-radius: 50%;
+}
+.plot i[data-selected="true"] {
+  width: 12px;
+  height: 12px;
+  background: #8c3221;
+  border-color: #f6ead3;
+  box-shadow: 0 0 0 1px #8c3221;
+}
+.axis { position: absolute; inset: calc(100% + 7px) 0 auto; color: #705032; font-size: 12px; }
+.axis span, .axis b { position: absolute; white-space: nowrap; }
+.axis span:first-child { left: 0; }
+.axis span:last-child { right: 0; }
+.axis b { color: #842e1e; transform: translateX(-50%); }
 .pick { margin: 10px 0 6px; border-block: 1px solid #78432055; font: 600 21px/1.1 var(--ts-font-serif); }
 .detail div { margin-bottom: 4px; }
 .holding { font: 500 20px/1.3 var(--ts-font-serif); }
@@ -110,13 +159,11 @@
 .rate details p b { color: var(--ink); }
 p.absent { text-align: center; font-size: 13px; }
 
-.targets { position: absolute; inset: 0 0 -24px; display: flex; }
-.targets > span { position: absolute; bottom: 0; right: calc(100% + 4px); font-size: 11px; line-height: 24px; }
-.sheet .targets button { flex: 1; min-width: 0; padding: 0; position: relative; font-size: 12px; color: #684728; }
-.targets button span { position: absolute; inset: auto 0 0; line-height: 24px; white-space: nowrap; }
-.sheet .targets button[aria-pressed="true"] span { background: #88552413; color: #842e1e; font-weight: 700; }
+.targets { position: absolute; inset: -6px 0; }
+.sheet .targets button:last-child { margin-right: -6px; }
+.sheet .targets button { position: absolute; inset-block: 0; min-width: 0; padding: 0; }
 .sheet .targets button:enabled:is(:hover,:focus-visible) { background: #70472119; color: #842e1e; }
-.sheet .targets button:enabled:focus-visible { outline: 2px solid #842e1e; }
+.sheet .targets button:enabled:focus-visible { outline: 2px solid #842e1e; outline-offset: -2px; }
 .chart + .detail { border-top: 1px solid #78432055; padding-top: 10px; margin-top: 10px; }
 
 .reason { text-align: left; margin: 8px 0; font-size: 13px; color: #654020; }

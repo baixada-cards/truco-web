@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { finishAnalysis } from '../../lib/offline-store'
 import { handRanks } from '../../lib/hand-history'
@@ -49,18 +49,43 @@ export function AdjustedRate({sample,total}:{sample:OpponentSummary['adjusted'];
   </section>
 }
 
+function tone(value:number) {
+  if(Math.abs(value)<.00005) return 'neutral'
+  return value>0?'gain':'loss'
+}
+
 function Summary({report}:{report:Report}) {
   const t=useTranslations('Live.analysis')
   const locale=useLocale()
+  const [reading,read]=useState<'luck'|'adjusted'>()
+  const note=useId()
   const {hands,adjusted,luck}=report
-  const verdict=luck>.05?'favored':luck<-.05?(hands.at(-1)!.after===1?'despite':'against'):'even'
-  return <>
+  const won=hands.at(-1)!.after===1
+  const direction=tone(adjusted)
+  const verdict=direction==='neutral'?'balanced'
+    : direction==='loss'?(luck<adjusted?'against':'lost')
+    : !won?'gained':luck>adjusted?'favored':luck<-.05?'despite':'gained'
+  return <div className={styles.reading} onKeyDown={e=>{
+    if(reading && e.key==='Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      read(undefined)
+    }
+  }}>
     <div className={styles.verdict}>{t(verdict)}</div>
-    <dl className={styles.metrics}>
-      <div><dt>{t('luck')}</dt><dd>{pp(luck,locale)}</dd></div>
-      <div><dt>{t('adjusted')}</dt><dd>{pp(adjusted,locale)}</dd></div>
-    </dl>
-  </>
+    <div className={styles.metrics}>
+      {(['luck','adjusted'] as const).map(key=>
+        <button key={key} type="button" aria-expanded={reading===key} aria-controls={note}
+          onClick={()=>read(reading===key?undefined:key)}>
+          <span>{t(key)}</span>
+          <strong data-tone={tone(report[key])}>{pp(report[key],locale)}</strong>
+        </button>)}
+    </div>
+    <div id={note} className={styles.note} hidden={!reading} role="status">
+      {reading==='luck' && t('luckNote')}
+      {reading==='adjusted' && t('adjustedNote',{start:pct(hands[0].before,locale),end:pct(hands.at(-1)!.after,locale),change:pp(hands.at(-1)!.after-hands[0].before,locale)})}
+    </div>
+  </div>
 }
 
 function Review({report,close}:{report:Report;close:()=>void}) {
@@ -88,42 +113,42 @@ function Review({report,close}:{report:Report;close:()=>void}) {
   const link=process.env.NEXT_PUBLIC_STUDY_LAB_LINKS==='true' ||
     (process.env.NEXT_PUBLIC_STUDY_LAB_LINKS===undefined && process.env.NODE_ENV!=='production')
   const query=new URLSearchParams({s:hand.spot,seat:String(hand.dealer)})
-  const step=100/hands.length
-  const compact=hands.length>4
-  const stride=Math.ceil(hands.length/10)
+  // The horizontal scale counts hands, regardless of how many plays each took.
+  // A one-hand match can show all three observations without mixing scales.
+  const single=hands.length===1
+  const values=single?[hand.before,hand.dealt,hand.after]:[hands[0].before,...hands.map(h=>h.after)]
+  const step=100/(values.length-1)
+  const selected=single?1:index+1
+  const x=selected*step
+  const heading=t(single?'heading':'trend')
   return <dialog ref={ref} className={styles.sheet+' ts-atlas-paper'} aria-label={t('review')}
     onClick={e=>{e.stopPropagation();if(e.target===e.currentTarget)close()}}
     onKeyDown={e=>e.stopPropagation()} onCancel={e=>{e.preventDefault();e.stopPropagation();close()}}>
     <header><h2>{t('review')}</h2><button type="button" aria-label={common('close')} onClick={close}>×</button></header>
     <Summary report={report}/>
-    <section className={styles.chart} aria-label={t('heading')}>
-      <strong>{t('heading')}</strong>
+    <section className={styles.chart} aria-label={heading}>
+      <strong>{heading}</strong>
       <div className={styles.plot}>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          <rect x={index*step} width={step} height="100" fill="#88552413"/>
           <path d="M0 50H100" stroke="#76543175" strokeDasharray="3 3" vectorEffect="non-scaling-stroke"/>
-          {hands.map((h,i)=><g key={i}>
-            {i>0 && <path d={`M${i*step} 0V100`} stroke="#70472133" vectorEffect="non-scaling-stroke"/>}
-            <path d={`M${i*step} ${100-h.before*100} L${(i+.5)*step} ${100-h.dealt*100}`}
-              stroke="#986120" strokeWidth="2.5" vectorEffect="non-scaling-stroke"/>
-            <path d={`M${(i+.5)*step} ${100-h.dealt*100} L${(i+1)*step} ${100-h.after*100}`}
-              stroke="#23574b" strokeWidth="2.5" vectorEffect="non-scaling-stroke"/>
-          </g>)}
+          <path d={`M${x} ${100-values[selected]*100}V100`} stroke="#842e1e85" strokeDasharray="2 2" vectorEffect="non-scaling-stroke"/>
+          <polyline points={values.map((value,i)=>`${i*step},${100-value*100}`).join(' ')}
+            fill="none" stroke="#23574b" strokeLinejoin="round" strokeWidth="2.5" vectorEffect="non-scaling-stroke"/>
         </svg>
-        <div className={styles.targets}>
-          {compact && <span aria-hidden="true">{t('deals')}</span>}
-          {hands.map((_,i)=>{
-            const label=log('number',{n:i+1})
-            const visible=!compact || i===index || (i%stride===0 && Math.abs(index-i)>=stride)
-            return <button type="button" key={i} aria-label={label} aria-pressed={i===index}
-              onClick={()=>select(i)}>
-              {visible && <span>{compact?i+1:label}</span>}
-            </button>
-          })}
-        </div>
+        {values.map((value,i)=><i key={i} data-selected={i===selected} aria-hidden="true"
+          style={{left:i*step+'%',bottom:value*100+'%'}}/>)}
+        {!single && <div className={styles.targets}>
+          {hands.map((h,i)=><button key={i} type="button" aria-label={log('number',{n:i+1})}
+            aria-description={pct(h.after,locale)} aria-pressed={i===index}
+            style={{left:i?(i+.5)*step+'%':0,right:i===hands.length-1?0:(hands.length-i-1.5)*step+'%'}} onClick={()=>select(i)}/>)}
+        </div>}
         <span>100%</span><span>50%</span><span>0%</span>
+        <div className={styles.axis}>
+          {x>=25 && <span>{t('start')}</span>}
+          <b style={{left:'clamp(26px, '+x+'%, 100% - 26px)'}}>{single?t('dealt'):log('number',{n:index+1})}</b>
+          {x<=75 && <span>{t('finish')}</span>}
+        </div>
       </div>
-      <div className={styles.legend}><span>{t('dealPhase')}</span><span>{t('playPhase')}</span></div>
     </section>
     {hands.length>1 && <div className={styles.pick}>
       <button type="button" aria-label={t('previous')} disabled={!index} onClick={()=>select(index-1)}>←</button>
@@ -138,8 +163,8 @@ function Review({report,close}:{report:Report;close:()=>void}) {
       <div className={styles.sequence}>
         {(['before','dealt','after'] as const).map(k=><span key={k}>{t(k)} <b>{pct(hand[k],locale)}</b></span>)}
       </div>
-      <div>{t('luck')} <b>{pp(hand.dealt-hand.before,locale)}</b></div>
-      <div>{t('adjusted')} <b>{pp(hand.after-hand.dealt,locale)}</b></div>
+      <div>{t('luck')} <b data-tone={tone(hand.dealt-hand.before)}>{pp(hand.dealt-hand.before,locale)}</b></div>
+      <div>{t('adjusted')} <b data-tone={tone(hand.after-hand.dealt)}>{pp(hand.after-hand.dealt,locale)}</b></div>
       <details className={styles.breakdown}>
         <summary>{t('decisions')}</summary>
         {hands.length>1 && <>

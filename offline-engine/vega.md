@@ -98,8 +98,10 @@ the terminal result. Card luck sums D − B. Adjusted gain is final result
 minus starting equity minus accumulated luck. These differences are measured
 in percentage points. They are unbounded across hands. Adjusted win rate
 subtracts mean luck from the raw win rate on the same complete sample.
-The chart groups the deal and play segments by hand. Each hand starts at
-B, moves to D at the midpoint and ends at E. The Full games filter includes
+The chart starts at B and plots E once per hand. The selected hand shows
+B, D and E below the chart. For a single hand the plot includes D between
+the start and finish. Both summary values expand in place. Their signs
+describe the direction of the change. The Full games filter includes
 local Vega matches. Practice, drills and legacy hosted Vega challenges stay
 separate from that sample. The Statistics detail divides total estimated
 cost by the number of graded moves across analyzed matches. A match with
