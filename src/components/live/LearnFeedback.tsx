@@ -139,13 +139,13 @@ export function PracticeSlip({ item, seen }: { item: Decision; seen: { current: 
         { opacity: 1 }, { opacity: 1, offset: .9 }, { opacity: 0 },
       ] : [
         { transform: pose(0, -12, -7, .92), opacity: 0 },
-        { transform: pose(0, 2, -2, 1.02), opacity: 1, offset: .07 },
+        { transform: pose(0, 2, -2, 1.02), opacity: 1, offset: .045 },
         { transform: rest, opacity: 1, offset: .12 },
         { transform: rest, opacity: 1, offset: .77, easing: 'ease-in' },
         { transform: pose(dx * .48, dy * .6 - 16, 4, .94), opacity: 1, offset: .88, easing: 'ease-out' },
         { transform: pose(dx, dy, 1, entry ? .72 : .4), opacity: 0, offset: 1 },
       ]
-      const timing = { duration: reduced ? 1600 : 2100, delay: reduced ? 0 : 140 }
+      const timing = { duration: reduced ? 1600 : 2100, delay: reduced ? 0 : 30 }
       slip.animate(frames, timing)
       if (entry && !reduced) arrival = entry.animate([{ opacity: 0 }, { opacity: 0, offset: .88 }, { opacity: 1 }],
         { ...timing, fill: 'backwards' })
@@ -185,24 +185,24 @@ function Comparison({ item }: { item: Decision }) {
     if (c === 32) return t('fold')
     if (c === 33) return t('accept_eleven')
     if (c === 34) return t('fold_eleven')
-    return t('raise')
+    return t('raise')+' '+[3,6,9,12][c-27]
   }
   return <>
     <div className={styles.context}>
       <span>{t('turnup')} <b>{point.vira}</b></span>
       {point.history.length > 0 && <span>{t('line')} <b>{point.history.map(name).join(' → ')}</b></span>}
     </div>
-    {evidence && typeof item.analysis === 'object' && <>
+    {evidence && (typeof item.analysis === 'object' || ['rare','even','outside','offPath'].includes(item.analysis)) && <>
       <table className={styles.comparison}>
         <thead><tr><th>{t('choice')}</th><th>{t('frequencyHead')}</th><th>{t('winHead')}</th></tr></thead>
         <tbody>{[...evidence.row.actions].sort((a, b) => b.p - a.p || b.q - a.q).map(a =>
           <tr key={a.c} aria-current={item.code === a.c ? 'true' : undefined}>
             <th scope="row">{name(a.c)} {item.code === a.c && <small>{t('you')}</small>}</th>
-            <td><span className={styles.frequency}>
+            <td>{evidence.row.own_reach === 0 ? '—' : <span className={styles.frequency}>
               <span aria-hidden="true"><i style={{ width: a.p * 100 + '%' }} /></span>
               {a.p > 0 && a.p < .001 ? '<' + pct.format(.001) :
                 a.p < 1 && a.p > .999 ? '>' + pct.format(.999) : pct.format(a.p)}
-            </span></td>
+            </span>}</td>
             <td>{pct.format((a.q + 1) / 2)}</td>
           </tr>)}</tbody>
       </table>
@@ -215,6 +215,7 @@ function DecisionView({ item, manifestUrl, retry }: {
   item: Decision; manifestUrl: string; retry: (item: Decision) => void
 }) {
   const text = useDecisionText(item)
+  const locale = useLocale()
   const [revision, setRevision] = useState(0)
   const [explore, setExplore] = useState(false)
   const [online, setOnline] = useState(() => navigator.onLine)
@@ -249,10 +250,17 @@ function DecisionView({ item, manifestUrl, retry }: {
       </span>}
     </div>
     <p>{text.detail}</p>
+    {item.referenceFrequency !== undefined && <p>
+      <strong>{t('reference')}</strong>{' '}{text.name}{' '}
+      {item.referenceFrequency>0 && item.referenceFrequency<.0001 ? '<0.01%' :
+        item.referenceFrequency<1 && item.referenceFrequency>.9999 ? '>99.99%' :
+        item.referenceFrequency.toLocaleString(locale, {style:'percent',maximumFractionDigits:2})}
+    </p>}
+    {item.translation && <p>{t(`translation.${item.translation}`)} {t('referenceLimit')}</p>}
     <Comparison item={item} />
     {item.analysis === 'unavailable' && item.packetRelease === practiceRelease &&
       <button type="button" onClick={() => retry(item)}>{t('retry')}</button>}
-    {item.spot && item.code !== undefined && typeof item.analysis === 'object' &&
+    {item.spot && item.code !== undefined &&
       (online ? <button type="button" onClick={() => setExplore(true)}>{t('explore')} →</button>
         : <p className={styles.legend}>{t('reconnect')}</p>)}
   </section>
@@ -281,4 +289,46 @@ export function LearnReview({ decisions, manifestUrl, close, retry, archived }: 
     </header>
     <DecisionView retry={retry} key={selected.id} item={selected} manifestUrl={manifestUrl} />
   </dialog>
+}
+
+export function OffPath({exit,vira,tc,revisit}:{
+  exit:import('../../lib/vega/analysis').Departure
+  vira:string
+  tc:number
+  revisit:()=>void
+}) {
+  const t=useTranslations('Live.coach')
+  const labels=classLabels(tc,vira)
+  const c=exit.code
+  const move=c<13?labels[c]:c<26?t('hidden',{card:labels[c-13]}):c===26?'↓':
+    c<=30?t('raise')+' '+[3,6,9,12][c-27]:t(c===33?'accept_eleven':'accept_raise')
+  const ref = useRef<HTMLDivElement>(null)
+  const [open,setOpen] = useState(false)
+  useEffect(() => {
+    const tab = ref.current!
+    const outside = (event: PointerEvent) => {
+      if (!tab.contains(event.target as Node)) setOpen(false)
+    }
+    const dismiss = (event: KeyboardEvent) => {
+      if (tab.dataset.offPath === 'open' && event.key === 'Escape' && !document.querySelector('dialog[open]')) {
+        event.preventDefault()
+        event.stopPropagation()
+        setOpen(false)
+        tab.querySelector('button')?.focus()
+      }
+    }
+    window.addEventListener('pointerdown', outside)
+    window.addEventListener('keydown', dismiss, true)
+    return () => {
+      window.removeEventListener('pointerdown', outside)
+      window.removeEventListener('keydown', dismiss, true)
+    }
+  }, [])
+  return <div ref={ref} className={styles.bookmark} data-off-path={open?'open':'closed'}>
+    <button type="button" aria-expanded={open} onClick={()=>setOpen(!open)}>{t('offPath')}</button>
+    <div className={styles.fold} aria-hidden={!open}>
+      <p>{t(exit.counter?'counterExit':exit.by==='player'?'playerExit':'opponentExit',{n:exit.at+1,move})}</p>
+      <button type="button" tabIndex={open?0:-1} onClick={()=>{setOpen(false);revisit()}}>{t('revisit')} →</button>
+    </div>
+  </div>
 }

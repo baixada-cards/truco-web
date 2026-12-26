@@ -4,6 +4,7 @@
 // discard prevents reconstruction, callers may explicitly request the deal.
 
 import type { SessionPayload } from './session-api.ts'
+import { serializeStudyString } from './study-string.ts'
 import { viraChoices } from './study-data.ts'
 
 const RANK_LADDER = ['4', '5', '6', '7', 'Q', 'J', 'K', 'A', '2', '3'] as const
@@ -63,6 +64,14 @@ export function buildStudySpotString(session: SessionPayload, openingOnly = fals
   const viraRank = st.turnup.rank
   const eleven = (mao === 11) !== (pe === 11)
 
+  const observed = session.observation
+  if (observed && !openingOnly && observed.line.every(c=>c<35)) {
+    const tc = observed.tc
+    const text = serializeStudyString({ mao,pe,tc,viraRankLabel:viraRank,ctx:{score:[st.score[0],st.score[1]],dealer},
+      drafts:[{role:session.humanPlayer===dealer?'pé':'mão',slots:[...observed.cards].sort((a,b)=>b-a),pinned:true}],
+      line:observed.line })
+    return { ok:true,text,mao,pe,viraRank }
+  }
   // resolved raises are not reconstructable from client state (net stake only)
   const baseStake = mao === 11 || pe === 11 ? 3 : 1
   const resolvedRaise = st.pending_raise

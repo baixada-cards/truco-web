@@ -116,7 +116,10 @@ import { LiveSessionFailureNote } from './components/live/LiveSessionFailureNote
 import { useRouter } from './i18n/navigation'
 
 import './components/live/LiveArena.css'
-import { LearnFeedback, LearnReview, LastDecision, PracticeSlip } from './components/live/LearnFeedback'
+import { EditPractice } from './components/live/PracticeSetup'
+import { fromLab, type Setup } from './lib/vega/setup'
+import { localVega } from './lib/vega/assets'
+import { OffPath, LearnFeedback, LearnReview, LastDecision, PracticeSlip } from './components/live/LearnFeedback'
 import coachStyles from './components/live/LearnFeedback.module.css'
 import type { Drill } from './lib/practice-drill'
 import { useLearn } from './lib/use-learn.ts'
@@ -1234,18 +1237,20 @@ export default function LiveGame() {
   const tLearn = useTranslations('Live.roster')
   const coach = useTranslations('Live.coach')
   const [reviewing, setReviewing] = useState(false)
-  const { active: learning, start: startLearning, review, retry: retryPractice, decisions, nextHand: clearDecisions } = useLearn(session, STUDY_MANIFEST_URL)
+  const { active: learning, departure, start: startLearning, review, retry: retryPractice, decisions, nextHand: clearDecisions } = useLearn(session, STUDY_MANIFEST_URL)
   const lastSlip = useRef(0)
   const drill = !learning ? undefined : recentPractice && recentPractice.matchId === session?.matchId
     ? recentPractice.drill : activeDrill
   const drillEnded = Boolean(drill && !session?.publicView.hand_in_progress)
   const lastDecision = learning ? decisions.at(-1) : undefined
   const handGraded = Boolean(lastDecision && !session?.publicView.hand_in_progress)
+  const [editingSpot,setEditingSpot]=useState<Setup>()
   const [handsOpen, setHandsOpen] = useState(false)
   // Whether the engine service has solver policy artifacts mounted; gates the
   // solved-strategy opponent option in the launcher.
   useEffect(() => {
     if (!isBrowserOnline || !getInitialBrowserOnline()) return
+    if (localVega) { setSolverAvailability('available'); return }
     setSolverAvailability('loading')
     let cancelled = false
     const controller = new AbortController()
@@ -1570,7 +1575,7 @@ export default function LiveGame() {
   const solverSelectionIssue = selectedBotKind === 'solver' && !solverAvailable
     ? tBot(solverAvailability === 'loading' ? 'provider.solverChecking' : 'provider.solverUnavailable')
     : null
-  const localSelection = isLocalOpponent(selectedBotKind) && offlineShellState !== 'hosted'
+  const localSelection = selectedBotKind !== 'solver' && isLocalOpponent(selectedBotKind) && offlineShellState !== 'hosted'
   const offlineSelectionIssue = !isBrowserOnline && !localSelection
     ? tConnection(offlineShellState === 'hosted' ? 'browserUnsupported' : 'onlineOnly') : null
   const matchStartBlocked = Boolean(offlineSelectionIssue || llmSelectionIssue || solverSelectionIssue)
@@ -3624,7 +3629,8 @@ export default function LiveGame() {
   ])
 
   const startNewGame = useCallback(async (dealerChoice: DealerChoice = 'random', replaceMatchId?: string, learn = learning && selectedBotKind === 'solver', opening = practiceOpeningRef.current, nextDrill?: Drill) => {
-    if (actionLockRef.current || matchStartBlocked) return
+    if (actionLockRef.current || (learn ? !isBrowserOnline || !solverAvailable : matchStartBlocked)) return
+    const kind = learn ? 'solver' : selectedBotKind
     await submitStartMatch({
       learn,
       practiceOpening: learn ? opening : undefined,
@@ -3633,12 +3639,12 @@ export default function LiveGame() {
       replaceMatchId,
       humanPlayer: 0,
       startingDealer: nextDrill ? nextDrill.dealer : dealerChoice === 'random' ? undefined : dealerChoice,
-      botKind: selectedBotKind,
+      botKind: kind,
       botProfile: selectedBotProfile,
-      botModel: isLlmBotKind(selectedBotKind) ? selectedBotModel || undefined : undefined,
-      apiKey: isLlmBotKind(selectedBotKind) ? selectedApiKey.trim() || undefined : undefined,
+      botModel: isLlmBotKind(kind) ? selectedBotModel || undefined : undefined,
+      apiKey: isLlmBotKind(kind) ? selectedApiKey.trim() || undefined : undefined,
     })
-  }, [actionLockRef, matchStartBlocked, selectedApiKey, selectedBotKind, selectedBotModel, selectedBotProfile, learning, submitStartMatch])
+  }, [actionLockRef, isBrowserOnline, solverAvailable, matchStartBlocked, selectedApiKey, selectedBotKind, selectedBotModel, selectedBotProfile, learning, submitStartMatch])
 
   const requestStartNewGame = useCallback((
     dealerChoice: DealerChoice = newMatchDealerChoice,
@@ -3734,7 +3740,7 @@ export default function LiveGame() {
 
   // A canceled change can leave a different opponent selected in the picker.
   const rematchKind = session?.botKind ?? selectedBotKind
-  const rematchBlocked = (!isBrowserOnline && !(isLocalOpponent(rematchKind) && offlineShellState !== 'hosted'))
+  const rematchBlocked = (!isBrowserOnline && !(rematchKind !== 'solver' && isLocalOpponent(rematchKind) && offlineShellState !== 'hosted'))
     || (rematchKind === 'solver' && !solverAvailable)
     || (isLlmBotKind(rematchKind) && rematchKind === selectedBotKind && Boolean(llmSelectionIssue))
   const requestRematch = (dealer: DealerChoice) => {
@@ -4028,14 +4034,14 @@ export default function LiveGame() {
 
   useEffect(() => {
     if (!session || remoteMatchOffline || sessionFailure || pendingNewMatchRequest || isPending || isAutoStartingHand || isHandEndSequenceRunning || isResolvedRoundPreviewActive) return undefined
-    if (handsOpen || drillEnded || handGraded || session.publicView.winner != null || session.publicView.hand_in_progress) return undefined
+    if (editingSpot || handsOpen || drillEnded || handGraded || session.publicView.winner != null || session.publicView.hand_in_progress) return undefined
 
     const timeoutId = window.setTimeout(() => {
       void continueMatch()
     }, autoStartDelayMs)
 
     return () => { window.clearTimeout(timeoutId) }
-  }, [handsOpen, drillEnded, handGraded, autoStartDelayMs, continueMatch, isAutoStartingHand, isHandEndSequenceRunning, isPending, isResolvedRoundPreviewActive, pendingNewMatchRequest, remoteMatchOffline, session, sessionFailure])
+  }, [editingSpot, handsOpen, drillEnded, handGraded, autoStartDelayMs, continueMatch, isAutoStartingHand, isHandEndSequenceRunning, isPending, isResolvedRoundPreviewActive, pendingNewMatchRequest, remoteMatchOffline, session, sessionFailure])
 
   useEffect(() => {
     return () => {
@@ -4772,7 +4778,7 @@ export default function LiveGame() {
     settingsDrawerOpen,
     strengthGuideAvailable,
     gameShortcutsBlocked: Boolean(
-      reviewing || handsOpen ||
+      Boolean(editingSpot) || reviewing || handsOpen ||
       !session ||
       sessionFailure ||
       pendingNewMatchRequest ||
@@ -4818,6 +4824,16 @@ export default function LiveGame() {
       presentSessionFailure(error, { retryAction: 'refresh-match', retryMatchId: session.matchId })
     }
   } : undefined
+  const editSpot = (before?:number) => {
+    const here = currentHand && fromLab(currentHand.text)
+    const setup = here ?? {score:practiceOpeningRef.current??'10x10',repeat:true,
+      drill:drill??{dealer:1 as const,vira:'4',range:'? ? ?'}}
+    if (before!==undefined && setup.drill.history) {
+      setup.drill.history=setup.drill.history.split(' ').filter(a=>a!=='/').slice(0,before).join(' ')
+    } else if (drill) setup.drill={...drill}
+    setHandsOpen(false)
+    setEditingSpot(setup)
+  }
   const showPractice = (lastDecision || drillEnded) && !settingsDrawerOpen && !strengthGuideOpen && !showLauncherOverlay &&
     !sessionFailure && !pendingNewMatchRequest && displayedMatchCompleteWinner == null
 
@@ -4844,7 +4860,14 @@ export default function LiveGame() {
                 </button>}
             </div>
           )}
-        {handsOpen && session && <HandHistory session={session} online={isBrowserOnline} unlock={unlock}
+        {editingSpot && <EditPractice initial={editingSpot} close={()=>setEditingSpot(undefined)}
+          apply={({score,drill,repeat})=>{
+            setEditingSpot(undefined)
+            setPendingNewMatchRequest({dealerChoice:drill.dealer,learn:true,practiceOpening:score,drill:repeat?drill:undefined})
+          }}/>}
+        {departure && session?.observation && session.publicView.hand_in_progress && !readingBlocked && currentHand &&
+          <OffPath exit={departure} vira={currentHand.vira} tc={session.observation.tc} revisit={()=>editSpot(departure.at)}/>}
+        {handsOpen && session && <HandHistory edit={localVega && learning?()=>editSpot():undefined} session={session} online={isBrowserOnline} unlock={unlock}
           close={() => setHandsOpen(false)} />}
         {reviewing && handGraded && (
           <LearnReview decisions={decisions} retry={retryPractice} manifestUrl={STUDY_MANIFEST_URL} close={() => setReviewing(false)} />

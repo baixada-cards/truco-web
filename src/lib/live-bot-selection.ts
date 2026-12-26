@@ -1,3 +1,4 @@
+import { localVega } from './vega/assets.ts'
 import type { Persona, BotKind, BotProfile, LlmBotKind, LlmProviderCatalog } from './session-api'
 
 // ---------------------------------------------------------------------------
@@ -18,7 +19,6 @@ export function isPersona(kind: BotKind | null | undefined): kind is Persona {
   return PERSONAS.some(id => id === kind)
 }
 
-// Vega has a portrait like the local rivals, but always plays on the server.
 export function isRival(kind: BotKind | null | undefined): kind is Persona | 'solver' {
   return kind === 'solver' || isPersona(kind)
 }
@@ -41,14 +41,14 @@ export const heuristicBotKinds: Extract<BotKind, 'random' | 'simple' | 'heuristi
 ]
 
 export function isLocalOpponent(botKind: BotKind) {
-  return isPersona(botKind) || botKind === 'random' || botKind === 'heuristic'
+  return (botKind === 'solver' && localVega) || isPersona(botKind) || botKind === 'random' || botKind === 'heuristic'
 }
 
 // OpenRouter leads: it is the shared-key path that reaches every model
 // (incl. Grok and the Chinese labs) and supports bring-your-own-key.
 export const llmBotKinds: LlmBotKind[] = ['openrouter', 'openai', 'anthropic']
 
-// Keep saved Helena games readable without offering new ones. Vega uses the hosted solver.
+// Keep saved Helena games readable without offering new ones.
 export const ARCADE_RIVALS = ['simple', 'zeca', 'solver', 'bento', 'lucia'] as const satisfies readonly (Persona | 'solver')[]
 export type ArcadeRival = typeof ARCADE_RIVALS[number]
 export const BOT_KIND_OPTIONS: BotKind[] = [...ARCADE_RIVALS]

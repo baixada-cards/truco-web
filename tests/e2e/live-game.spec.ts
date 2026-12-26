@@ -3502,7 +3502,7 @@ test('fast mode offers a keyboard rematch as soon as the result is ready', async
   expect(delay).toBeLessThan(1000)
   const rematch = overlay.getByRole('button', { name: 'Rematch' })
   await expect(rematch).toBeFocused()
-  await expect(rematch.locator('kbd')).toBeVisible()
+  await expect(overlay.locator('kbd')).toHaveCount(0)
   await expect(overlay.locator('.op-glint')).toBeVisible()
   expect(await page.locator('.ft-portrait').evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0)
   await expect(overlay).toHaveAccessibleDescription('Final score you 9, Dante 12')
@@ -3580,7 +3580,7 @@ test('Tab and Space reach the scorebook without playing through the result', asy
   await page.goto('/pt-BR?match=' + result.matchId)
   const overlay = page.getByTestId('match-complete-overlay')
   await expect(overlay.getByRole('button', { name: 'Revanche' })).toBeFocused()
-  await expect(overlay.locator('.result-keys')).toBeInViewport({ ratio: 1 })
+  await expect(overlay.locator('.paper-links')).toBeInViewport({ ratio: 1 })
   await page.screenshot({ path: info.outputPath('result-pt.png'), animations: 'disabled' })
   for (let i = 0; i < 3; i++) await page.keyboard.press('Tab')
   await expect(overlay.locator('a[href="/pt-BR/history"]')).toBeFocused()
@@ -7831,7 +7831,8 @@ test('finished match shows the opponent from the completed deal', async ({ page 
   for (const [width, height] of [[390, 844], [1280, 820]]) {
     await page.setViewportSize({ width, height })
     await expect(overlay.getByRole('link', { name: 'Scorebook' })).toBeInViewport()
-    await expect(overlay.locator('kbd:visible')).toHaveCount(width === 390 ? 0 : 6)
+    await expect(overlay.locator('kbd:visible')).toHaveCount(0)
+    await expect(overlay.getByRole('button', { name: /Rematch/i })).toBeInViewport()
     await page.screenshot({ animations: 'disabled', path: info.outputPath(`result-${width}.png`) })
   }
   await overlay.getByRole('button', { name: /main menu/i }).click()

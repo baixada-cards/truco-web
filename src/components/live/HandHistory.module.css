@@ -1,4 +1,5 @@
 .sheet {
+  box-sizing: border-box;
   position: fixed;
   inset: 0;
   width: min(540px, 94vw);
@@ -20,8 +21,7 @@
 .list { overflow-y: auto; overscroll-behavior: contain; }
 .sheet a, .sheet footer { border-top: 1px solid #74421c54; }
 .sheet a { color: inherit; padding: 15px 0; text-decoration: none; }
-.sheet a:hover { background: #97562510; }
-.sheet a:focus-visible { outline-offset: -2px; }
+.sheet footer button { width: 100%; }
 .sheet small, .sheet p { display: block; margin-top: 5px; font: 500 12px/1.4 var(--ts-font-sans); color: #664626; }
 .sheet strong { font-weight: 600; }
 .open { font: 600 14px/1.2 var(--ts-font-sans); color: #842e1e; text-align: right; }

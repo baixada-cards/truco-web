@@ -190,7 +190,6 @@
   box-shadow: 0 4px 12px #2f1c0f40;
 }
 .watch:hover, .matchActions a:hover, .menu summary:hover { background: #b89b6f29; }
-.menu button:hover { background: #efdec0; }
 @media (max-width: 920px) {
   .matchEntry { grid-template-columns: 1.2fr .85fr 1fr 132px; }
   .matchSummary { align-items: start; flex-direction: column; gap: 2px; }

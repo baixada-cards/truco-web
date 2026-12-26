@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type ReactNode, type SyntheticEvent } from 'react'
 
+import './live/PaperMenu.css'
 import { navigateGameMenu } from '../lib/game-navigation'
 
 // Let card and stake handlers run first, including inside React portals.

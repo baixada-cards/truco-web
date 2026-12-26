@@ -214,6 +214,7 @@ test('Learn uses the original hand, hides opponent discards and maps scores by r
   const before = position(snapshot)!
   assert.deepEqual(before.history, [33, 13, 26])
   assert.equal(reviewSpot(before), undefined)
+  assert.match(reviewSpot(before, true)!, /\?\*$/)
   assert.deepEqual(before.hand, [12, 8, 0])
   snapshot.state.current_hand!.state.completed_rounds[0].plays[1].card = card('A')
   assert.deepEqual(position(snapshot), before)

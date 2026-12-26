@@ -482,6 +482,18 @@
             "description": "Check that site storage is allowed and there is space on this device. Then reload your last saved position."
           }
         },
+        "VEGA_DATA_UNAVAILABLE": {
+          "default": {
+            "title": "Could not load Vega",
+            "description": "Check your connection and try again. Your saved hands are unchanged."
+          }
+        },
+        "VEGA_VERSION_CHANGED": {
+          "default": {
+            "title": "Vega has changed",
+            "description": "This hand needs a different strategy version. Your save is unchanged. Return to the menu to start a new hand."
+          }
+        },
         "LOCAL_ENGINE_UNAVAILABLE": {
           "default": {
             "title": "Local engine unavailable",
@@ -633,7 +645,36 @@
       "foot": "strongest to weakest"
     },
     "drill": {
-      "repeat": "Repeat this spot",
+      "score": "Starting score",
+      "yourScore": "Your starting score",
+      "vegaScore": "Vega’s starting score",
+      "after": "After each hand",
+      "fixed": "Repeat setup",
+      "continue": "Continue match",
+      "handHistory": "Hand history",
+      "beginning": "From the start",
+      "moves": "{n, plural, one {# move} other {# moves}}",
+      "editMoves": "Check moves",
+      "past": "Previous practice hands",
+      "instruction": "Add the moves leading up to the position you want to play.",
+      "trick": "Trick {n}",
+      "cards": "Pick moves",
+      "example": "Use r to raise, a to call and / between tricks.",
+      "yourMove": "What did you play?",
+      "vegaMove": "What did Vega play?",
+      "repeat": "Keep the same setup each hand",
+      "drills": "Practice hands",
+      "deals": "{n, plural, one {# hand} other {# hands}}",
+      "invalidLine": "Choose moves that fit the cards and leave the hand in play.",
+      "history": "Plays so far",
+      "scripted": "If this line leaves Vega without a strategy, Vega calls raises and plays the highest card.",
+      "undo": "Undo",
+      "edit": "Set up practice",
+      "down": "Face down",
+      "lab": "Open in Lab",
+      "practiceHere": "Practice here",
+      "labName": "Study Lab",
+      "other": "Vega",
       "vira": "Vira",
       "manilha": "Manilha",
       "position": "Your position",
@@ -641,8 +682,6 @@
       "deal": "Pé (deal)",
       "hands": "Starting hands",
       "all": "All hands",
-      "drills": "Drills",
-      "deals": "{n, plural, one {# deal} other {# deals}}",
       "completed": "Deals",
       "rated": "Rated plays",
       "costly": "Plays with a cost",
@@ -664,6 +703,35 @@
       "done": "Done"
     },
     "coach": {
+      "rare": "Rare",
+      "rareDetail": "The strategy plays this less than 0.25% of the time. Its small weight alone cannot tell us why.",
+      "offPath": "Off path",
+      "translated": "Reference only",
+      "translatedDetail": "Reach is unknown for this hand history.",
+      "reference": "Reconstructed play",
+      "referenceLimit": "These frequencies give no opponent range, equity estimate or recommendation.",
+      "counterExit": "Move {n}. The strategy never answers immediately with {move}. A later raise is a separate decision.",
+      "translation": {
+        "counter": "The strategy answers an immediate reraise by considering the cards it would play before a delayed raise.",
+        "cap": "The earlier stake already wins the match for the raiser. The response uses the play after a call at that stake.",
+        "earlierOffer": "The strategy treats this raise as coming just before the card that won the second trick.",
+        "cardOrder": "Both cards are now visible. The comparison uses the cheaper winning card first.",
+        "hiddenLead": "The face-down lead loses to any face-up reply here.",
+        "rejoined": "The same cards and stake occur if the reraises come later."
+      },
+      "offPathDetail": "The strategy does not reach this position.",
+      "playerExit": "Move {n}. With your cards the strategy never plays {move} here.",
+      "opponentExit": "Move {n}. After {move}, no hand Vega could hold fits the strategy so far.",
+      "policy": "On plan",
+      "policyDetail": "The strategy plays this move. No cost estimate is available.",
+      "strategyMix": "In the mix",
+      "strategyMixDetail": "The strategy uses several moves here. No cost estimate is available.",
+      "outside": "Outside mix",
+      "outsideDetail": "The strategy does not play this move. Its cost is unknown.",
+      "even": "Level",
+      "evenDetail": "No measurable loss against this policy.",
+      "change": "Change spot",
+      "revisit": "Revisit move",
       "repeat": "Deal again",
       "reconnect": "Reconnect to explore this position in the Lab.",
       "scorebook": "Scorebook",
@@ -930,6 +998,8 @@
       "qualityUnavailable": "Quality data unavailable",
       "mastheadKicker": "Baixada · Study",
       "mastheadTitle": "Solution charts",
+      "catalogCount": "{count} score and turn-up combinations",
+      "noValues": "No comparable win estimates at this decision. You can still step back or try the position in Practice.",
       "noChartBody": "The export has no chart at this decision — the equilibrium never reaches it, or the branch is still solving. Step back along the hand to keep reading.",
       "noChartHere": "No chart here — step back along the hand to keep reading.",
       "noChartTitle": "No chart for this branch",

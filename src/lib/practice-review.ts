@@ -9,7 +9,9 @@ export type Decision = {
   action: SessionAction['type']
   card?: string
   trick: number
-  analysis: Estimate | 'missing' | 'pending' | 'forced' | 'uncertain' | 'unavailable'
+  analysis: Estimate | 'rare' | 'translated' | 'offPath' | 'policy' | 'strategyMix' | 'outside' | 'even' | 'missing' | 'pending' | 'forced' | 'uncertain' | 'unavailable'
+  referenceFrequency?: number
+  translation?: import('./vega/reader.mjs').Translation
   spot?: string
   code?: number
   point?: Position

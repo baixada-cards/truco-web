@@ -1,3 +1,6 @@
+import { assessment, departure, type Departure } from './vega/analysis.ts'
+import { move as policyMove } from './vega/table.ts'
+import { loadPolicy, release, type Policy } from './vega/assets.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SessionAction, SessionPayload } from './session-api.ts'
 import type { ChartNode } from './study-data.ts'
@@ -30,6 +33,20 @@ export function useLearn(session: SessionPayload | null, manifestUrl: string) {
   })
   const [decisions, setDecisions] = useState<Decision[]>([])
   const active = session?.botKind === 'solver' && session.matchId === match
+  const ready = useRef<{ observation: SessionPayload['observation']; policy: Policy; exit?: Departure } | null>(null)
+  const [exit,setExit] = useState<{observation: SessionPayload['observation']; value?: Departure}>()
+  useEffect(() => {
+    const observation = session?.observation
+    if (!active || !observation || !session?.publicView.hand_in_progress) return
+    let alive = true
+    void loadPolicy(observation).then(policy => {
+      if (!alive) return
+      const value = departure(observation,policy)
+      ready.current = { observation, policy, exit: value }
+      if (value) setExit({ observation, value })
+    }).catch(() => { if (alive) setExit(undefined) })
+    return () => { alive = false }
+  }, [session,active])
   const seq = useRef(0)
   const raise = useRef<{ key: string; at: number } | null>(null)
   const cache = useRef<{ key: string; data: Promise<WindowData | null> } | null>(null)
@@ -55,7 +72,7 @@ export function useLearn(session: SessionPayload | null, manifestUrl: string) {
     const state = before.state.current_hand?.state
     const key = JSON.stringify([before.matchId, state?.score, state?.dealer])
     const point = position(before, raise.current?.key === key ? raise.current.at : undefined)
-    if (!point || !inChartWindow(point)) return
+    if (before.observation || !point || !inChartWindow(point)) return
     const pageKey = JSON.stringify([key, point])
     if (page.current?.key !== pageKey) {
       const entry = { key: pageKey, compact: false, data: Promise.resolve<Evidence | null>(null) }
@@ -142,6 +159,27 @@ export function useLearn(session: SessionPayload | null, manifestUrl: string) {
       if (hand.current === group) setDecisions([...items])
       if (group.closed) void savePracticeHand(session.matchId, group.record).catch(() => undefined)
     }
+    if (session.observation && code !== undefined && !forced) {
+      const point = position(session)
+      const item: Decision = { ...move, code, point, spot: point && reviewSpot(point, true), analysis: 'pending' }
+      const observation = session.observation
+      // The policy is already warm at deal. Publish once in the same
+      // React update as the engine's acceptance, never before the move.
+      if (ready.current?.observation === observation) {
+        const { policy, exit } = ready.current
+        try {
+          publish(assessment(item, policy(observation.line.map(policyMove), true), release!, exit))
+        } catch { publish({ ...item, analysis: 'unavailable' }) }
+        return
+      }
+      publish(item)
+      void loadPolicy(observation).then(policy => {
+        const exit = departure(observation, policy)
+        publish(assessment(item, policy(observation.line.map(policyMove), true), release!, exit))
+      })
+        .catch(() => publish({ ...item, analysis: 'unavailable' }))
+      return
+    }
     if (forced || !entry || code === undefined) {
       publish({ ...move, analysis: forced ? 'forced' : 'missing' })
       return
@@ -162,5 +200,5 @@ export function useLearn(session: SessionPayload | null, manifestUrl: string) {
     page.current = null
     hand.current = null
   }, [])
-  return { active, start, review, retry, decisions, nextHand }
+  return { active, start, review, retry, decisions, nextHand, departure: exit && exit.observation === session?.observation ? exit.value : undefined }
 }

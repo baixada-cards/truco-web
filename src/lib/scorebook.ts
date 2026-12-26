@@ -102,7 +102,7 @@ function tableFrame(session: SessionPayload, action: SessionAction | undefined, 
 export function localFrame(session: SessionPayload, action?: SessionAction): Frame {
   // Only the final snapshot can disclose face-down plays. A player can
   // still resume an unfinished hand from the Scorebook.
-  const frame = tableFrame(session, action, session.publicView.hand_in_progress === false)
+  const frame = tableFrame(session, action, !session.observation && session.publicView.hand_in_progress === false)
   if (session.playerView.player === session.humanPlayer) {
     frame.remaining = session.playerView.hand?.hand.map(({ rank, suit }) => ({ rank, suit }))
   }

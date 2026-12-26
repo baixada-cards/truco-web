@@ -384,6 +384,7 @@ export function resolveHistory(
     }
     // a card play — auto-accept the mão de onze when the string skips it
     if (eleven && line.length === 0) line.push(33)
+    if (token === '?*') { line.push(26); continue }
     const faceDown = token.endsWith('*')
     const cls = resolveCard(faceDown ? token.slice(0, -1) : token, tc, viraRankLabel)
     if (!faceDown) {
@@ -443,6 +444,7 @@ export function serializeStudyString(state: {
       else if (code === 32 || code === 34) tokens.push('f')
       else if (code >= 27 && code <= 30)
         tokens.push(code === 27 ? 'r' : `r${[3, 6, 9, 12][code - 27]}`)
+      else if (code === 26) tokens.push('?*')
       else if (code >= 13 && code <= 25)
         tokens.push(`${cardToken(code - 13, state.tc, state.viraRankLabel)}*`)
       else tokens.push(cardToken(code, state.tc, state.viraRankLabel))

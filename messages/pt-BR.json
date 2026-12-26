@@ -482,6 +482,18 @@
             "description": "Permita o armazenamento do site e verifique o espaço livre no dispositivo. Depois recarregue a última posição salva."
           }
         },
+        "VEGA_DATA_UNAVAILABLE": {
+          "default": {
+            "title": "Não foi possível carregar Vega",
+            "description": "Verifique a conexão e tente de novo. Suas mãos salvas continuam intactas."
+          }
+        },
+        "VEGA_VERSION_CHANGED": {
+          "default": {
+            "title": "Vega mudou",
+            "description": "Esta mão precisa de outra versão da estratégia. Sua partida continua salva. Volte ao menu para começar outra mão."
+          }
+        },
         "LOCAL_ENGINE_UNAVAILABLE": {
           "default": {
             "title": "Motor local indisponível",
@@ -633,7 +645,36 @@
       "foot": "do mais forte para o mais fraco"
     },
     "drill": {
-      "repeat": "Repetir posição",
+      "score": "Placar inicial",
+      "yourScore": "Seus pontos iniciais",
+      "vegaScore": "Pontos iniciais de Vega",
+      "after": "Após cada mão",
+      "fixed": "Repetir configuração",
+      "continue": "Seguir partida",
+      "handHistory": "Histórico da mão",
+      "beginning": "Desde o início",
+      "moves": "{n, plural, one {# jogada} other {# jogadas}}",
+      "editMoves": "Conferir jogadas",
+      "past": "Mãos de treino anteriores",
+      "instruction": "Adicione as jogadas até chegar à posição que quer treinar.",
+      "trick": "Rodada {n}",
+      "cards": "Escolher jogadas",
+      "example": "Use r para aumentar, a para aceitar e / entre rodadas.",
+      "yourMove": "O que você jogou?",
+      "vegaMove": "O que Vega jogou?",
+      "repeat": "Manter os ajustes a cada mão",
+      "drills": "Mãos de treino",
+      "deals": "{n, plural, one {# mão} other {# mãos}}",
+      "invalidLine": "Escolha jogadas compatíveis com as cartas sem terminar a mão.",
+      "history": "Jogadas até aqui",
+      "scripted": "Se a sequência deixar Vega sem estratégia, Vega aceita aumentos e joga a carta mais alta.",
+      "undo": "Desfazer",
+      "edit": "Configurar treino",
+      "down": "Coberta",
+      "lab": "Abrir no laboratório",
+      "practiceHere": "Treinar aqui",
+      "labName": "Laboratório",
+      "other": "Vega",
       "vira": "Vira",
       "manilha": "Manilha",
       "position": "Sua posição",
@@ -641,8 +682,6 @@
       "deal": "Pé (distribui)",
       "hands": "Mãos iniciais",
       "all": "Todas as mãos",
-      "drills": "Exercícios",
-      "deals": "{n, plural, one {# mão} other {# mãos}}",
       "completed": "Mãos",
       "rated": "Lances avaliados",
       "costly": "Lances com custo",
@@ -664,6 +703,35 @@
       "done": "Pronto"
     },
     "coach": {
+      "rare": "Rara",
+      "rareDetail": "A estratégia usa essa jogada em menos de 0,25% das vezes. Só a frequência não explica o motivo.",
+      "offPath": "Fora da linha",
+      "translated": "Só referência",
+      "translatedDetail": "Não sabemos se a estratégia chega a esta posição.",
+      "reference": "Jogadas reconstruídas",
+      "referenceLimit": "As frequências não indicam as mãos do adversário, o valor da jogada ou o que fazer.",
+      "counterExit": "Jogada {n}. A estratégia nunca responde de imediato com {move}.",
+      "translation": {
+        "counter": "Para responder a um aumento imediato, a estratégia considera as cartas que jogaria antes de um aumento posterior.",
+        "cap": "A aposta anterior já vale a partida para quem aumentou. A resposta segue a linha em que essa aposta foi aceita.",
+        "earlierOffer": "A estratégia considera o aumento logo antes da carta que ganhou a segunda rodada.",
+        "cardOrder": "As duas cartas já estão à vista. A comparação usa primeiro a menor carta que ganharia a rodada.",
+        "hiddenLead": "Aqui qualquer resposta aberta ganha da saída coberta.",
+        "rejoined": "As mesmas cartas e a mesma aposta aparecem se os aumentos vierem mais tarde."
+      },
+      "offPathDetail": "A estratégia não chega a esta posição.",
+      "playerExit": "Jogada {n}. Com suas cartas, a estratégia nunca joga {move} aqui.",
+      "opponentExit": "Jogada {n}. Após {move}, nenhuma mão possível de Vega segue a estratégia até aqui.",
+      "policy": "Conforme o plano",
+      "policyDetail": "A estratégia faz essa jogada. Não há estimativa de custo.",
+      "strategyMix": "Na mistura",
+      "strategyMixDetail": "A estratégia usa várias jogadas aqui. Não há estimativa de custo.",
+      "outside": "Fora da mistura",
+      "outsideDetail": "A estratégia não faz essa jogada. O custo é desconhecido.",
+      "even": "Sem perda",
+      "evenDetail": "Sem perda mensurável contra esta estratégia.",
+      "change": "Mudar situação",
+      "revisit": "Rever jogada",
       "repeat": "Dar de novo",
       "reconnect": "Reconecte para explorar esta posição no laboratório.",
       "scorebook": "Caderno de placares",
@@ -930,6 +998,8 @@
       "qualityUnavailable": "Dados de qualidade indisponíveis",
       "mastheadKicker": "Baixada · Estudo",
       "mastheadTitle": "Gráficos da solução",
+      "catalogCount": "{count} combinações de placar e vira",
+      "noValues": "Não há estimativas de vitória comparáveis nesta decisão. Volte uma jogada ou teste a posição no treino.",
       "noChartBody": "O export não tem gráfico nesta decisão — o equilíbrio nunca chega até ela, ou o ramo ainda está sendo resolvido. Volte um passo na mão para continuar lendo.",
       "noChartHere": "Sem gráfico aqui — volte um passo na mão para continuar lendo.",
       "noChartTitle": "Sem gráfico para este ramo",

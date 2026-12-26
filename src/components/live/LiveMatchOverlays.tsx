@@ -611,7 +611,6 @@ export function LiveMatchCompleteOverlay({
             onClick={() => { requestRematch(nextDealerChoice) }}
           >
             {t('rematch')}
-            <kbd aria-hidden="true">Enter</kbd>
           </button>
 
           <button
@@ -633,11 +632,6 @@ export function LiveMatchCompleteOverlay({
               title={studySpotHref ? t('studyLastHand') : t('studyLab')}>{menu('study')} ↗</a>
           ))}
         </nav>
-        <div className="result-keys" aria-hidden="true">
-          <span><kbd>WASD</kbd><kbd>←↑↓→</kbd><span>{t('move')}</span></span>
-          <span><kbd>Space</kbd><kbd>Enter</kbd><span>{t('select')}</span></span>
-          <span><kbd>Esc</kbd><span>{t('viewTable')}</span></span>
-        </div>
       </div>
     </dialog>
   )

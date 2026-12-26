@@ -6,7 +6,7 @@ import { SessionRequestError } from './session-error.ts'
 import { localFrame, makeScorebookMatch, visibleFrame, type Frame, type ScorebookMatch } from './scorebook.ts'
 export type { Frame } from './scorebook.ts'
 
-export type LocalRecord = { session: SessionPayload; streams: unknown }
+export type LocalRecord = { vega?: import('./vega/table.ts').Deal; session: SessionPayload; streams: unknown }
 export type Save = { record: LocalRecord; revision: number; updatedAt: number }
 
 function storageFailure(error: unknown): never {
@@ -92,7 +92,8 @@ export async function listScorebook(): Promise<ScorebookMatch[]> {
 
 // Never hold a transaction open across a worker call. Compare the version and
 // commit the checkpoint, replay frame and scorebook summary atomically.
-export async function commitSave(id: string, revision: number, record?: LocalRecord, signal?: AbortSignal, action?: SessionAction) {
+export async function commitSave(id: string, revision: number, record?: LocalRecord, signal?: AbortSignal, action?: SessionAction,
+  start?: import('./session-api.ts').CreateBotSessionOptions) {
   const db = await open()
   signal?.throwIfAborted()
   return new Promise<void>((resolve, reject) => {
@@ -111,7 +112,18 @@ export async function commitSave(id: string, revision: number, record?: LocalRec
           const updatedAt = Date.now()
           matches.put({ record, revision: revision + 1, updatedAt }, id)
           frames.put({ ...localFrame(record.session, action), study: handEntry(record.session) }, [id, revision + 1])
-          history.put(makeScorebookMatch(record.session, 'local', updatedAt, revision + 1, existing.result, action), id)
+          const match = makeScorebookMatch(record.session, 'local', updatedAt, revision + 1, existing.result, action)
+          if (record.vega?.version) match.opponentVersion = record.vega.version
+          if (record.vega?.practice) {
+            match.practice = true
+            const recent = readRecentLiveMatch(true)
+            const drill = start ? start.drill : recent?.matchId === id ? recent.drill : existing.result?.drill
+            if (drill) {
+              match.drill = { ...drill, complete: !record.session.publicView.hand_in_progress }
+              match.previousDeal = start?.previousDeal ?? existing.result?.previousDeal
+            } else delete match.drill
+          }
+          history.put(match, id)
         }
       } else {
         matches.delete(id)
@@ -200,7 +212,7 @@ export async function savePracticeHand(matchId: string, hand: PracticeHand) {
     const request = store.get(matchId)
     request.onsuccess = () => {
       const match: ScorebookMatch | undefined = request.result
-      if (!match?.practice || match.source !== 'hosted') return
+      if (!match?.practice || match.opponent !== 'solver') return
       // A future browser session cannot be waiting on this page's promise.
       const archived: PracticeHand = { ...hand, decisions: hand.decisions.map(d =>
         d.analysis === 'pending' ? { ...d, analysis: 'unavailable' } : d) }

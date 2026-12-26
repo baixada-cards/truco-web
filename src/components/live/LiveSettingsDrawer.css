@@ -128,7 +128,7 @@ dialog.live-settings-drawer {
 .settings-index-list { border-block: 3px double #89512099; }
 .settings-index small { margin-left: auto; color: var(--muted); font: 500 13px/1.3 var(--ts-font-sans); }
 .settings-index span:last-child { color: var(--red); font: 400 22px/1 var(--ts-font-sans); }
-.settings-index:hover, .settings-title button:hover { color: var(--red); background-color: #93542c10; }
+.settings-title button:hover { color: var(--red); background-color: #93542c10; }
 .live-settings-drawer .paper-links { border: 0; padding-block: 5px; }
 .settings-study { padding: 10px; border-top: var(--rule); margin-bottom: 3px; }
 .settings-opponent { padding: 12px 0; }

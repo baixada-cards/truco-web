@@ -92,7 +92,7 @@ Each browser profile can keep one Play match and one Practice session.
 Returning to the title keeps both saves. Open Play or Practice to resume
 that mode from the top of its menu. A confirmed start replaces only the
 save in the selected mode. Vega is available in the Play roster. Games started
-from Study use the Play slot. A pre-existing Practice save is copied into its
+from hosted Study use the Play slot. Local Vega’s Practice here uses the Practice slot. A pre-existing Practice save is copied into its
 own slot before Play can replace the legacy entry. Both slots use localStorage
 and coordinate updates across tabs with Web Locks where
 available. Clearing site data or blocking browser storage can lose access.
@@ -107,7 +107,7 @@ leaves the match available. Background reads do not renew it. Finished games
 free their slot immediately and remain readable for 30 minutes from completion.
 These windows govern the server's in-memory sessions.
 
-For Vega and Practice, the browser also keeps an opaque checkpoint in
+For hosted Vega and Practice, the browser also keeps an opaque checkpoint in
 the active slot, separate from replay data. Explicit resume posts it to the
 same match with the signed owner cookie. After expiry or eviction the server
 can restore the exact position and observed action log under its usual new
@@ -157,8 +157,7 @@ The four opponents use the [Rust bridge](offline-engine/README.md)
 in a dedicated worker. See its README for rebuilding or updating the pinned
 engine and bots. Browsers lacking workers, WebAssembly or IndexedDB use the
 hosted path when connected. Enabling the development controls also selects
-the hosted path for new games so state editing works. Solver, LLM, and seeded Study Lab sessions are
-hosted. Existing hosted IDs stay on the server. Replacing a hosted game with a local one
+the hosted path for new games so state editing works. LLM sessions are hosted. By default solver and seeded Study sessions are also hosted. Existing hosted IDs stay on the server. Replacing a hosted game with a local one
 retires the browser slot. The hosted session ages out under its original owner.
 
 A local match URL identifies a record in the current browser profile's
@@ -294,6 +293,8 @@ commit that supplies the canonical production tokens. Do not copy shared
 tokens or marks back into this repository.
 
 ### Practice against Vega
+
+The optional [local Vega build](offline-engine/vega.md) starts Play at 0 × 0 and supports all scores in Practice. It uses the same versioned policy for the game, feedback and Lab. The following instructions describe the default hosted configuration.
 
 Choose the starting score in Practice. The left number belongs to you and
 the right to Vega, independent of the dealer. The public charts cover

@@ -308,7 +308,7 @@ function Playback({ match, locale, opponent, t, frames, initialIndex }: Props & 
         {record ? l.record : l[jump]}
         <span>{record ? t.step + ' ' + (index + 1) : jump === 'hands' ? l.points : t.step}</span>
       </div>
-      <div className={styles.list}>
+      <div className={styles.list + ' paper-menu'}>
         {record ? frames.slice(hand.start, hand.end + 1).map((_, i) => {
           const at = hand.start + i
           const actions = narration(at)

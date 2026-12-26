@@ -40,6 +40,7 @@ interface StudyTimelineProps {
   cursorK: number
   labels: string[]
   deepLoading: boolean
+  localVega?: boolean
   /** the band root's mass, the denominator for arrival percentages */
   rootW: number
   /** hands pinned for the whole walk, shown above the rail */
@@ -207,6 +208,7 @@ export function StudyTimeline({
   cursorK,
   labels,
   deepLoading,
+  localVega,
   rootW,
   pins,
   onUnpin,
@@ -411,7 +413,7 @@ export function StudyTimeline({
                         ) : null}
                       </i>
                     ) : null}
-                    {!d.node ? (
+                    {!d.node && !localVega ? (
                       <small className={styles.stepWarn}>
                         {deepLoading ? t('loadingCharts') : t('notInExport')}
                       </small>

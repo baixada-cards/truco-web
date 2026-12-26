@@ -1,5 +1,8 @@
 'use client'
 
+import { localVega } from './lib/vega/assets'
+import { finished } from './lib/vega/opening'
+import { counterIndex, labChart, labManifest } from './lib/vega/lab'
 import { grade } from './lib/learn'
 import { RecordedHand } from './components/study/RecordedHand'
 import { HandVariations } from './components/study/HandVariations'
@@ -297,6 +300,7 @@ export default function StudyLab({ manifestUrl, review }: {
   review?: { spot: string; file?: string; code: number; reset: () => void }
 }) {
   const locale = useLocale()
+  const practice = useTranslations('Live.drill')
   const coach = useTranslations('Live.coach')
   const tMatch = useTranslations('Live.newMatch')
   const t = useTranslations('Study.lab')
@@ -440,8 +444,9 @@ export default function StudyLab({ manifestUrl, review }: {
     setDeepDocs({})
     setBrGaps({})
     shallowRequested.current.clear()
-    fetch(manifestUrl)
+    const request = localVega ? labManifest() : fetch(manifestUrl)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))
+    request
       .then((m: Manifest) => startTransition(() => setManifest(m)))
       .catch(() => setError(t('errManifest')))
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -452,7 +457,7 @@ export default function StudyLab({ manifestUrl, review }: {
   // engine service; without it the seeded match falls back to the heuristic.
   const [solverBotEnabled, setSolverBotEnabled] = useState(false)
   useEffect(() => {
-    if (review) return
+    if (review || localVega) return
     let cancelled = false
     fetchSolverBotStatus()
       .then((status) => { if (!cancelled) setSolverBotEnabled(status.enabled) })
@@ -507,6 +512,7 @@ export default function StudyLab({ manifestUrl, review }: {
    * eagerly on first visit. */
   useEffect(() => {
     if (!manifest || !urlApplied || recording) return
+    if(localVega) return
     const wanted = [spotIdx, ...(view === 'diff' && diffIdx !== null ? [diffIdx] : [])]
     for (const idx of wanted) {
       const candidate = manifest.spots[idx]
@@ -526,6 +532,26 @@ export default function StudyLab({ manifestUrl, review }: {
         })
     }
   }, [manifest, urlApplied, recording, spotIdx, view, diffIdx, docs, manifestUrl, t, tt])
+
+  const comparisonDrafts = counterIndex(line)>=0 ? drafts : null
+  // Load only requested prefixes. Preserve the existing paper while stepping
+  // through a line, then replace all its rows together, from one release.
+  useEffect(()=>{
+    if(!localVega || !manifest || !urlApplied || recording || !spot) return
+    const cancel=new AbortController()
+    const wanted=[spot,...(view==='diff' && diffIdx!==null?[manifest.spots[diffIdx]]:[])]
+    void Promise.all(wanted.map(async candidate=>{
+      const focus=comparisonDrafts && [0,1].map(seat=>
+        draftKnown(comparisonDrafts[seatRole(seat,candidate)]?.slots ?? []))
+      const chart=await labChart(candidate,line,cancel.signal,focus ?? undefined)
+      return [spotKey(candidate),chart] as const
+    })).then(pairs=>{
+      if(!cancel.signal.aborted) startTransition(()=>setDocs(Object.fromEntries(pairs)))
+    }).catch(()=>{
+      if(!cancel.signal.aborted) setError(t('errChartData',{spot:spotKey(spot)}))
+    })
+    return ()=>cancel.abort()
+  },[manifest,urlApplied,recording,spot,line,view,diffIdx,t,comparisonDrafts])
 
   // Older releases keep these measurements in a separate, potentially
   // very large file. Only fetch it on request when the row has no inline gap.
@@ -728,7 +754,7 @@ export default function StudyLab({ manifestUrl, review }: {
       const walk = walkLine(line.slice(0, k), ctx)
       if (walk.folded || walk.toAct === null) break
       // the exports stop at the round-2 answer; round 3 is the terminal tile
-      if (k === line.length && walk.stage.kind === 'play' && walk.stage.trick >= 3) break
+      if (localVega ? finished(walk.plays) : k === line.length && walk.stage.kind === 'play' && walk.stage.trick >= 3) break
       const seat = walk.toAct
       const role = seatRole(seat, ctx)
       const node = nodeIndex.get(observedLine(walk.steps, seat).join('.'))
@@ -787,7 +813,7 @@ export default function StudyLab({ manifestUrl, review }: {
           }
         : null
     }
-    if (walk.stage.kind === 'play' && walk.stage.trick >= 3) return { kind: 'round3' }
+    if (!localVega && walk.stage.kind === 'play' && walk.stage.trick >= 3) return { kind: 'round3' }
     return null
   }, [ctx, line])
 
@@ -925,6 +951,13 @@ export default function StudyLab({ manifestUrl, review }: {
     if (!draft || !interp) return empty
     return draftAfterPlays(draft.slots, interp.ownPlayed) ?? empty
   }, [draft, interp, remLen])
+
+  const {unpriced,translation} = (() => {
+    if(!ctx || !doc?.unpriced || !viewed || !draft || draftKnown(draft.slots).length!==3) return {}
+    const walk=walkLine(line.slice(0,viewed.k),ctx)
+    const key=observedLine(walk.steps,viewed.seat).join('.')
+    return {unpriced:doc.unpriced[key]?.[draft.slots.join()],translation:doc.translations?.[key]?.[draft.slots.join()]}
+  })()
 
   /** the tooltip anchors to cells of the previous chart — reset per node */
   useEffect(() => {
@@ -1937,8 +1970,17 @@ export default function StudyLab({ manifestUrl, review }: {
     )
   }
 
+  const practiceAtCursor = () => {
+    const rs=spotRoleScores(spot!)
+    const text=serializeStudyString({...rs,tc:spot!.tc,viraRankLabel:displayViraRank,ctx,
+      drafts:(['mão','pé'] as const).filter(r=>drafts[r]).map(role=>({role,slots:drafts[role]!.slots,pinned:drafts[role]!.locked})),
+      line:line.slice(0,viewed?.k??line.length)})
+    const role=drafts['pé']?.locked?'pé':drafts['mão']?.locked?'mão':playSeed?.ok?playSeed.seed.heroRole:actorRole
+    window.location.assign('/'+locale+'/#practice='+encodeURIComponent(text)+'&role='+(role==='pé'?'pe':'mao'))
+  }
   const roleWords: RoleWords = { mao: tt('mao'), pe: tt('pe'), vira: t('viraWord') }
   const latticeHint = (() => {
+    if(localVega) return t('catalogCount',{count:manifest.spots.length})
     const solved = manifest.spots.map((s) => spotLabel(s, roleWords)).join(', ')
     const queued = (manifest.queued ?? [])
       .map((q) => `${q.score[0]}x${q.score[1]}`)
@@ -2576,6 +2618,7 @@ export default function StudyLab({ manifestUrl, review }: {
                     }
                     onClick={() => {
                       if (!playSeed?.ok || playBusy || playError) return
+                      if (localVega) { practiceAtCursor(); return }
                       const previous = readRecentLiveMatch()
                       const attempt: SeededStartAttempt = {
                         replaceMatchId: previous?.matchId,
@@ -2659,6 +2702,8 @@ export default function StudyLab({ manifestUrl, review }: {
         )}
 
         <div className={styles.stringBar}>
+          {localVega && <button type="button" className={styles.stringBtn} data-testid="practice-here"
+            onClick={practiceAtCursor}>{practice('practiceHere')} →</button>}
           <span className={styles.stringLabel} title={t('stringTitle')}>
             {t('handLabel')}
           </span>
@@ -2755,6 +2800,7 @@ export default function StudyLab({ manifestUrl, review }: {
             cursorK={viewed?.k ?? 0}
             labels={labels}
             deepLoading={deepLoading}
+            localVega={localVega}
             rootW={rootW}
             pins={(['mão', 'pé'] as const)
               .filter((r) => drafts[r]?.locked)
@@ -2771,7 +2817,20 @@ export default function StudyLab({ manifestUrl, review }: {
           </div>
 
           <section className={styles.sheet} aria-label={t('strategyChartAria')} data-tour="chart">
-            {node && interp && chartTitle ? (
+            {translation && Array.isArray(unpriced) ? (
+              <div className={styles.reference}>
+                <span className={styles.kicker}>{coach(translation.reach==='zero'?'offPath':'translatedDetail')}</span>
+                <h2>{coach('reference')}</h2>
+                <dl>
+                  {unpriced.filter(a=>a.p>0).map(({code,p})=><div key={code}>
+                    <dt>{stepLabel(code)}</dt>
+                    <dd>{p<.001?'<0.1':p>.999 && p<1?'>99.9':fmtPct(p)}%</dd>
+                  </div>)}
+                </dl>
+                <p>{coach(`translation.${translation.kind}`)}</p>
+                <p>{coach('referenceLimit')}</p>
+              </div>
+            ) : node && interp && chartTitle ? (
               <>
                 <div className={styles.sheetHead} data-tour="acthead">
                   <div className={styles.headMain}>
@@ -3018,7 +3077,7 @@ export default function StudyLab({ manifestUrl, review }: {
               <div className={styles.sheetEmpty}>
                 <h2>{t('noChartTitle')}</h2>
                 <p>
-                  {deepLoading ? t('loadingDeeper') : t('noChartBody')}
+                  {deepLoading ? t('loadingDeeper') : localVega ? t('noValues') : t('noChartBody')}
                 </p>
               </div>
             )}
@@ -3056,7 +3115,7 @@ export default function StudyLab({ manifestUrl, review }: {
                   </button>
                 ) : null}
               </div>
-              {(handOpen || !!exactRow) && (node && interp && panelAgg ? (
+              {(handOpen || !!exactRow) && (!translation && node && interp && panelAgg ? (
                 <PinnedHand
                   compact={smallScreen && !tourOpen}
                   node={node}
@@ -3087,7 +3146,10 @@ export default function StudyLab({ manifestUrl, review }: {
                 />
               ) : (
                 <p className={styles.caption}>
-                  {t('noChartHere')}
+                  {translation && draft ? draft.slots.map(c=>labels[Number(c)]).join('  ')
+                    : Array.isArray(unpriced)
+                      ? unpriced.filter(a=>a.p>0).map(a=>stepLabel(a.code)+' '+(a.p<.001?'<0.1':a.p>.999 && a.p<1?'>99.9':(100*a.p).toFixed(1))+'%').join(', ')
+                      : unpriced==='offPath' ? coach('offPathDetail') : t('noChartHere')}
                 </p>
               ))}
               {!quality && spot?.br_gaps && rowsMatching.length > 0 && !brGapRecords && (
@@ -3739,7 +3801,14 @@ function PinnedHand({
   // The original Practice position uses the same verdicts as the table.
   // Alternative branches and the standalone Lab still show raw Q gaps.
   function reviewCost(code: number, cost: number) {
-    if (exactRow && playedCode !== undefined && unitLabel === 'pp') {
+    if (exactRow && (localVega || playedCode !== undefined) && unitLabel === 'pp') {
+      if (localVega) {
+        if(exactRow.own_reach===0) return coach('offPath')
+        const positive=exactRow.actions.filter(a=>a.p>0)
+        if(positive.some(a=>a.c===code && a.p<.0025)) return coach('rare')
+        if(positive.some(a=>a.c===code)) return coach(positive.length>1?'mix':'best')
+        return (cost>0 && cost<0.05?'<0.1':cost.toFixed(1))+' '+unitLabel
+      }
       const result = grade(exactRow, code, certificate?.assert_qgap_pp ?? 1, certificate?.purify_max_prob)
       if (!result) return '—'
       if (result.kind !== 'loss') return coach(result.kind)
@@ -4022,7 +4091,7 @@ function PinnedHand({
                   </div>
                 </td>
                 <td title={`${win.toFixed(3)}%`}>{win.toFixed(1)}%</td>
-                <td className={cost >= 1 ? styles.expensive : undefined}>
+                <td className={cost >= 1 && (!localVega || p===0) ? styles.expensive : undefined}>
                   {reviewCost(code, cost)}
                 </td>
               </tr>

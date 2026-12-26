@@ -1,0 +1,117 @@
+// Real 0-0 Vega, branch navigation and a public off-path trigger.
+// Fix only the worker's initial deal. Leave policy draws untouched.
+import { chromium } from '@playwright/test'
+import assert from 'node:assert/strict'
+
+const assets=(process.env.NEXT_PUBLIC_VEGA_URL || 'http://127.0.0.1:48921').replace(/\/$/,'')+'/'
+const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome'})
+try {
+  for(const [name,width,height] of [['desktop',1300,840],['phone',390,844]]) {
+    const phone=name==='phone'
+    const page=await browser.newPage({viewport:{width,height},hasTouch:phone,isMobile:phone})
+    await page.context().tracing.start({screenshots:true,snapshots:true})
+    page.setDefaultTimeout(20000)
+    const id=t=>page.getByTestId(t)
+    const requests=[], errors=[]
+    page.on('pageerror',e=>errors.push(String(e)))
+    page.on('request',req=>{
+      if(req.url().includes('/api/game/session')) errors.push('hosted session')
+      if(req.url().startsWith(assets)) requests.push(req.url().split('/').at(-1))
+    })
+    await page.addInitScript(()=>{
+      localStorage.setItem('baixada-arrival-seen-v1','1')
+      localStorage.setItem('truco.live.strengthGuide.discovery',JSON.stringify({opened:true}))
+      localStorage.setItem('truco-study-tour-v3','1')
+      const post=Worker.prototype.postMessage
+      Worker.prototype.postMessage=function(message,...args){
+        if(message.request?.op==='create' && !message.request.options?.openingDeal) message.request.seed=4
+        return post.call(this,message,...args)
+      }
+    })
+    await page.goto('http://127.0.0.1:3002/en',{waitUntil:'domcontentloaded',timeout:60000})
+    await id('live-game-launcher-lab-link').waitFor()
+    await id('launcher-play').click()
+    await id('live-game-launcher-bot-option-solver').click()
+    await id('live-game-launcher-start-button').click()
+    await page.waitForURL(/match=local-/)
+    const card=page.locator('.player-hand .card.is-playable').first()
+    const answer=page.locator('button:enabled[data-response="accept_raise"]').first()
+    await card.or(answer).first().waitFor()
+    assert.ok(requests.includes('0-0-0.bin'))
+    const n=requests.length
+    if(await answer.isVisible()) await answer.click()
+    else await card.click()
+    await page.waitForTimeout(1400)
+    assert.equal(requests.length,n)
+    assert.equal(await id('practice-slip').count(),0)
+    await id('return-to-menu').click()
+    await id('launcher-learn').click()
+    const history=page.getByRole('button',{name:/Hand history/})
+    const editor=page.getByRole('dialog',{name:'Hand history'})
+    const notation=editor.getByRole('button',{name:'Notation'})
+    await history.click()
+    await notation.click()
+    await page.getByLabel('Plays so far').fill('r r6 a')
+    await editor.getByRole('button',{name:'Done'}).click()
+    await id('live-game-launcher-start-button').click()
+    const tab=page.locator('[data-off-path] > button')
+    await tab.waitFor()
+    await page.waitForTimeout(800)
+    await page.screenshot({path:'/tmp/vega-'+name+'-tab.png'})
+    const moving=()=>page.locator('[data-off-path] > div').evaluate(el=>
+      el.getAnimations({subtree:true}).some(a=>a.transitionProperty==='transform'))
+    await tab.click()
+    assert.equal(await moving(),true)
+    await page.waitForTimeout(350)
+    await page.keyboard.press('Escape')
+    assert.equal(await moving(),true)
+    assert.equal(await tab.getAttribute('aria-expanded'),'false')
+    await page.waitForTimeout(350)
+    await page.emulateMedia({reducedMotion:'reduce'})
+    assert.equal(await id('live-settings-drawer').count(),0)
+    await tab.focus()
+    await page.keyboard.press('Enter')
+    const revisit=page.getByRole('button',{name:/Revisit move/})
+    await revisit.waitFor()
+    assert.equal(await moving(),false)
+    await page.emulateMedia({reducedMotion:'no-preference'})
+    await page.waitForTimeout(800)
+    await page.screenshot({path:'/tmp/vega-'+name+'-departure.png'})
+    await revisit.click()
+    await history.click()
+    await notation.click()
+    assert.ok(['','r'].includes(await page.getByLabel('Plays so far').inputValue()))
+    await page.keyboard.press('Escape')
+    await history.waitFor()
+    await page.keyboard.press('Escape')
+    const hands=page.getByRole('button',{name:'Hands',exact:true})
+    await hands.click()
+    const open=page.locator('dialog a[data-current=true]')
+    const text=new URL(await open.getAttribute('href'),page.url()).searchParams.get('s')
+    assert.ok(text.includes('r r6 a'))
+    const unlock=page.getByRole('button',{name:/Continue as a match/})
+    await unlock.click()
+    await unlock.waitFor({state:'detached'})
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('truco-live-practice-v1')).drill),undefined)
+    await page.reload({waitUntil:'domcontentloaded'})
+    await hands.click()
+    assert.equal(await unlock.count(),0)
+    // A fully specified hand with a supported comparison after two counters.
+    const spot='0x0 v4 mao![mh md 6] : r r6 r9 a 6 4'
+    await page.goto('http://127.0.0.1:3002/en/lab/study?s='+encodeURIComponent(spot)+'&seat=1')
+    const label=page.getByText('Reconstructed play',{exact:true})
+    await page.waitForTimeout(2400)
+    await label.waitFor()
+    if(phone) await label.evaluate(el=>el.parentElement.scrollIntoView({block:'center'}))
+    await page.waitForTimeout(400)
+    await page.screenshot({path:'/tmp/vega-'+name+'-comparison.png'})
+    const note=await label.evaluate(el=>el.parentElement.innerText)
+    assert.match(note,/off path/i)
+    assert.match(note,/reraises come later/)
+    assert.match(note,/%/)
+    assert.deepEqual(errors,[])
+    await page.context().tracing.stop({path:'/tmp/vega-translation-'+name+'.zip'})
+    console.log(name,'0-0, warm action, off path, revisit, Lab link and unlock passed')
+    await page.close()
+  }
+} finally { await browser.close() }

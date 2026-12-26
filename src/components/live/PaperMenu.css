@@ -1,0 +1,29 @@
+/* Shared by the table, launcher and Scorebook. Leave card selection,
+   input controls and game actions to their own components. */
+:is(.home-menu, .paper-menu, .settings-index-list, .drill-hands footer,
+    .result-actions, .paper-links, .rm-cta-row, .mmc-cta-row,
+    .mnfa-cta-row, .history-sheet footer) > :is(a[href], button),
+.roster :is(button, a).roster-line,
+.paper-action, .fsfn-note .fsfn-button {
+  &:not(:disabled):is(:hover, :active, :focus-visible) {
+    background: #882f20;
+    color: #fff3d8;
+    box-shadow: none;
+    text-shadow: none;
+    border-radius: 0;
+    text-decoration: none;
+    outline: none;
+    & :is(small, span, b, i) { color: inherit; }
+  }
+  @media (forced-colors: active) {
+    &:focus-visible { outline: 2px solid Highlight; }
+  }
+}
+
+/* Yield to the pointer while it is over another row in this menu. */
+:is(.home-menu, .paper-menu, .settings-index-list, .match-result-slab, .paper-links,
+    .rm-cta-row, .mnfa-cta-row, .history-sheet footer, .roster):has(:is(a[href], button:enabled):hover)
+:is(button, a):focus-visible:not(:hover) {
+  background: transparent;
+  color: #40220f;
+}

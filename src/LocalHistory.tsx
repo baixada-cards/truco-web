@@ -1,5 +1,7 @@
 'use client'
 
+import { localVega } from './lib/vega/assets'
+import { isLocalMatch } from './lib/offline-session'
 import { LearnReview } from './components/live/LearnFeedback'
 import { retryComparison, type PracticeHand } from './lib/practice-review'
 import { PaperConfirmation } from './components/live/PaperConfirmation'
@@ -92,7 +94,7 @@ function RivalCard({ opponent, summary, t, locale, onSelect }: {
     </div>
     <div className={styles.rivalDetails}>
       <h3>{rivalName(opponent)}</h3>
-      <span>{opponent === 'solver' ? t.solverDetail : t.fullGames}</span>
+      <span>{opponent === 'solver' && !localVega ? t.solverDetail : t.fullGames}</span>
       <strong className={styles.rivalRate}>{summary.wins}–{summary.losses}</strong>
       {summary.winRate != null && <span>{percent(summary.winRate, locale)}</span>}
       <span>{countResult(summary.wins, 'win', t)}, {countResult(summary.losses, 'loss', t)}</span>
@@ -209,7 +211,7 @@ function Positions({ match, kind, t, title, open }: {
 
 function MatchMenu({ t, onDelete }: { t: Copy; onDelete: () => void }) {
   const menu = useRef<HTMLDetailsElement>(null)
-  return <details ref={menu} className={styles.menu}
+  return <details ref={menu} className={styles.menu + ' paper-menu'}
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}
     onKeyDown={event => {
       if (event.key === 'Escape') {
@@ -436,7 +438,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
               }}>
                 <div className={styles.matchDescription}>
                   {match.opponent && <img src={`/portraits/${match.opponent}.png`} alt="" loading="lazy" />}
-                  <div><h2>{label(match)}</h2><time dateTime={new Date(match.updatedAt).toISOString()}>{times.format(match.updatedAt)}{match.opponent === 'solver' && `   ${match.drill ? drill('drills') : match.practice ? roster('practiceRecord') : t.solverDetail}`}</time></div>
+                  <div><h2>{label(match)}</h2><time dateTime={new Date(match.updatedAt).toISOString()}>{times.format(match.updatedAt)}{match.opponent === 'solver' && `   ${match.drill ? drill('drills') : match.practice ? roster('practiceRecord') : isLocalMatch(match.id) ? roster('full') : t.solverDetail}`}</time></div>
                 </div>
                 <div className={styles.matchSummary}>
                   <div className={styles.matchResult} data-result={match.outcome ?? 'progress'}>{match.drill?.complete ? drill('doneDeal') : match.outcome ? t[match.outcome] : active.includes(match.id) ? t.progress : t.archived}</div>

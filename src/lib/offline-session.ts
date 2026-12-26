@@ -1,3 +1,6 @@
+import { checkVersion, startDeal, playLocal, observe } from './vega/table.ts'
+import { opening } from './vega/opening.ts'
+import { validScore } from './practice-openings.ts'
 import { isLocalOpponent } from './live-bot-selection.ts'
 import { areLiveDevControlsEnabled } from './live-dev-controls.ts'
 import type { BotKind, CreateBotSessionOptions, SessionAction } from './session-api.ts'
@@ -60,11 +63,20 @@ export async function createLocal(options: CreateBotSessionOptions = {}) {
   const matchId = 'local-' + (options.requestId ?? crypto.randomUUID())
   const existing = await readSave(matchId)
   if (existing) return loadLocal(matchId, signal)
-  const record = await run({
+  const isVega = botKind === 'solver'
+  const scoreText = options.learn ? options.practiceOpening ?? '10x10' : '0x0'
+  if (isVega && !validScore(scoreText)) throw Error('Invalid starting score')
+  const [you,them] = scoreText.split('x').map(Number)
+  const pair: [number,number] = humanPlayer === 1 ? [them,you] : [you,them]
+  const drill = isVega && options.learn ? options.drill : undefined
+  const setup = drill && opening(drill,pair,humanPlayer)
+  let record = await run({
     op: 'create', matchId, seed: crypto.getRandomValues(new Uint32Array(1))[0],
-    options: { humanPlayer, startingDealer, botKind, botProfile, seed },
+    options: { humanPlayer, startingDealer: drill?.dealer ?? startingDealer, botKind, botProfile, seed,
+      openingScore: isVega ? {0:pair[0],1:pair[1]} : undefined, openingDeal: setup?.deal() },
   }, signal)
-  await commitSave(matchId, 0, record, signal)
+  if (isVega) record = await playLocal(record,startDeal(record.session,!!options.learn),run,signal,setup?.line)
+  await commitSave(matchId, 0, record, signal, undefined, options)
   revisions.set(matchId, 1)
   return record.session
 }
@@ -73,6 +85,13 @@ export async function loadLocal(matchId: string, signal?: AbortSignal) {
   const save = await readSave(matchId)
   signal?.throwIfAborted()
   if (!save) throw new SessionRequestError('Local match missing', 'MATCH_NOT_FOUND', 404)
+  if (save.record.vega && save.record.session.publicView.hand_in_progress) {
+    checkVersion(save.record.vega)
+    const { loadPolicy } = await import('./vega/assets.ts')
+    const { bot, player, practice } = save.record.vega
+    await Promise.all([loadPolicy(bot), practice ? loadPolicy(player) : null])
+    signal?.throwIfAborted()
+  }
   revisions.set(matchId, save.revision)
   return save.record.session
 }
@@ -81,10 +100,16 @@ export async function updateLocal(matchId: string, op: 'action' | 'deal' | 'adva
   options?: { signal?: AbortSignal; deferBotEleven?: boolean }, action?: SessionAction) {
   const save = await readSave(matchId)
   if (!save || revisions.get(matchId) !== save.revision) throw changed()
-  const record = await run({
+  if (save.record.vega && save.record.session.publicView.hand_in_progress) checkVersion(save.record.vega)
+  let record = await run({
     op, matchId, previous: save.record, seed: 0, action,
     options: { deferBotEleven: options?.deferBotEleven },
   }, options?.signal)
+  if (save.record.vega) {
+    const deal = op === 'deal' ? startDeal(record.session,save.record.vega.practice) : save.record.vega
+    if (action) observe(deal,save.record.session,action)
+    record = await playLocal(record,deal,run,options?.signal,[],op === 'deal' && options?.deferBotEleven)
+  }
   await commitSave(matchId, save.revision, record, options?.signal, action)
   revisions.set(matchId, save.revision + 1)
   return record.session

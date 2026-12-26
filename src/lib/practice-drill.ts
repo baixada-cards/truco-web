@@ -1,7 +1,7 @@
 import { classCopies, draftMatchesHand, viraChoices, type HandDraft } from './study-data.ts'
 import { cardToken, resolveDraftSlots, tokenizeCards } from './study-string.ts'
 
-export type Drill = { vira: string; dealer: 0 | 1; range: string }
+export type Drill = { vira: string; dealer: 0 | 1; range: string; history?: string }
 export const allHands = '? ? ?'
 export const maxPatterns = 32
 export const maxRangeLength = 512
@@ -9,8 +9,8 @@ export const turnups = viraChoices()
 
 export function isDrill(value: unknown): value is Drill {
   if (!value || typeof value !== 'object') return false
-  const { vira, dealer, range } = value as Partial<Drill>
-  return (dealer === 0 || dealer === 1) && typeof vira === 'string' &&
+  const { vira, dealer, range, history } = value as Partial<Drill>
+  return (history === undefined || (typeof history === 'string' && history.length <= 128)) && (dealer === 0 || dealer === 1) && typeof vira === 'string' &&
     typeof range === 'string' && parseRange(range, vira) !== null
 }
 
