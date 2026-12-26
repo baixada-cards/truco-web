@@ -60,6 +60,9 @@ export function PracticeHistory({ value, cancel, apply }: Props) {
     const valid = checkedSetup({ ...value, drill: { ...value.drill, history: text } })
     return <button key={code} type="button" disabled={!valid} onClick={() => write(next)}>{name(code)}</button>
   }
+  const labQuery = setup && patterns.length === 1
+    ? new URLSearchParams({ s: notation(line), seat: String(dealer) })
+    : null
   return <dialog ref={dialog} className="spot-dialog history-sheet ts-atlas-paper" aria-labelledby="history-title"
     onCancel={event => { event.preventDefault(); event.stopPropagation(); cancel() }}>
     <header>
@@ -105,8 +108,7 @@ export function PracticeHistory({ value, cancel, apply }: Props) {
     {!setup && <p role="alert" className="spot-error">{t('invalidLine')}</p>}
     {setup && !!line.length && <small className="spot-limit">{t('scripted')}</small>}
     <footer>
-      {setup && patterns.length === 1 &&
-        <a href={'/' + locale + '/lab/study?s=' + encodeURIComponent(notation(line)) + '&seat=' + dealer}>{t('lab')} →</a>}
+      {labQuery && <a href={`/${locale}/lab/study?${labQuery}`}>{t('lab')} →</a>}
       <button type="button" className="paper-action" disabled={!setup} onClick={() => apply(history.trim())}>{t('done')}</button>
     </footer>
   </dialog>
