@@ -1,0 +1,105 @@
+.summary, .sheet {
+  text-align: center;
+  color: #392314;
+  font: 500 14px/1.35 var(--ts-font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.verdict {
+  margin: 10px auto;
+  font: italic 500 clamp(20px, 3dvh, 26px)/1.12 var(--ts-font-serif);
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 10px 0 2px;
+}
+
+.metrics div + div { border-left: 1px solid #70472155; }
+.metrics dt { font-size: clamp(10px, 2.7vw, 12px); color: #64431f; }
+.metrics dd { margin: 2px 0; font: 600 clamp(16px, 4.6vw, 22px)/1.1 var(--ts-font-serif); }
+
+.open, .sheet button, .sheet a {
+  background: none;
+  border: 0;
+  color: #842e1e;
+  cursor: pointer;
+  padding: 0 6px;
+  font: 600 14px/1.3 var(--ts-font-sans);
+  text-decoration: none;
+  min-height: 44px;
+}
+
+.open, .sheet a, .wait { display: block; width: 100%; text-align: center; }
+.wait { font: 500 13px/44px var(--ts-font-sans); }
+.sheet a { display: grid; place-items: center; margin-top: 6px; }
+.sheet button { font-size: 24px; min-width: 44px; }
+.sheet button:disabled { opacity: .35; cursor: default; }
+.open:is(:hover,:focus-visible), .sheet :is(a,button:enabled):is(:hover,:focus-visible) {
+  background: #882f20;
+  color: #fff3dd;
+  outline: none;
+}
+
+.sheet {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  width: min(470px, 95vw);
+  max-height: 93dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: auto;
+  padding: 12px clamp(14px, 4vw, 30px) 20px;
+  border: 1px solid #735335;
+  background-color: #f6ead3;
+  box-shadow: 0 12px 40px #13080280;
+}
+
+.sheet[open] { animation: unfold .2s ease-out; transform-origin: center top; }
+@keyframes unfold {
+  from { transform: perspective(900px) rotateX(-34deg); opacity: .2; }
+  to { transform: perspective(900px) rotateX(0); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet[open] { animation: none; }
+}
+.sheet::backdrop { background: #140904a6; }
+.sheet header, .pick, .detail div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.sheet header, .detail { border-bottom: 3px double #77411c77; }
+.sheet h2 { font: italic 500 30px/1.15 var(--ts-font-serif); margin: 0; }
+.sheet small, .summary small, .rate small { font-size: 12px; color: #69482a; }
+.chart { margin-top: 14px; border-top: 1px solid #78432055; padding-top: 10px; }
+.plot { position: relative; margin: 12px 4px 10px 40px; height: clamp(70px, 14dvh, 130px); }
+.plot svg { width: 100%; height: 100%; overflow: visible; background: #70472108; }
+.plot span { position: absolute; right: calc(100% + 6px); font-size: 11px; transform: translateY(-50%); }
+.plot span:nth-of-type(1) { top: 0; }
+.plot span:nth-of-type(2) { top: 50%; }
+.plot span:nth-of-type(3) { top: 100%; }
+.legend { display: flex; justify-content: center; gap: 14px; font-size: 12px; }
+.legend span::before { content: ''; display: inline-block; width: 14px; margin: 0 5px 3px 0; border-top: 3px solid #986120; }
+.legend span + span::before { border-color: #23574b; }
+.pick { margin: 10px 0 6px; border-block: 1px solid #78432055; font: 600 21px/1.1 var(--ts-font-serif); }
+.detail div { margin-bottom: 4px; }
+.holding { font: 500 20px/1.3 var(--ts-font-serif); }
+.sequence { flex-wrap: wrap; padding: 5px 0 8px; font-size: 12px; color: #67431f; }
+.sequence b { display: block; font-size: 15px; color: #392314; }
+.sheet details { margin-top: 12px; font-size: 13px; text-align: left; }
+.sheet summary { cursor: pointer; color: #842e1e; }
+.sheet p { margin: 8px 0 0; }
+.rate { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; text-align: center; margin: 10px 0 20px; font: 500 14px/1.4 var(--ts-font-sans); }
+.rate span, .rate small { grid-column: 1 / -1; }
+.rate strong { font: 600 18px/1.25 var(--ts-font-serif); }
+.rate strong + strong { color: #28534a; border-left: 1px solid #70472155; }
+
+.targets { position: absolute; inset: 0; display: flex; }
+.sheet .targets button { flex: 1; min-width: 0; padding: 0; }
+.sheet .targets button:enabled:is(:hover,:focus-visible) { background: #70472119; }
+.sheet .targets button:enabled:focus-visible { outline: 2px solid #842e1e; }
+.chart + .detail { border-top: 1px solid #78432055; padding-top: 10px; margin-top: 10px; }

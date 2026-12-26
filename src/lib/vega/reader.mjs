@@ -524,3 +524,47 @@ function closeEleven(doc,seat,cards,play,state) {
   for(const a of actions) a.win=reach?Math.min(1,a.win/reach):null;
   return {actions,total:1,own,reach,ownZero:!own,opponentZero:!reach};
 }
+
+// Integrate the reference policy from a fresh deal. Replay keeps the two
+// observations separate. A lucky deal never changes the grade of a decision.
+export function dealValue(cards,score,policies,prices) {
+  const eleven=score.includes(11)
+  const gate=eleven && score[0]!==score[1]?score.indexOf(11):-1
+  const views=cards.map((hand,seat)=>({cards:hand,seat}))
+  const lines=[[],[]]
+  function walk() {
+    const accepting=gate>=0 && !lines[0].length
+    const play=gate>=0?lines[0].slice(1):lines[0]
+    const state=replay(views[0],play)
+    const {stake,winner}=state
+    if(winner>=0) return prices[2*stake+winner]
+    const seat=accepting?gate:state.actor
+    // Eleven's deterministic close has no further wagers. Use the same
+    // closing rule as the reader without rebuilding the whole range.
+    if(eleven && play.length>=2) {
+      const {rest,cards:board,tricks}=seat?replay(views[1],gate>=0?lines[1].slice(1):lines[1]):state
+      const rank=frozen(rest,board.length%2?board.at(-1):undefined,tricks[0])
+      return branch(seat,'up:'+rank)
+    }
+    const row=policies[seat](lines[seat])
+    if(!row || row.translation || row.ownZero || row.opponentZero) throw Error('Incomplete reference deal')
+    let ev=0
+    for(const {move,weight} of row.actions) {
+      if(!Number(weight)) continue
+      const value=move==='pass'?prices[2]:move==='fold'?prices[2*stake+1-seat]:branch(seat,move)
+      ev+=value*(Number(weight)/Number(row.total))
+    }
+    return ev
+  }
+  function branch(seat,move) {
+    lines[seat].push(move)
+    lines[1-seat].push(move.startsWith('down:')?'down':move)
+    const value=walk()
+    lines[0].pop()
+    lines[1].pop()
+    return value
+  }
+  const value=walk()
+  if(!(value>=0 && value<=1.00000001)) throw Error('Invalid reference value')
+  return Math.min(value,1)
+}

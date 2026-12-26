@@ -1,3 +1,7 @@
+import { choice, gradeChoices, pricesFor, totals, type DealRecord } from './match.ts'
+import { equity } from './equity.ts'
+
+const pure=(move:string):Menu=>({...menu,actions:[{move,weight:1,win:null}],total:1})
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import { assessment,chartRow,departure } from './analysis.ts'
@@ -6,7 +10,7 @@ import { startDeal,observe,move,moveCode } from './table.ts'
 import { checkedSetup,fromLab } from './setup.ts'
 import { buildStudySpotString } from '../study-link.ts'
 import { localFrame } from '../scorebook.ts'
-import { Page,attachOffers,comparison,decision,sample,type Menu } from './reader.mjs'
+import { Page,dealValue,attachOffers,comparison,decision,sample,type Menu } from './reader.mjs'
 import type {SessionPayload} from '../session-api.ts'
 import type {Decision} from '../practice-review.ts'
 import {turnups} from '../practice-drill.ts'
@@ -204,4 +208,59 @@ test('three deferred counters require every turn and positive support on both si
   for(const change of [{opponentZero:true},{ownZero:true},{opponentZero:null}]) {
     assert.equal(comparison(read({...supported,...change}),actual.map(move)),null)
   }
+})
+
+test('a deal averages the full reference mix, settles folds at the prior stake and masks down cards',()=>{
+  const hands=[[0,1,2],[3,4,5]]
+  const first=(h:string[])=>h.length===0?{...menu,actions:[
+    {move:'raise',weight:25,win:null},{move:'up:0',weight:75,win:null}]}:
+    pure(h.length===3?'up:1':'up:2')
+  const second=(h:string[])=>pure(h[0]==='raise'?'fold':h.length===1?'up:3':h.length===2?'down:4':'up:5')
+  const observed:string[][]=[]
+  const value=dealValue(hands,[0,0],[h=>{observed.push([...h]);return first(h)},second],[.6,.3])
+  assert.ok(Math.abs(value-.375)<1e-12)
+  assert.ok(observed.some(h=>h.includes('down')))
+  assert.ok(!observed.flat().includes('down:4'))
+  assert.throws(()=>dealValue(hands,[0,0],[()=>({...menu,translation:'counter'}),second],[.6,.3]))
+})
+test('eleven pass rotates seats, accept settles at three and iron has no gate',()=>{
+  assert.equal(equity.length,144)
+  assert.ok(Math.abs(equity[0][0]-.49060999573)<1e-10)
+  const cards=[[0,1,2],[3,4,5]]
+  const pass=()=>pure('pass')
+  for(const score of [[10,11],[11,10]] as [number,number][]) {
+    const value=dealValue(cards,score,[pass,pass],pricesFor(score))
+    assert.ok(Math.abs(value-.55314886724)<1e-10)
+  }
+  assert.equal(dealValue(cards,[11,10],[h=>pure(h.length?'up:1':'accept'),()=>pure('up:4')],pricesFor([11,10])),0)
+  assert.equal(dealValue(cards,[11,11],[()=>pure('up:0'),()=>pure('up:4')],pricesFor([11,11])),0)
+})
+test('realized opposing cards cannot affect cost, graded count or Lab spot',()=>{
+  const hand:DealRecord={dealer:1,hero:0,score:[0,0],after:.6,vira:'4',tc:0,
+    cards:[[0,1,2],[5,6,7]],choices:[{history:[],code:27,action:'raise'}]}
+  const first=gradeChoices(hand,()=>menu)
+  assert.ok(Math.abs(first.cost-.1)<1e-10)
+  assert.equal(first.graded,1)
+  hand.cards[1]=[10,11,12]
+  assert.deepEqual(gradeChoices(hand,()=>menu),first)
+  assert.equal(gradeChoices(hand,()=>({...menu,translation:'counter'})).graded,0)
+  assert.equal(gradeChoices(hand,()=>({...menu,opponentZero:true})).graded,0)
+  hand.choices[0].code=0
+  assert.equal(gradeChoices(hand,()=>menu).cost,0)
+})
+test('persona decisions preserve pending offers and hide opposing discards',()=>{
+  const st={turnup:{rank:'4'},score:{0:0,1:1},completed_rounds:[],current_round:{plays:[
+    {player:0,visibility:'up'},{player:1,visibility:'up',card:{rank:'3'}},{player:1,visibility:'down',card:{rank:'5',suit:'CLUBS'}}]},
+    pending_raise:{to:6,previous_value:3}}
+  const session={humanPlayer:0,state:{current_hand:{state:st}}} as unknown as SessionPayload
+  const c=choice(session,{type:'fold'},{history:[],code:0,action:'play_face_up'})
+  assert.deepEqual(c.history,[0,8,26,28])
+})
+test('unpriced hands suppress totals and adjusted gains can be negative even in a win',()=>{
+  const h={before:.47,dealt:.99,after:.36,graded:1,decisions:2,cost:.44,spot:'',dealer:1 as const,score:[10,10] as [number,number],vira:'4'}
+  assert.equal(totals({hands:[h,null],release:'v'}),undefined)
+  const r=totals({hands:[h,{...h,before:.36,dealt:1,after:1,cost:0}],release:'v'})!
+  assert.ok(Math.abs(r.adjusted+.63)<1e-12)
+  assert.equal(r.cost,.44)
+  assert.equal(r.graded,2)
 })

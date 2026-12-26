@@ -173,3 +173,14 @@ test('a drill ending at match point stays out of match results', () => {
   assert.equal(scores.overall.winRate, null)
   assert.equal(scores.opponents.solver.winRate, null)
 })
+
+test('raw and adjusted rates compare the same complete sample and keep drills separate',()=>{
+  const hand={before:.5,dealt:.75,after:1,graded:0,cost:0,decisions:1,spot:'',score:[0,0] as [number,number],dealer:1 as const,vira:'4'}
+  const played={...match('zeca','win',1),analysis:{release:'v',hands:[hand]}}
+  const summary=summarizeScorebook([played,match('zeca','loss',2),
+    {...played,id:'3',analysis:{release:'v',hands:[null]}},
+    {...played,id:'4',practice:true,drill:{dealer:1,vira:'4',range:'? ? ?',complete:true}},
+    {...played,id:'5',outcome:null}])
+  assert.deepEqual(summary.overall.adjusted,{count:1,raw:1,rate:.75})
+  assert.equal(summary.practice.adjusted,undefined)
+})

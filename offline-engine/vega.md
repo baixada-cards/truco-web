@@ -73,3 +73,44 @@ On a private direct object-storage connection, 18 successful samples after catal
 With the opening already loaded, the Lab line `0x0 v4 mao![mh md 6] : r r6 r9 a 6 4` dropped from 29 reads and 27,773,470 bytes in 32.34 s to 3 reads and 218,034 bytes in 1.68 s. This is one before-and-after observation. The release has no original range after an immediate reraise. Only complete selected hands need comparison pages there. Earlier ranges and ordinary deep charts still use full data.
 
 Chrome on the Android 14 emulator took 148 and 231 ms from touch to the Practice slip crossing 45% opacity, with no additional strategy fetches. Start to playable took about 1.4 s with a warm cache and 5 s in the earlier run. The emulator used a local fixture server. These are individual observations with animation and test overhead, separate from the network measurements.
+
+## Match equity review
+
+New local Play and unlocked Practice matches record a post-match analysis if the
+catalog digest matches the generated equity table. A drill that later unlocks
+still has a conditioned initial deal and stays excluded. Hosted sessions and
+older saves have no complete deal record. Play never waits for analysis. A
+missing pack leaves a retry in results and the Scorebook. The pending holding
+pair stays in the local engine save until priced. Its analysis copy is then
+discarded. Never include that pair in frames, review links or the Scorebook.
+
+The table contains opener win probability before each deal, followed by the
+opener's fixed continuation prices for each stake and winner. Regenerate with
+the release's private equity.py exporter together with the catalog. The ten
+physical vira ranks are equally likely. The highest two share class 8. At
+eleven use the exact band values with the next dealer after settlement.
+Evaluate the complete deal by following both reference policies from the
+root and averaging their choices. This uses the actual pair for luck only.
+
+For the viewer, let B be pre-deal equity, D be equity after seeing the deal
+in the reference simulation, and E be equity at the actual next score or
+the terminal result. Card luck sums D − B. Adjusted gain is final result
+minus starting equity minus accumulated luck. These differences are measured
+in percentage points. They are unbounded across hands. Adjusted win rate
+subtracts mean luck from the raw win rate on the same complete sample.
+It estimates long-run outcomes, not individual playing skill.
+
+A decision's cost uses the player's pre-action observation and Practice
+grading. Missing values, translated frequencies and off-path decisions are
+excluded. The residual after accounting for graded costs includes opponent
+actions, ungraded choices, mixed play and differences between information
+available to the player and the full deal. It is not an opponent grade.
+
+Run node offline-engine/check-match.mjs /path/to/qa with the local public
+UI on port 3002, dev controls off, public Lab links enabled, the generated
+catalog digest and the preview origin from above. The directory must contain
+release.json, 10-10-0.bin and eleven.bin from that release. Playwright serves
+the corresponding ranges and writes private traces and screenshots there.
+The cases start from a fixed deal at 10–10, control the reference draws,
+play the accept and fold branches and verify the result, decision link,
+navigation and saved review. No production service or provider is required.

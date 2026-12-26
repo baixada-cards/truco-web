@@ -1,3 +1,4 @@
+import { totals } from './vega/match.ts'
 import type { Drill } from './practice-drill.ts'
 import type { PracticeHand } from './practice-review.ts'
 import type { BotProfile, SessionAction, SessionPayload, TurnupCard } from './session-api.ts'
@@ -15,6 +16,7 @@ export type ScorebookMatch = {
   drill?: Drill & { complete: boolean }
   previousDeal?: string
   reviews?: PracticeHand[]
+  analysis?: import('./vega/match.ts').MatchAnalysis
   opponentVersion: string | null
   botKind: SessionPayload['botKind']
   botProfile: BotProfile | null
@@ -125,6 +127,7 @@ export function makeScorebookMatch(session: SessionPayload, source: ScorebookMat
 }
 
 export type OpponentSummary = {
+  adjusted?: { count:number; raw:number; rate:number }
   wins: number
   losses: number
   winRate: number | null
@@ -146,6 +149,12 @@ export type ScorebookSummary = {
 export function summarizeMatches(matches: readonly ScorebookMatch[]): OpponentSummary {
   const ordered = [...matches].sort((a, b) => a.updatedAt - b.updatedAt || a.id.localeCompare(b.id))
   const outcomes = ordered.flatMap(match => match.outcome ? [match.outcome] : [])
+  const analyzed = ordered.flatMap(match => {
+    const report = match.outcome && !match.drill && totals(match.analysis)
+    return report ? [{ won: Number(match.outcome === 'win'), luck: report.luck }] : []
+  })
+  const count = analyzed.length
+  const raw = count ? analyzed.reduce((n,r)=>n+r.won,0)/count : 0
   const wins = outcomes.filter(outcome => outcome === 'win').length
   let streakOutcome: Outcome | undefined
   let streakCount = 0
@@ -161,6 +170,7 @@ export function summarizeMatches(matches: readonly ScorebookMatch[]): OpponentSu
     for (const key of Object.keys(behavior) as (keyof Behavior)[]) behavior[key] += match.behavior[key]
   }
   return {
+    adjusted: count ? { count, raw, rate: raw - analyzed.reduce((n,r)=>n+r.luck,0)/count } : undefined,
     wins, losses: outcomes.length - wins, winRate: outcomes.length ? wins / outcomes.length : null,
     lastFive: outcomes.slice(-5), currentStreak, bestWinStreak, behavior,
     rolling: outcomes.map((_, index) => {
