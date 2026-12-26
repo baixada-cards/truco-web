@@ -34,7 +34,7 @@ function code(session:SessionPayload,action:SessionAction) {
   return { accept_raise:31,fold:32,accept_eleven:33,fold_eleven:34,concede_hand:35 }[action.type]
 }
 export type Observation=Holding & {line:number[]}
-export type Deal={player:Observation; bot:Observation; version?:string; practice:boolean}
+export type Deal={player:Observation; bot:Observation; version?:string; practice:boolean; scripted?:boolean}
 export function startDeal(s:SessionPayload,practice:boolean):Deal {
   const st=s.state.current_hand!.state
   const score=[st.score[st.dealer===0?1:0],st.score[st.dealer]]
@@ -72,6 +72,7 @@ export async function playLocal(record:LocalRecord,deal:Deal,run:Run,signal?:Abo
     const op=session.publicView.current_player===humanPlayer?'action':'solver'
     record=await run({op,matchId,previous:record,seed:0,action},signal)
   }
+  if(prefix.length) deal.scripted=true
   for(const [i,c] of prefix.entries()) {
     const future=c===26?walkLine(prefix,{dealer:1,score:deal.player.score as [number,number]}).steps.slice(i+1)
       .filter(s=>s.seat===deal.bot.seat && s.code<26).map(s=>s.code%13):[]
@@ -83,11 +84,26 @@ export async function playLocal(record:LocalRecord,deal:Deal,run:Run,signal?:Abo
     while(record.session.publicView.current_player===botPlayer) {
       if(defer && record.session.publicView.hand?.pending_decision) break
       const menu=policy(deal.bot.line.map(move))
-      if(!menu) throw Error('No Vega policy at this decision')
-      await step(moveCode(sample(menu),deal.bot.line))
+      if(menu) await step(moveCode(sample(menu),deal.bot.line))
+      else {
+        // A user can script Vega into a pruned private continuation.
+        // This disclosed rule is never used for a failed asset request,
+        // an ordinary match or a fresh unscripted practice hand.
+        if(!deal.scripted || !deal.practice) throw Error('No Vega policy at this decision')
+        await step(scriptedReply(record.session))
+      }
     }
   }
   record.vega=deal
   record.session.observation=deal.player
   return record
+}
+
+// Only the bot's own legal menu is needed. The UI must not indicate
+// when a particular private holding needed this rule.
+export function scriptedReply(session:SessionPayload) {
+  if(session.legalActions.some(a=>a.type==='accept_raise')) return 31
+  const visible=session.legalActions.filter(a=>a.type==='play_face_up')
+  if(!visible.length) throw Error('No legal continuation')
+  return Math.max(...visible.map(a=>code(session,a)))
 }

@@ -635,6 +635,7 @@
     "drill": {
       "advanced": "Mãos e histórico",
       "history": "Jogadas até aqui",
+      "scripted": "Se a sequência deixar Vega sem estratégia, Vega aceita aumentos e joga a carta mais alta.",
       "invalidLine": "Confira as jogadas, o intervalo e a vira.",
       "undo": "Desfazer",
       "edit": "Configurar treino",
@@ -956,6 +957,8 @@
       "qualityUnavailable": "Dados de qualidade indisponíveis",
       "mastheadKicker": "Baixada · Estudo",
       "mastheadTitle": "Gráficos da solução",
+      "catalogCount": "{count} combinações de placar e vira",
+      "noValues": "Não há estimativas de vitória comparáveis nesta decisão. Volte uma jogada ou teste a posição no treino.",
       "noChartBody": "O export não tem gráfico nesta decisão — o equilíbrio nunca chega até ela, ou o ramo ainda está sendo resolvido. Volte um passo na mão para continuar lendo.",
       "noChartHere": "Sem gráfico aqui — volte um passo na mão para continuar lendo.",
       "noChartTitle": "Sem gráfico para este ramo",

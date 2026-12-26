@@ -135,6 +135,9 @@ export function nodeJointMass(node: ChartNode | undefined, dealWeights: Readonly
 }
 
 export interface ChartDoc {
+  /** Strategy-only decisions have no comparable action values. Never supply
+   * dummy q or reach values to a chart to display these distributions. */
+  unpriced?: Record<string, Record<string, 'offPath' | 'missing' | {code:number; p:number}[]>>
   format: string
   score: [number, number]
   tc: number

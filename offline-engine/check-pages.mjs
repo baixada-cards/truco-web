@@ -47,3 +47,31 @@ for(const score of [[0,0],[9,9],[10,10]]){
   }
 }
 console.log({matches,bytes,requests})
+
+// Exercise the real Lab path, including an opponent's concealed play,
+// a raised stake and a completely finished input with no next action.
+const {labChart}=await import('../src/lib/vega/lab.ts')
+const {move}=await import('../src/lib/vega/table.ts')
+const {chartRow}=await import('../src/lib/vega/analysis.ts')
+for(const [score,line] of [
+  [[0,0],[0,27,28,31,2,7]],
+  [[10,10],[2,3,26]],
+  [[10,10],[2,3,7,0]],
+  [[11,8],[33,0,2,7]],
+  [[11,11],[1,2,3]],
+]){
+  const chart=await labChart({score,dealer:1,tc:0},line,new AbortController().signal)
+  assert.ok(chart.nodes.length>1)
+  if(line.includes(28)) {
+    const rows=chart.unpriced['0.27.28']
+    assert.ok(Object.values(rows).some(Array.isArray))
+    for(const list of Object.values(rows).filter(Array.isArray))
+      assert.ok(Math.abs(list.reduce((n,a)=>n+a.p,0)-1)<1e-10)
+  }
+  for(const node of chart.nodes){
+    const sample=node.rows[Math.floor(node.rows.length/2)]
+    const read=await loadPolicy({score,tc:0,cards:sample.hand,seat:node.player})
+    assert.deepEqual(chartRow(sample.hand,0,node.history,read(node.history.map(move))),sample)
+  }
+  console.log('Lab',score,line,chart.nodes.map(n=>n.rows.length))
+}

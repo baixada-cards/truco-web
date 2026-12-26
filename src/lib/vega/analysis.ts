@@ -23,7 +23,20 @@ export function departure(o:Observation,policy:Policy):Departure|undefined {
   const ctx={score:score as [number,number],dealer:1}
   const {steps,toAct}=walkLine(line,ctx)
   for(let i=0;i<=line.length;i++) {
-    if((steps[i]?.seat??toAct)!==seat) continue
+    if((steps[i]?.seat??toAct)!==seat) {
+      // The reviewed tree always defers counters, omits offers beyond
+      // a clinching stake, and only hides a second lead after a win.
+      // These departures are public even on a transported continuation.
+      const c=line[i]
+      const raises=c>=27 && c<=30
+      const counter=line[i-1]>=27 && line[i-1]<=30
+      const plays=line.slice(0,i).filter(x=>x<=26)
+      if((raises && (counter || score[1-seat]+[1,3,6,9][c-27]>=12)) ||
+         (c===26 && (plays.length!==2 || plays[0]===plays[1] || score.includes(11)))) {
+        return {at:i,code:c,by:'opponent'}
+      }
+      continue
+    }
     const menu=policy(line.slice(0,i).map(move))
     if(!menu) continue
     if(menu.opponentZero && i>0) {

@@ -66,9 +66,9 @@ export function inChartWindow(point: { band: Band; history: number[] }) {
 }
 
 // Review shares the exact pre-action position with the Lab. Its input
-// grammar cannot express an opponent's hidden card. Never fill one in.
-export function reviewSpot(point: NonNullable<ReturnType<typeof position>>) {
-  if (point.history.includes(26)) return
+// legacy charts lack the unknown face-down token used by the local reader.
+export function reviewSpot(point: NonNullable<ReturnType<typeof position>>, observed = false) {
+  if (!observed && point.history.includes(26)) return
   const { band, hand, dealer, history, vira } = point
   return serializeStudyString({
     mao: band.score[1 - band.dealer], pe: band.score[band.dealer],

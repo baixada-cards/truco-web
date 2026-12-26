@@ -4,7 +4,7 @@ import { draftFitsLine, observedLine, walkLine, type ChartNode, type ChartDoc } 
 import { chartRow } from './analysis.ts'
 import { openingPages, loadPolicy, mainPages, warmVega } from './assets.ts'
 import { decision, handCode } from './reader.mjs'
-import { move } from './table.ts'
+import { move, moveCode } from './table.ts'
 
 export async function labManifest() {
   const {ordinary,eleven}=await warmVega()
@@ -21,6 +21,7 @@ export async function labChart(spot:Spot,line:number[],signal:AbortSignal):Promi
   const {score,tc}=spot
   const hands=holdings(tc).map(h=>h.hand)
   const nodes:ChartNode[]=[]
+  const unpriced:NonNullable<ChartDoc['unpriced']>={}
   for(let i=0;i<=line.length;i++) {
     signal.throwIfAborted()
     const {steps,toAct:seat,plays}=walkLine(line.slice(0,i),spot)
@@ -39,11 +40,17 @@ export async function labChart(spot:Spot,line:number[],signal:AbortSignal):Promi
       const rows=await Promise.all(valid.slice(j,j+6).map(async cards=>{
         const lookup=pages?null:await loadPolicy({score,seat,tc,cards})
         const menu=lookup?lookup(events):decision(pages!.get(handCode(cards))!,events)
-        return chartRow(cards,tc,history,menu)
+        const row=chartRow(cards,tc,history,menu)
+        if(!row) {
+          const at=unpriced[history.join('.')]??={}
+          at[cards.join()] = !menu ? 'missing' : menu.opponentZero || menu.ownZero ? 'offPath'
+            : menu.actions.map(a=>({code:moveCode(a.move,history),p:Number(a.weight)/Number(menu.total)}))
+        }
+        return row
       }))
       for(const row of rows) if(row) node.rows.push(row)
     }
     if(node.rows.length) nodes.push(node)
   }
-  return {...spot,nodes,format:'vega/v2',max_depth:16}
+  return {...spot,nodes,unpriced,format:'vega/v2',max_depth:16}
 }

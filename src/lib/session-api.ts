@@ -1,3 +1,4 @@
+import { localVega } from './vega/assets.ts'
 import type { Drill } from './practice-drill.ts'
 import { startInSlot, withSavedPosition } from './live-match-slot.ts'
 import { canPlayLocally, createLocal, loadLocal, isLocalMatch, updateLocal } from './offline-session.ts'
@@ -259,6 +260,9 @@ export function createBotSession(input: CreateBotSessionOptions = {}) {
 
 async function startBot(options: CreateBotSessionOptions) {
   if (canPlayLocally(options?.botKind)) return createLocal(options)
+  if (localVega && options.botKind === 'solver') {
+    throw new SessionRequestError('Local engine unavailable', 'LOCAL_ENGINE_UNAVAILABLE')
+  }
   return hostedSession('', {
     method: 'POST',
     signal: options?.signal,

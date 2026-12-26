@@ -1,6 +1,6 @@
 import { assessment, departure, type Departure } from './vega/analysis.ts'
 import { move as policyMove } from './vega/table.ts'
-import { loadPolicy, release } from './vega/assets.ts'
+import { loadPolicy, release, type Policy } from './vega/assets.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SessionAction, SessionPayload } from './session-api.ts'
 import type { ChartNode } from './study-data.ts'
@@ -33,13 +33,17 @@ export function useLearn(session: SessionPayload | null, manifestUrl: string) {
   })
   const [decisions, setDecisions] = useState<Decision[]>([])
   const active = session?.botKind === 'solver' && session.matchId === match
+  const ready = useRef<{ observation: SessionPayload['observation']; policy: Policy; exit?: Departure } | null>(null)
   const [exit,setExit] = useState<{observation: SessionPayload['observation']; value?: Departure}>()
   useEffect(() => {
     const observation = session?.observation
     if (!active || !observation || !session?.publicView.hand_in_progress) return
     let alive = true
     void loadPolicy(observation).then(policy => {
-      if (alive) setExit({ observation, value: departure(observation,policy) })
+      if (!alive) return
+      const value = departure(observation,policy)
+      ready.current = { observation, policy, exit: value }
+      if (value) setExit({ observation, value })
     }).catch(() => { if (alive) setExit(undefined) })
     return () => { alive = false }
   }, [session,active])
@@ -157,9 +161,20 @@ export function useLearn(session: SessionPayload | null, manifestUrl: string) {
     }
     if (session.observation && code !== undefined && !forced) {
       const point = position(session)
-      const item: Decision = { ...move, code, point, spot: point && reviewSpot(point), analysis: 'pending' }
-      publish(item)
+      const item: Decision = { ...move, code, point, spot: point && reviewSpot(point, true), analysis: 'pending' }
       const observation = session.observation
+      // The policy is already warm at deal. Publish once in the same
+      // React update as the engine's acceptance, never before the move.
+      if (ready.current?.observation === observation) {
+        const { policy, exit } = ready.current
+        try {
+          const result = assessment(item, policy(observation.line.map(policyMove)), release!)
+          if (exit) result.analysis = 'offPath'
+          publish(result)
+        } catch { publish({ ...item, analysis: 'unavailable' }) }
+        return
+      }
+      publish(item)
       void loadPolicy(observation).then(policy => {
         const result = assessment(item, policy(observation.line.map(policyMove)), release!)
         // A reduced continuation may have no row of its own. Its prior

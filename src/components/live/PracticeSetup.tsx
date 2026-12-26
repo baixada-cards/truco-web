@@ -92,6 +92,7 @@ export function PracticeSetup({value,change}:Props) {
             {canRaise && <button type="button" onClick={()=>add(27+[3,6,9,12].indexOf(target))}>{coach('raise')} {target}</button>}
             {patterns.length===1 && <a href={'/'+locale+'/lab/study?s='+encodeURIComponent(notation(line))+'&seat='+dealer}>{t('lab')} →</a>}
           </div>}
+          {history && setup && <small className="spot-limit">{t('scripted')}</small>}
         </>}</div>
       </div>
       {!setup && <p role="alert" className="spot-error">{t('invalidLine')}</p>}

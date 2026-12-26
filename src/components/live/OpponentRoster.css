@@ -515,3 +515,4 @@ dialog.drill-hands {
   .spot-score label { font-size: 44px; }
   .spot-score em { font-size: 19px; }
 }
+.spot-limit { display: block; margin: 5px 0 9px; font: 400 12px/1.35 var(--ts-font-sans); color: #704220; }

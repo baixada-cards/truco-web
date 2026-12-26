@@ -137,14 +137,15 @@ function late(page,events,remaining) {
 
 // Replay only enough public state to select the reference reader's reductions.
 // Callers still use the engine to validate the concrete action and end a hand.
+class InvalidLine extends Error {}
 function replay(page,events) {
   const rest=[...page.cards], tricks=[], cards=[], actors=[];
   let actor=0, pending=-1, resume=-1, last=-1, stake=0, winner=-1;
   for(const event of events) {
-    if(winner>=0) throw Error('terminal history');
+    if(winner>=0) throw new InvalidLine('terminal history');
     actors.push(actor);
     if(event==='raise') {
-      if(stake+(pending>=0)>=4 || last===actor) throw Error('invalid raise');
+      if(stake+(pending>=0)>=4 || last===actor) throw new InvalidLine('invalid raise');
       if(pending<0) resume=actor; else stake++;
       pending=last=actor;
       actor=1-actor;
@@ -155,12 +156,12 @@ function replay(page,events) {
     } else {
       const code=codes.get(event);
       if(code===undefined || pending>=0 || code>26 || (!tricks.length && code>=13))
-        throw Error('invalid play');
+        throw new InvalidLine('invalid play');
       if(actor===page.seat) {
         const at=rest.indexOf(code%13);
-        if(code===26 || at<0) throw Error('missing own card');
+        if(code===26 || at<0) throw new InvalidLine('missing own card');
         rest.splice(at,1);
-      } else if(code>=13 && code!==26) throw Error('private opponent card');
+      } else if(code>=13 && code!==26) throw new InvalidLine('private opponent card');
       const rank=code>=13?-1:code;
       cards.push(rank);
       if(cards.length%2) actor=1-actor;
@@ -274,8 +275,19 @@ function counter(page,events,index,state) {
 }
 
 export function decision(page,events) {
+  // Validate the real observation outside the catch. A legal scripted
+  // counter can project to an illegal virtual raise or a finished hand.
+  // That removes the virtual menu, not the physical engine action.
   const state=replay(page,events);
-  if(state.actor!==page.seat || state.winner>=0) throw Error('wrong seat or terminal hand');
+  if(state.actor!==page.seat || state.winner>=0) throw new InvalidLine('wrong seat or terminal hand');
+  try { return projected(page,events,state); }
+  catch(error) {
+    if(error instanceof InvalidLine) return null;
+    throw error;
+  }
+}
+
+function projected(page,events,state) {
   // Raises past the bidder’s match-winning stake are redundant. Project
   // accepted offers to their original stake for the continuation policy.
   let level=0, pending=false;

@@ -635,6 +635,7 @@
     "drill": {
       "advanced": "Manos e historial",
       "history": "Jugadas hasta ahora",
+      "scripted": "Si esta secuencia deja a Vega sin estrategia, Vega acepta las subidas y juega la carta más alta.",
       "invalidLine": "Revisa las jugadas, el rango y la muestra.",
       "undo": "Deshacer",
       "edit": "Configurar práctica",
@@ -956,6 +957,8 @@
       "qualityUnavailable": "Datos de calidad no disponibles",
       "mastheadKicker": "Baixada · Estudio",
       "mastheadTitle": "Gráficos de la solución",
+      "catalogCount": "{count} combinaciones de marcador y vira",
+      "noValues": "No hay estimaciones de victoria comparables en esta decisión. Volvé una jugada o probá la posición en la práctica.",
       "noChartBody": "El export no tiene gráfico en esta decisión — el equilibrio nunca llega a ella, o la rama sigue resolviéndose. Volvé un paso en la mano para seguir leyendo.",
       "noChartHere": "Sin gráfico acá — volvé un paso en la mano para seguir leyendo.",
       "noChartTitle": "Sin gráfico para esta rama",

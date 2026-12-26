@@ -18,6 +18,8 @@ The tracked `Cargo.lock` and the pinned Git revisions define the build's depende
 
 ## ABI
 
+The opt-in [local Vega path](vega.md) adds an externally selected, engine-checked `solver` operation, plus solver-only opening scores and deals. On this path `advance` lets the web reader handle pending bot decisions. The regular worker protocol follows.
+
 The module exports `memory`, `alloc(len)`, `run(ptr,len)`, `result_len()`, and `free_buffer(ptr,len)`. The caller copies one UTF-8 JSON request into an allocated buffer, calls `run`, reads exactly `result_len()` bytes from the returned pointer, then frees both buffers. Read `memory.buffer` again after each allocation or run because WASM memory may grow. The `free_buffer` name avoids colliding with the WASI libc `free` symbol.
 
 Requests contain `op` (`create`, `action`, `deal`, or `advance`), `matchId`, a browser-generated integer `seed`, and optional `options`, `previous`, and `action`. On create, `options.seed` overrides the supplied seed. A successful response has `{session, streams}`; pass it back intact as `previous` on subsequent operations. An unsuccessful response has `{error}` and leaves the previous record untouched. Local opponents are `bento`, `zeca`, `lucia`, and `helena`. Existing saves with `random`, `simple`, or `heuristic` are also supported. The `streams` object stores persona memory with RNG positions. A deal may use `options.deferBotEleven` to let the browser display the bot's pending mão de onze decision before calling `advance`.

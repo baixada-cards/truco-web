@@ -139,13 +139,13 @@ export function PracticeSlip({ item, seen }: { item: Decision; seen: { current: 
         { opacity: 1 }, { opacity: 1, offset: .9 }, { opacity: 0 },
       ] : [
         { transform: pose(0, -12, -7, .92), opacity: 0 },
-        { transform: pose(0, 2, -2, 1.02), opacity: 1, offset: .07 },
+        { transform: pose(0, 2, -2, 1.02), opacity: 1, offset: .045 },
         { transform: rest, opacity: 1, offset: .12 },
         { transform: rest, opacity: 1, offset: .77, easing: 'ease-in' },
         { transform: pose(dx * .48, dy * .6 - 16, 4, .94), opacity: 1, offset: .88, easing: 'ease-out' },
         { transform: pose(dx, dy, 1, entry ? .72 : .4), opacity: 0, offset: 1 },
       ]
-      const timing = { duration: reduced ? 1600 : 2100, delay: reduced ? 0 : 140 }
+      const timing = { duration: reduced ? 1600 : 2100, delay: reduced ? 0 : 30 }
       slip.animate(frames, timing)
       if (entry && !reduced) arrival = entry.animate([{ opacity: 0 }, { opacity: 0, offset: .88 }, { opacity: 1 }],
         { ...timing, fill: 'backwards' })
@@ -185,7 +185,7 @@ function Comparison({ item }: { item: Decision }) {
     if (c === 32) return t('fold')
     if (c === 33) return t('accept_eleven')
     if (c === 34) return t('fold_eleven')
-    return t('raise')
+    return t('raise')+' '+[3,6,9,12][c-27]
   }
   return <>
     <div className={styles.context}>
@@ -198,11 +198,11 @@ function Comparison({ item }: { item: Decision }) {
         <tbody>{[...evidence.row.actions].sort((a, b) => b.p - a.p || b.q - a.q).map(a =>
           <tr key={a.c} aria-current={item.code === a.c ? 'true' : undefined}>
             <th scope="row">{name(a.c)} {item.code === a.c && <small>{t('you')}</small>}</th>
-            <td><span className={styles.frequency}>
+            <td>{evidence.row.own_reach === 0 ? '—' : <span className={styles.frequency}>
               <span aria-hidden="true"><i style={{ width: a.p * 100 + '%' }} /></span>
               {a.p > 0 && a.p < .001 ? '<' + pct.format(.001) :
                 a.p < 1 && a.p > .999 ? '>' + pct.format(.999) : pct.format(a.p)}
-            </span></td>
+            </span>}</td>
             <td>{pct.format((a.q + 1) / 2)}</td>
           </tr>)}</tbody>
       </table>

@@ -1,6 +1,7 @@
 'use client'
 
 import { localVega } from './lib/vega/assets'
+import { finished } from './lib/vega/opening'
 import { labChart, labManifest } from './lib/vega/lab'
 import { grade } from './lib/learn'
 import { RecordedHand } from './components/study/RecordedHand'
@@ -750,7 +751,7 @@ export default function StudyLab({ manifestUrl, review }: {
       const walk = walkLine(line.slice(0, k), ctx)
       if (walk.folded || walk.toAct === null) break
       // the exports stop at the round-2 answer; round 3 is the terminal tile
-      if (localVega ? walk.plays.length>=6 : k === line.length && walk.stage.kind === 'play' && walk.stage.trick >= 3) break
+      if (localVega ? finished(walk.plays) : k === line.length && walk.stage.kind === 'play' && walk.stage.trick >= 3) break
       const seat = walk.toAct
       const role = seatRole(seat, ctx)
       const node = nodeIndex.get(observedLine(walk.steps, seat).join('.'))
@@ -947,6 +948,13 @@ export default function StudyLab({ manifestUrl, review }: {
     if (!draft || !interp) return empty
     return draftAfterPlays(draft.slots, interp.ownPlayed) ?? empty
   }, [draft, interp, remLen])
+
+  const unpriced = (() => {
+    if(!ctx || !doc?.unpriced || !viewed || !draft || draftKnown(draft.slots).length!==3) return
+    const walk=walkLine(line.slice(0,viewed.k),ctx)
+    const key=observedLine(walk.steps,viewed.seat).join('.')
+    return doc.unpriced[key]?.[draft.slots.join()]
+  })()
 
   /** the tooltip anchors to cells of the previous chart — reset per node */
   useEffect(() => {
@@ -1969,6 +1977,7 @@ export default function StudyLab({ manifestUrl, review }: {
   }
   const roleWords: RoleWords = { mao: tt('mao'), pe: tt('pe'), vira: t('viraWord') }
   const latticeHint = (() => {
+    if(localVega) return t('catalogCount',{count:manifest.spots.length})
     const solved = manifest.spots.map((s) => spotLabel(s, roleWords)).join(', ')
     const queued = (manifest.queued ?? [])
       .map((q) => `${q.score[0]}x${q.score[1]}`)
@@ -3051,7 +3060,7 @@ export default function StudyLab({ manifestUrl, review }: {
               <div className={styles.sheetEmpty}>
                 <h2>{t('noChartTitle')}</h2>
                 <p>
-                  {deepLoading ? t('loadingDeeper') : t('noChartBody')}
+                  {deepLoading ? t('loadingDeeper') : localVega ? t('noValues') : t('noChartBody')}
                 </p>
               </div>
             )}
@@ -3120,7 +3129,9 @@ export default function StudyLab({ manifestUrl, review }: {
                 />
               ) : (
                 <p className={styles.caption}>
-                  {t('noChartHere')}
+                  {Array.isArray(unpriced)
+                    ? unpriced.filter(a=>a.p>0).map(a=>stepLabel(a.code)+' '+(a.p<.001?'<0.1':a.p>.999 && a.p<1?'>99.9':(100*a.p).toFixed(1))+'%').join(', ')
+                    : unpriced==='offPath' ? coach('offPathDetail') : t('noChartHere')}
                 </p>
               ))}
               {!quality && spot?.br_gaps && rowsMatching.length > 0 && !brGapRecords && (

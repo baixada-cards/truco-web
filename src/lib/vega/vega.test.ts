@@ -96,3 +96,11 @@ test('only still-live histories can become starting positions',()=>{
     assert.throws(()=>check(line),/Finished hand/)
   for(const line of ['7 4 / 6 Q','4 4 / 6 6','4 7 / 6 Q / 2']) assert.ok(check(line).total)
 })
+
+test('unsupported public offers and discards mark the first observable step',()=>{
+  const o={score:[0,0],tc:0,seat:0,cards:[0,1,2],line:[27,28,31]}
+  const raise={...menu,actions:[{move:'raise',win:.5,weight:1}],total:1}
+  assert.deepEqual(departure(o,()=>raise),{at:1,code:28,by:'opponent'})
+  assert.deepEqual(departure({...o,line:[1,1,26],seat:1},()=>menu),{at:2,code:26,by:'opponent'})
+  assert.equal(departure({...o,line:[2,1,26],seat:1},()=>menu),undefined)
+})

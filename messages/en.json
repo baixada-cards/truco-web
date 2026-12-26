@@ -635,6 +635,7 @@
     "drill": {
       "advanced": "Hands and history",
       "history": "Plays so far",
+      "scripted": "If this line leaves Vega without a strategy, Vega calls raises and plays the highest card.",
       "invalidLine": "Check the plays, hand range and turn-up.",
       "undo": "Undo",
       "edit": "Set up practice",
@@ -956,6 +957,8 @@
       "qualityUnavailable": "Quality data unavailable",
       "mastheadKicker": "Baixada · Study",
       "mastheadTitle": "Solution charts",
+      "catalogCount": "{count} score and turn-up combinations",
+      "noValues": "No comparable win estimates at this decision. You can still step back or try the position in Practice.",
       "noChartBody": "The export has no chart at this decision — the equilibrium never reaches it, or the branch is still solving. Step back along the hand to keep reading.",
       "noChartHere": "No chart here — step back along the hand to keep reading.",
       "noChartTitle": "No chart for this branch",
