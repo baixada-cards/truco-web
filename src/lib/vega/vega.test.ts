@@ -264,3 +264,20 @@ test('unpriced hands suppress totals and adjusted gains can be negative even in 
   assert.equal(r.cost,.44)
   assert.equal(r.graded,2)
 })
+
+test('zero own reach after an equally valuable choice permits an eleven comparison only',()=>{
+  const hand:DealRecord={dealer:0,hero:0,score:[10,11],after:1,vira:'4',tc:0,
+    cards:[[0,1,8],[6,9,10]],choices:[
+      {history:[33,8],code:10,action:'play_face_up'},
+      {history:[33,8,10],code:9,action:'play_face_up'}]}
+  const opening:Menu={...menu,total:1,actions:[{move:'up:9',win:.913,weight:1},{move:'up:10',win:.913,weight:0}]}
+  const last:Menu={...opening,ownZero:true,own:0,actions:[{move:'up:6',win:.91,weight:0},{move:'up:9',win:.913,weight:1}]}
+  const result=gradeChoices(hand,events=>events.length===2?opening:last)
+  assert.equal(result.graded,1)
+  assert.equal(result.cost,0)
+  assert.deepEqual(result.excluded,[{number:2,card:'5♦',reason:'own',priorCard:'5♠',tied:true}])
+  for(const blocked of [{opponentZero:true},{reach:0},{opponentZero:null},{translation:'counter' as const}]) {
+    const comparison=gradeChoices(hand,events=>events.length===2?opening:{...last,...blocked})
+    assert.equal(comparison.excluded[0].tied,false)
+  }
+})

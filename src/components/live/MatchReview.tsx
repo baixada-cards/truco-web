@@ -114,6 +114,10 @@ function Review({report,close}:{report:Report;close:()=>void}) {
       <div>{t('cost')} <b>{hand.graded?pp(-hand.cost,locale):'—'}</b></div>
       <div>{t('other')} <b>{pp(hand.after-hand.dealt+hand.cost,locale)}</b></div>
       <small>{t('partial',{n:hand.graded,total:hand.decisions})}</small>
+      {hand.excluded?.map(item=><p key={item.number} className={styles.reason}>
+        <b>{t('move',{n:item.number})}{item.card && ' ('+item.card+')'}</b> {item.priorCard ? t('afterCard',{card:item.priorCard}) : t(item.reason)}
+        {item.tied && ' '+t('comparison')}
+      </p>)}
       {link && (online?<a href={'/'+locale+'/lab/study?'+query} target="_blank" rel="noreferrer">{t('lab')} ↗</a>:<p>{log('offline')}</p>)}
     </div>
     <details><summary>{t('detail')}</summary><p>{t('explain')}</p><p>{t('caveat')}</p></details>

@@ -1,4 +1,5 @@
 import { classOf } from '../study-link.ts'
+import { classLabels } from '../study-data.ts'
 import { turnups } from '../practice-drill.ts'
 import { actionCode, reviewSpot } from '../learn.ts'
 import type { SessionPayload, SessionAction, SessionCard } from '../session-api.ts'
@@ -17,7 +18,9 @@ export type DealRecord = {
   score:Score; dealer:0|1; hero:0|1; vira:string; tc:number; cards:number[][]
   choices:Choice[]; after:number
 }
+type Exclusion = { number:number; reason:'own'|'opponent'|'translated'|'missing'; card?:string; priorCard?:string; tied?:boolean }
 export type EquityHand = {
+  excluded?: Exclusion[]
   before:number; dealt:number; after:number; cost:number; graded:number; decisions:number
   spot:string; dealer:0|1; score:Score; vira:string
 }
@@ -80,16 +83,37 @@ export function gradeChoices(deal:DealRecord,read:Policy) {
   const seat=Number(hero===dealer)
   const hand=[...deal.cards[seat]].reverse()
   const point:Position={hand,band:{score,tc,dealer},dealer:!!seat,history:[],vira,playCount:0}
+  const excluded:Exclusion[]=[]
+  const labels=classLabels(tc,vira)
   let cost=0,graded=0,largest=-1
   let spot=reviewSpot(point,true,true)!
   for(const [id,{code,history,action}] of choices.entries()) {
     const o={score:[score[1-dealer],score[dealer]],tc,seat,cards:hand,line:history}
     const exit=departure(o,read)
-    if(exit) continue
+    const card=code<13?labels[code]:undefined
+    const skip=(reason:Exclusion['reason'],tied=false)=>{
+      const priorCard=exit?.by==='player' && exit.code<13 ? labels[exit.code] : undefined
+      excluded.push({number:id+1,reason,card,priorCard,tied})
+    }
+    if(exit) {
+      // The eleven endgame has explicit continuation values conditional on
+      // compatible opponents, even when our own opening had zero weight.
+      // This is a comparison only. Never add it to the graded sample.
+      const menu=exit.by==='player' && score.includes(11)?read(history.map(move)):null
+      const chosen=menu?.actions.find(a=>a.move===move(code))
+      const tied=!!menu && !menu.translation && menu.ownZero===true && menu.opponentZero===false &&
+        (menu.reach??0)>0 && chosen?.win!=null && menu.actions.length>1 &&
+        menu.actions.every(a=>a.win!=null && a.win<=chosen.win!+1e-12)
+      skip(exit.by==='player'?'own':'opponent',tied)
+      continue
+    }
     const menu=read(history.map(move),true)
     const current={...point,history}
     const {analysis}=assessment({id,code,action,point:current,trick:1,analysis:'pending'},menu,equityRelease)
-    if(typeof analysis!=='object' && analysis!=='rare' && analysis!=='even') continue
+    if(typeof analysis!=='object' && analysis!=='rare' && analysis!=='even') {
+      skip(menu?.translation?'translated':menu?.opponentZero?'opponent':menu?.ownZero?'own':'missing')
+      continue
+    }
     const loss=typeof analysis==='object' && analysis.kind==='loss'?analysis.loss/100:0
     if(loss>largest) {
       spot=reviewSpot(current,true,true)!
@@ -98,7 +122,7 @@ export function gradeChoices(deal:DealRecord,read:Policy) {
     graded++
     cost+=loss
   }
-  return {cost,graded,decisions:choices.length,spot}
+  return {cost,graded,decisions:choices.length,spot,excluded}
 }
 
 export async function evaluateDeal(deal:DealRecord):Promise<EquityHand> {

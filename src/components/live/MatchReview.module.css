@@ -103,3 +103,5 @@
 .sheet .targets button:enabled:is(:hover,:focus-visible) { background: #70472119; }
 .sheet .targets button:enabled:focus-visible { outline: 2px solid #842e1e; }
 .chart + .detail { border-top: 1px solid #78432055; padding-top: 10px; margin-top: 10px; }
+
+.reason { text-align: left; margin: 8px 0; font-size: 13px; color: #654020; }

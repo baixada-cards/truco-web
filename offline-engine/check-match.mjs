@@ -87,7 +87,11 @@ try {
       assert.equal(new URL(url,page.url()).searchParams.get('s'),practice?'10x10 v4 mao![5c 3 j]':'10x10 v4 mao![5c 3 j] : j r')
       if(!practice) {
         await sheet.getByRole('button',{name:'Next hand'}).click()
-        assert.ok((await sheet.innerText()).includes('10 × 11'))
+        const second=await sheet.innerText()
+        assert.ok(second.includes('10 × 11'))
+        assert.match(second,/Move 2 .5♦.*5♠/)
+        assert.ok(second.includes('matched the best estimated win chance'))
+        await page.screenshot({path:dir+'/explanation.png'})
       }
       await page.keyboard.press('Escape')
       await sheet.waitFor({state:'hidden'})
