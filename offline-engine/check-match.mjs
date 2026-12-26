@@ -7,8 +7,9 @@ import assert from 'node:assert/strict'
 const dir=process.argv[2]
 const browser=await chromium.launch({channel:'chrome'})
 try {
-  for(const practice of [true,false]) {
-    const name=practice?'phone':'desktop'
+  for(const name of ['costly','conditional','phone','desktop']) {
+    const practice=name!=='desktop'
+    const accept=name==='phone'
     const page=await browser.newPage({viewport:practice?{width:390,height:844}:{width:1360,height:870},
       hasTouch:practice,isMobile:practice,serviceWorkers:'block'})
     page.setDefaultTimeout(16000)
@@ -16,6 +17,7 @@ try {
     const errors=[]
     page.on('pageerror',e=>errors.push(String(e)))
     const id=t=>page.getByTestId(t)
+    await page.route('https://fonts.googleapis.com/**',route=>route.abort())
     await page.route('http://127.0.0.1:48921/**',async route=>{
       const file=new URL(route.request().url()).pathname.slice(1)
       if(!['release.json','10-10-0.bin','eleven.bin'].includes(file)) return route.abort()
@@ -53,16 +55,33 @@ try {
       await id('live-game-launcher-start-button').click()
       await page.waitForURL(/match=local-/)
       const card=page.locator('.player-hand .card.is-playable').first()
+      if(name==='costly') {
+        await page.locator('.player-hand .card.is-playable').last().click()
+        const call=page.locator('button:enabled[data-response="accept_raise"]').first()
+        await call.waitFor()
+        assert.doesNotMatch(await page.locator('body').innerText(),/8\.74\s+pp/)
+        await call.click()
+        const slip=id('practice-slip')
+        await slip.filter({hasText:'Conditional −8.74 pp'}).waitFor({state:'attached'})
+        await page.waitForTimeout(320)
+        await page.screenshot({path:dir+'/slip.png'})
+        await id('learn-feedback').getByRole('button').click()
+        assert.match(await id('learn-feedback').innerText(),/Conditional\s+−8\.74\s+pp/)
+        await page.screenshot({path:dir+'/paper.png'})
+        assert.deepEqual(errors,[])
+        continue
+      }
       await card.click()
-      if(practice) await page.locator('button:enabled[data-response="accept_raise"]').first().click()
+      if(accept) await page.locator('button:enabled[data-response="accept_raise"]').first().click()
       else {
         await page.locator('button:enabled[data-response="decline_raise"]').first().click()
-        await page.waitForTimeout(2300)
+        if(practice) await page.getByRole('button',{name:/^Next hand/}).click()
       }
-      if(practice) {
+      if(accept) {
         await card.click()
         await card.click()
       } else {
+        await page.getByRole('button',{name:'Play 5♠'}).waitFor()
         const strongest=page.locator('.player-hand .card.is-playable').last()
         await strongest.click()
         await strongest.click()
@@ -74,8 +93,11 @@ try {
       await page.waitForTimeout(600)
       const output=await result.ariaSnapshot()
       console.log(name,output)
-      assert.ok(output.includes(practice?'+52.5 pp':'+115.8 pp') && output.includes(practice?'+0.3 pp':'−63.0 pp'))
-      if(!practice) assert.ok(output.includes('−44.2 pp'))
+      assert.ok(output.includes(accept?'+52.5 pp':'+115.8 pp') && output.includes(accept?'+0.3 pp':'−63.0 pp'))
+      if(!accept) {
+        assert.ok(output.includes('−44.2 pp'))
+        assert.ok(output.includes('4 of 4 moves graded, including 1 conditional'))
+      }
       await page.screenshot({path:dir+'/'+name+'.png'})
       await review.click()
       const sheet=page.getByRole('dialog',{name:'Review match'})
@@ -84,17 +106,29 @@ try {
       console.log(await sheet.ariaSnapshot())
       await page.screenshot({path:dir+'/'+name+'-review.png'})
       const url=await sheet.getByRole('link').getAttribute('href')
-      assert.equal(new URL(url,page.url()).searchParams.get('s'),practice?'10x10 v4 mao![5c 3 j]':'10x10 v4 mao![5c 3 j] : j r')
-      if(!practice) {
+      assert.equal(new URL(url,page.url()).searchParams.get('s'),accept?'10x10 v4 mao![5c 3 j]':'10x10 v4 mao![5c 3 j] : j r')
+      if(!accept) {
         await sheet.getByRole('button',{name:'Next hand'}).click()
         const second=await sheet.innerText()
         assert.ok(second.includes('10 × 11'))
         assert.match(second,/Move 2 .5♦.*5♠/)
+        assert.ok(second.includes('2 of 2 moves graded'))
+        assert.ok(second.includes('Conditional estimate 0.0 pp'))
         assert.ok(second.includes('matched the best estimated win chance'))
-        await page.screenshot({path:dir+'/explanation.png'})
+        await page.screenshot({path:dir+'/'+name+'-explanation.png'})
       }
       await page.keyboard.press('Escape')
       await sheet.waitFor({state:'hidden'})
+      if(name==='conditional') {
+        await result.getByRole('button',{name:/Review hand/}).click()
+        const hand=page.getByRole('dialog',{name:'Review hand'})
+        await hand.getByRole('button',{name:/5♦.*Conditional/}).click()
+        assert.equal(await hand.getByRole('columnheader',{name:'Frequency'}).count(),0)
+        assert.match(await hand.innerText(),/91.34%/)
+        await page.screenshot({path:dir+'/practice.png'})
+        await page.keyboard.press('Escape')
+        await hand.waitFor({state:'hidden'})
+      }
       await result.getByText('Scorebook',{exact:true}).click()
       await page.waitForURL(/history/)
       await page.goto('http://127.0.0.1:3002/en/history',{waitUntil:'domcontentloaded'})

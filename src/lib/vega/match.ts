@@ -4,6 +4,7 @@ import { turnups } from '../practice-drill.ts'
 import { actionCode, reviewSpot } from '../learn.ts'
 import type { SessionPayload, SessionAction, SessionCard } from '../session-api.ts'
 import type { Position } from '../practice-page.ts'
+import { decisionCost } from '../practice-review.ts'
 import { assessment, departure } from './analysis.ts'
 import { loadPolicy, type Policy } from './assets.ts'
 import { move } from './table.ts'
@@ -21,6 +22,7 @@ export type DealRecord = {
 type Exclusion = { number:number; reason:'own'|'opponent'|'translated'|'missing'; card?:string; priorCard?:string; tied?:boolean }
 export type EquityHand = {
   excluded?: Exclusion[]
+  conditional?: { number:number; card?:string; priorCard?:string; loss:number }[]
   before:number; dealt:number; after:number; cost:number; graded:number; decisions:number
   spot:string; dealer:0|1; score:Score; vira:string
 }
@@ -84,6 +86,7 @@ export function gradeChoices(deal:DealRecord,read:Policy) {
   const hand=[...deal.cards[seat]].reverse()
   const point:Position={hand,band:{score,tc,dealer},dealer:!!seat,history:[],vira,playCount:0}
   const excluded:Exclusion[]=[]
+  const conditional:NonNullable<EquityHand['conditional']>=[]
   const labels=classLabels(tc,vira)
   let cost=0,graded=0,largest=-1
   let spot=reviewSpot(point,true,true)!
@@ -91,30 +94,20 @@ export function gradeChoices(deal:DealRecord,read:Policy) {
     const o={score:[score[1-dealer],score[dealer]],tc,seat,cards:hand,line:history}
     const exit=departure(o,read)
     const card=code<13?labels[code]:undefined
-    const skip=(reason:Exclusion['reason'],tied=false)=>{
-      const priorCard=exit?.by==='player' && exit.code<13 ? labels[exit.code] : undefined
-      excluded.push({number:id+1,reason,card,priorCard,tied})
-    }
-    if(exit) {
-      // The eleven endgame has explicit continuation values conditional on
-      // compatible opponents, even when our own opening had zero weight.
-      // This is a comparison only. Never add it to the graded sample.
-      const menu=exit.by==='player' && score.includes(11)?read(history.map(move)):null
-      const chosen=menu?.actions.find(a=>a.move===move(code))
-      const tied=!!menu && !menu.translation && menu.ownZero===true && menu.opponentZero===false &&
-        (menu.reach??0)>0 && chosen?.win!=null && menu.actions.length>1 &&
-        menu.actions.every(a=>a.win!=null && a.win<=chosen.win!+1e-12)
-      skip(exit.by==='player'?'own':'opponent',tied)
-      continue
-    }
-    const menu=read(history.map(move),true)
+    const priorCard=exit?.by==='player' && exit.code<13 ? labels[exit.code] : undefined
     const current={...point,history}
-    const {analysis}=assessment({id,code,action,point:current,trick:1,analysis:'pending'},menu,equityRelease)
-    if(typeof analysis!=='object' && analysis!=='rare' && analysis!=='even') {
-      skip(menu?.translation?'translated':menu?.opponentZero?'opponent':menu?.ownZero?'own':'missing')
+    const menu=read(history.map(move),true)
+    const {analysis}=assessment({id,code,action,point:current,trick:1,analysis:'pending'},menu,equityRelease,exit)
+    const pp=decisionCost(analysis)
+    if(pp===undefined) {
+      const reason=menu?.translation?'translated':menu?.opponentZero || menu?.reach===0 ||
+        exit?.by==='opponent'?'opponent':exit || menu?.ownZero?'own':'missing'
+      excluded.push({number:id+1,reason,card,priorCard:reason==='own'?priorCard:undefined})
       continue
     }
-    const loss=typeof analysis==='object' && analysis.kind==='loss'?analysis.loss/100:0
+    const loss=pp/100
+    if(typeof analysis==='object' && analysis.kind==='conditional')
+      conditional.push({number:id+1,card,priorCard,loss})
     if(loss>largest) {
       spot=reviewSpot(current,true,true)!
       largest=loss
@@ -122,7 +115,7 @@ export function gradeChoices(deal:DealRecord,read:Policy) {
     graded++
     cost+=loss
   }
-  return {cost,graded,decisions:choices.length,spot,excluded}
+  return {cost,graded,decisions:choices.length,spot,excluded,conditional}
 }
 
 export async function evaluateDeal(deal:DealRecord):Promise<EquityHand> {
@@ -141,5 +134,5 @@ export function totals(report?:MatchAnalysis) {
   const sum=(value:(h:EquityHand)=>number)=>hands.reduce((s,h)=>s+value(h),0)
   const luck=sum(h=>h.dealt-h.before)
   const gain=hands.at(-1)!.after-hands[0].before
-  return {hands,luck,adjusted:gain-luck,cost:sum(h=>h.cost),graded:sum(h=>h.graded),decisions:sum(h=>h.decisions)}
+  return {hands,luck,adjusted:gain-luck,cost:sum(h=>h.cost),conditional:sum(h=>h.conditional?.length??0),graded:sum(h=>h.graded),decisions:sum(h=>h.decisions)}
 }

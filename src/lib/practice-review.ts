@@ -3,7 +3,8 @@ import type { SessionAction } from './session-api.ts'
 import { practiceRelease } from './practice-source.ts'
 import { readPacket, type Evidence, type Position } from './practice-page.ts'
 
-type Estimate = PracticeGrade & { frequency: number; win: number }
+type Estimate = (PracticeGrade & { frequency: number; win: number })
+  | { kind: 'conditional'; loss: number; win: number }
 export type Decision = {
   id: number
   action: SessionAction['type']
@@ -36,13 +37,18 @@ export function evaluate(item: Decision, evidence: Evidence | null): Decision {
   } }
 }
 
+// Percentage points. An unpriced decision must never silently become zero.
+export function decisionCost(analysis: Decision['analysis']) {
+  if (typeof analysis === 'string') return analysis === 'even' || analysis === 'rare' ? 0 : undefined
+  return analysis.kind === 'loss' || analysis.kind === 'conditional' ? analysis.loss : 0
+}
+
 export function focusDecision(decisions: Decision[]) {
   let index = 0
   let highest = -1
   decisions.forEach(({ analysis }, i) => {
-    if (typeof analysis !== 'object') return
-    const cost = analysis.kind === 'loss' ? analysis.loss : 0
-    if (cost > highest) {
+    const cost = decisionCost(analysis)
+    if (cost !== undefined && cost > highest) {
       index = i
       highest = cost
     }

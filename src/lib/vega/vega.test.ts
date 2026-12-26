@@ -12,7 +12,7 @@ import { buildStudySpotString } from '../study-link.ts'
 import { localFrame } from '../scorebook.ts'
 import { Page,dealValue,attachOffers,comparison,decision,sample,type Menu } from './reader.mjs'
 import type {SessionPayload} from '../session-api.ts'
-import type {Decision} from '../practice-review.ts'
+import {decisionCost,focusDecision,type Decision} from '../practice-review.ts'
 import {turnups} from '../practice-drill.ts'
 
 test('condition on sets of physical cards once, including repeated range patterns',()=>{
@@ -265,7 +265,7 @@ test('unpriced hands suppress totals and adjusted gains can be negative even in 
   assert.equal(r.graded,2)
 })
 
-test('zero own reach after an equally valuable choice permits an eleven comparison only',()=>{
+test('eleven grades a later choice after a tied deviation without inventing a frequency',()=>{
   const hand:DealRecord={dealer:0,hero:0,score:[10,11],after:1,vira:'4',tc:0,
     cards:[[0,1,8],[6,9,10]],choices:[
       {history:[33,8],code:10,action:'play_face_up'},
@@ -273,11 +273,54 @@ test('zero own reach after an equally valuable choice permits an eleven comparis
   const opening:Menu={...menu,total:1,actions:[{move:'up:9',win:.913,weight:1},{move:'up:10',win:.913,weight:0}]}
   const last:Menu={...opening,ownZero:true,own:0,actions:[{move:'up:6',win:.91,weight:0},{move:'up:9',win:.913,weight:1}]}
   const result=gradeChoices(hand,events=>events.length===2?opening:last)
-  assert.equal(result.graded,1)
+  assert.equal(result.graded,2)
   assert.equal(result.cost,0)
-  assert.deepEqual(result.excluded,[{number:2,card:'5♦',reason:'own',priorCard:'5♠',tied:true}])
-  for(const blocked of [{opponentZero:true},{reach:0},{opponentZero:null},{translation:'counter' as const}]) {
+  assert.deepEqual(result.excluded,[])
+  assert.deepEqual(result.conditional,[{number:2,card:'5♦',priorCard:'5♠',loss:0}])
+  const h={...result,before:.4,dealt:1,after:1,score:hand.score,dealer:hand.dealer,vira:hand.vira}
+  const report=totals({release:'v',hands:[h]})!
+  assert.equal(report.conditional,1)
+  assert.equal(report.graded,2)
+  assert.equal(report.adjusted,0)
+  for(const blocked of [{opponentZero:true},{reach:0},{opponentZero:null},{reach:undefined},
+    {reach:NaN},{ownZero:null},{own:undefined},{own:1},{translation:'counter' as const},
+    {actions:last.actions.slice(0,1)},{actions:[...last.actions,last.actions[1]]},
+    ...[null,NaN,Infinity,1.1,-.01].map(win=>({actions:[{...last.actions[0],win},last.actions[1]]}))]) {
     const comparison=gradeChoices(hand,events=>events.length===2?opening:{...last,...blocked})
-    assert.equal(comparison.excluded[0].tied,false)
+    assert.equal(comparison.graded,1)
+    assert.equal(comparison.excluded.length,1)
+    assert.equal(comparison.conditional.length,0)
   }
+})
+
+test('ordinary conditional costs use the original decision values, never the sampling fallback',()=>{
+  const hand:DealRecord={dealer:1,hero:0,score:[10,10],after:1,vira:'4',tc:0,
+    cards:[[4,8,12],[5,6,6]],choices:[
+      {history:[12,27],code:31,action:'accept_raise'}]}
+  const opening:Menu={...menu,total:1,actions:[{move:'up:4',weight:1,win:.76},{move:'up:12',weight:0,win:.6}]}
+  const response:Menu={ownZero:true,own:0,opponentZero:false,reach:.00001867,total:2,
+    actions:[{move:'fold',weight:1,win:.36632967},{move:'call',weight:1,win:.27891314}]}
+  const point={...item.point!,hand:[12,8,4],history:[12,27]}
+  const call:Decision={...item,point,code:31,action:'accept_raise'}
+  const exit={at:0,code:12,by:'player' as const}
+  const priced=assessment(call,response,'v',exit)
+  assert.ok(typeof priced.analysis==='object' && priced.analysis.kind==='conditional')
+  assert.ok(Math.abs(priced.analysis.loss-8.741653)<1e-8)
+  assert.equal('frequency' in priced.analysis,false)
+  assert.deepEqual(priced.evidence?.row.actions.map(a=>a.p),[0,0])
+  assert.deepEqual(response.actions.map(a=>a.weight),[1,1])
+  const free=assessment({...call,code:32,action:'fold'},response,'v',exit)
+  assert.equal(decisionCost(free.analysis),0)
+  assert.equal(focusDecision([free,priced]),1)
+  for(const by of ['opponent','player'] as const) {
+    const blocked=assessment(call,response,'v',{...exit,by,counter:by==='player'})
+    assert.equal(decisionCost(blocked.analysis),undefined)
+  }
+  const read=(events:string[])=>events.length?response:opening
+  const graded=gradeChoices(hand,read)
+  assert.equal(graded.graded,1)
+  assert.equal(graded.conditional.length,1)
+  assert.ok(Math.abs(graded.cost*100-priced.analysis.loss)<1e-10)
+  hand.cards[1]=[0,0,1]
+  assert.deepEqual(gradeChoices(hand,read),graded)
 })

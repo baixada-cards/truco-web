@@ -15,8 +15,16 @@ function useDecisionText({ action, card, analysis }: Decision) {
     action === 'play_face_up' ? card ?? '?' : t(action)
   if (typeof analysis === 'string') return { name, title: t(analysis), detail: t(analysis + 'Detail') }
 
-  const { win, frequency, kind } = analysis
   const fmt = (value: number, digits = 1) => value.toLocaleString(locale, { maximumFractionDigits: digits })
+  if (analysis.kind === 'conditional') {
+    const value = analysis.loss ? '−' + fmt(analysis.loss, 2) : '0'
+    return {
+      name, title: t('conditional', { value }).replace(' pp','\u00a0pp'),
+      detail: analysis.loss ? t('compare', { win: fmt(analysis.win, 2), best: fmt(analysis.win + analysis.loss, 2) })
+        : t('conditionalEven', { win: fmt(analysis.win, 2) }),
+    }
+  }
+  const { win, frequency, kind } = analysis
   if (kind === 'loss') return {
     name, title: '−' + fmt(analysis.loss, 2) + ' pp',
     detail: t('compare', { win: fmt(win), best: fmt(win + analysis.loss) }),
@@ -28,7 +36,9 @@ function useDecisionText({ action, card, analysis }: Decision) {
 }
 
 function ink(item: Decision) {
-  return typeof item.analysis === 'object' ? item.analysis.kind : 'neutral'
+  if (typeof item.analysis !== 'object') return 'neutral'
+  if (item.analysis.kind === 'conditional') return item.analysis.loss ? 'loss' : 'neutral'
+  return item.analysis.kind
 }
 
 export function LastDecision({ item }: { item: Decision }) {
@@ -174,9 +184,10 @@ function Comparison({ item }: { item: Decision }) {
   const t = useTranslations('Live.coach')
   const locale = useLocale()
   const { point, evidence } = item
+  const conditional = typeof item.analysis === 'object' && item.analysis.kind === 'conditional'
   if (!point) return null
   const labels = classLabels(point.band.tc, point.vira)
-  const pct = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 })
+  const pct = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: conditional ? 2 : 1 })
   function name(c: number) {
     if (c < 13) return labels[c]
     if (c < 26) return t('hidden', { card: labels[c - 13] })
@@ -194,19 +205,19 @@ function Comparison({ item }: { item: Decision }) {
     </div>
     {evidence && (typeof item.analysis === 'object' || ['rare','even','outside','offPath'].includes(item.analysis)) && <>
       <table className={styles.comparison}>
-        <thead><tr><th>{t('choice')}</th><th>{t('frequencyHead')}</th><th>{t('winHead')}</th></tr></thead>
+        <thead><tr><th>{t('choice')}</th>{!conditional && <th>{t('frequencyHead')}</th>}<th>{t('winHead')}</th></tr></thead>
         <tbody>{[...evidence.row.actions].sort((a, b) => b.p - a.p || b.q - a.q).map(a =>
           <tr key={a.c} aria-current={item.code === a.c ? 'true' : undefined}>
             <th scope="row">{name(a.c)} {item.code === a.c && <small>{t('you')}</small>}</th>
-            <td>{evidence.row.own_reach === 0 ? '—' : <span className={styles.frequency}>
+            {!conditional && <td>{evidence.row.own_reach === 0 ? '—' : <span className={styles.frequency}>
               <span aria-hidden="true"><i style={{ width: a.p * 100 + '%' }} /></span>
               {a.p > 0 && a.p < .001 ? '<' + pct.format(.001) :
                 a.p < 1 && a.p > .999 ? '>' + pct.format(.999) : pct.format(a.p)}
-            </span>}</td>
+            </span>}</td>}
             <td>{pct.format((a.q + 1) / 2)}</td>
           </tr>)}</tbody>
       </table>
-      <p className={styles.legend}>{t('key')}</p>
+      <p className={styles.legend}>{t(conditional ? 'conditionalKey' : 'key')}</p>
     </>}
   </>
 }

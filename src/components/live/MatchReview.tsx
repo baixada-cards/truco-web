@@ -11,8 +11,8 @@ import styles from './MatchReview.module.css'
 type Report = NonNullable<ReturnType<typeof totals>>
 
 function pp(n:number,locale:string) {
-  const v= Math.abs(n)<.0005 ? 0 : n*100
-  return v.toLocaleString(locale,{signDisplay:'exceptZero',minimumFractionDigits:1,maximumFractionDigits:1}).replace('-', '−')+' pp'
+  const v= Math.abs(n)<.00005 ? 0 : n*100
+  return v.toLocaleString(locale,{signDisplay:'exceptZero',minimumFractionDigits:1,maximumFractionDigits:Math.abs(v)<.1?2:1}).replace('-', '−')+' pp'
 }
 function pct(n:number,locale:string) {
   return n.toLocaleString(locale,{style:'percent',maximumFractionDigits:1})
@@ -41,7 +41,8 @@ function Summary({report}:{report:Report}) {
       <div><dt>{t('adjusted')}</dt><dd>{pp(adjusted,locale)}</dd></div>
       <div><dt>{t('cost')}</dt><dd>{graded?pp(-cost,locale):'—'}</dd></div>
     </dl>
-    {graded<decisions && <small>{t('partial',{n:graded,total:decisions})}</small>}
+    {(graded<decisions || report.conditional>0) && <small>{t('partial',{n:graded,total:decisions})}
+      {report.conditional>0 && t('including',{n:report.conditional})}</small>}
   </>
 }
 
@@ -114,13 +115,19 @@ function Review({report,close}:{report:Report;close:()=>void}) {
       <div>{t('cost')} <b>{hand.graded?pp(-hand.cost,locale):'—'}</b></div>
       <div>{t('other')} <b>{pp(hand.after-hand.dealt+hand.cost,locale)}</b></div>
       <small>{t('partial',{n:hand.graded,total:hand.decisions})}</small>
+      {hand.conditional?.map(item=><p key={item.number} className={styles.reason}>
+        <b>{t('move',{n:item.number})}{item.card && ' ('+item.card+')'}</b>{' '}
+        {t('conditional',{cost:pp(-item.loss,locale)})}{' '}
+        {item.priorCard ? t('afterCard',{card:item.priorCard}) : t('own')}{' '}
+        {t(item.loss?'conditionalLoss':'comparison')}
+      </p>)}
       {hand.excluded?.map(item=><p key={item.number} className={styles.reason}>
         <b>{t('move',{n:item.number})}{item.card && ' ('+item.card+')'}</b> {item.priorCard ? t('afterCard',{card:item.priorCard}) : t(item.reason)}
         {item.tied && ' '+t('comparison')}
       </p>)}
       {link && (online?<a href={'/'+locale+'/lab/study?'+query} target="_blank" rel="noreferrer">{t('lab')} ↗</a>:<p>{log('offline')}</p>)}
     </div>
-    <details><summary>{t('detail')}</summary><p>{t('explain')}</p><p>{t('caveat')}</p></details>
+    <details><summary>{t('detail')}</summary><p>{t('explain')}</p><p>{t('caveat')}</p>{report.conditional>0 && <p>{t('conditionalKey')}</p>}</details>
   </dialog>
 }
 

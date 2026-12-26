@@ -101,8 +101,13 @@ subtracts mean luck from the raw win rate on the same complete sample.
 It estimates long-run outcomes, not individual playing skill.
 
 A decision's cost uses the player's pre-action observation and Practice
-grading. Missing values, translated frequencies and off-path decisions are
-excluded. The residual after accounting for graded costs includes opponent
+grading. A player who left the reference strategy can still get a conditional
+grade. Require zero own realization, positive opposing reach and a complete,
+finite set of original action values. Compare the chosen value with the
+maximum using the reference continuation. Never treat sampling fallback
+weights as frequencies. Missing values, reconstructed policies and zero or
+unknown opposing reach remain ungraded. The off-path tab still identifies
+the first observable departure. The residual after graded costs includes opponent
 actions, ungraded choices, mixed play and differences between information
 available to the player and the full deal. It is not an opponent grade.
 

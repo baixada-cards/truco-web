@@ -63,19 +63,36 @@ export function assessment(item:Decision, menu:Menu|null, version:string, exit?:
     return {...item,translation:menu.translation,analysis:exit?'offPath':'translated',
       referenceFrequency:action?Number(action.weight)/Number(menu.total):undefined}
   }
-  if(exit) return {...item,analysis:'offPath'}
-  if(code===undefined || !point || !menu) return {...item,analysis:'missing'}
-  if(menu.opponentZero || menu.ownZero) return {...item,analysis:'offPath'}
+  if(exit?.by==='opponent' || exit?.counter || menu?.opponentZero || menu?.reach===0)
+    return {...item,analysis:'offPath'}
+  if(code===undefined || !point || !menu) return {...item,analysis:exit?'offPath':'missing'}
+  const conditional=menu.ownZero===true && menu.own===0 && point.history.length>0
+  if(!conditional && (exit || menu.ownZero)) return {...item,analysis:'offPath'}
   const row=chartRow(point.hand,point.band.tc,point.history,menu)
   if(!row) {
+    if(conditional) return {...item,analysis:'missing'}
     const only=menu.actions.filter(a=>Number(a.weight)>0)
     const follows=only.some(a=>a.move===move(code))
     return {...item,analysis:!follows?'outside':only.length===1?'policy':'strategyMix'}
   }
+  // Only values for the actual observation can justify a grade. Conditional
+  // values already integrate over compatible opponent hands. They do not
+  // need our sequence weight, which is zero after our own deviation.
+  if(menu.opponentZero!==false || !Number.isFinite(row.w) || row.w<=0 ||
+    (!conditional && (menu.ownZero!==false || menu.own===undefined || !Number.isFinite(menu.own) || menu.own<=0)) ||
+    row.actions.length<2 || new Set(row.actions.map(a=>a.c)).size!==row.actions.length ||
+    row.actions.some(a=>!Number.isFinite(a.q) || Math.abs(a.q)>1))
+    return {...item,analysis:'missing'}
   const evidence={release:version,row,threshold:0,residue:0}
   const a=row.actions.find(a=>a.c===code)
-  if(!a) return {...item,evidence,analysis:'outside'}
+  if(!a) return {...item,analysis:'missing'}
   const loss=(Math.max(...row.actions.map(a=>a.q))-a.q)*50
+  if(conditional) {
+    // Strip the sampler's completion. Its weights are not trained
+    // frequencies and must never exempt a costly action from grading.
+    for(const action of row.actions) action.p=0
+    return {...item,evidence,analysis:{kind:'conditional',win:50*(1+a.q),loss:loss<0.005?0:loss}}
+  }
   const estimate={frequency:a.p,win:50*(1+a.q)}
   // Supported actions in a mix incur no penalty, even if fixed-play EVs differ.
   if(a.p>0 && a.p<0.0025) return {...item,evidence,analysis:'rare'}

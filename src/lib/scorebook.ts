@@ -1,6 +1,6 @@
 import { totals } from './vega/match.ts'
 import type { Drill } from './practice-drill.ts'
-import type { PracticeHand } from './practice-review.ts'
+import { decisionCost, type PracticeHand } from './practice-review.ts'
 import type { BotProfile, SessionAction, SessionPayload, TurnupCard } from './session-api.ts'
 
 export const personaOpponents = ['simple', 'bento', 'zeca', 'lucia', 'helena'] as const
@@ -188,10 +188,10 @@ export function summarizeScorebook(matches: readonly ScorebookMatch[]): Scoreboo
   ])) as ScorebookSummary['opponents']
   const completed = matches.filter(match => match.drill?.complete)
   const ratings = completed.flatMap(m => m.reviews ?? []).flatMap(h => h.decisions)
-    .flatMap(d => typeof d.analysis === 'object' ? [d.analysis.kind] : [])
+    .map(d => decisionCost(d.analysis)).filter(cost => cost !== undefined)
   return {
     overall: summarizeMatches(local), opponents,
     practice: summarizeMatches(matches.filter(match => match.practice && !match.drill)),
-    drills: { completed: completed.length, rated: ratings.length, losses: ratings.filter(k => k === 'loss').length },
+    drills: { completed: completed.length, rated: ratings.length, losses: ratings.filter(cost => cost > 0).length },
   }
 }
