@@ -33,12 +33,19 @@ FROM dependencies AS build
 ARG NEXT_PUBLIC_SHOW_DEV_CONTROLS=false
 ARG NEXT_PUBLIC_STUDY_LAB_LINKS=false
 ARG NEXT_PUBLIC_STUDY_MANIFEST_URL
+ARG NEXT_PUBLIC_VEGA_URL
+ARG NEXT_PUBLIC_VEGA_SHA256
 
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NEXT_PUBLIC_SHOW_DEV_CONTROLS=${NEXT_PUBLIC_SHOW_DEV_CONTROLS}
 ENV NEXT_PUBLIC_STUDY_LAB_LINKS=${NEXT_PUBLIC_STUDY_LAB_LINKS}
 ENV NEXT_PUBLIC_STUDY_MANIFEST_URL=${NEXT_PUBLIC_STUDY_MANIFEST_URL}
 
+# The public Vega catalog and its digest are paired build inputs. Exercise
+# both types of byte range before shipping a build with local play enabled.
+RUN if [ -n "$NEXT_PUBLIC_VEGA_URL$NEXT_PUBLIC_VEGA_SHA256" ]; then \
+      NODE_ENV=production node --input-type=module -e "import { warmPosition, openingPages } from './src/lib/vega/assets.ts'; await Promise.all([warmPosition([0,0],0), warmPosition([11,11],0), openingPages([0,0],0)])"; \
+    fi
 RUN pnpm build
 
 FROM node:24.12.0-bookworm-slim AS runtime

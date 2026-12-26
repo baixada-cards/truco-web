@@ -3,6 +3,7 @@
 import { chromium } from '@playwright/test'
 import assert from 'node:assert/strict'
 
+const assets=(process.env.NEXT_PUBLIC_VEGA_URL || 'http://127.0.0.1:48921').replace(/\/$/,'')+'/'
 const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome'})
 try {
   for(const [name,width,height] of [['desktop',1300,840],['phone',390,844]]) {
@@ -15,7 +16,7 @@ try {
     page.on('pageerror',e=>errors.push(String(e)))
     page.on('request',req=>{
       if(req.url().includes('/api/game/session')) errors.push('hosted session')
-      if(req.url().includes('48921')) requests.push(req.url().split('/').at(-1))
+      if(req.url().startsWith(assets)) requests.push(req.url().split('/').at(-1))
     })
     await page.addInitScript(()=>{
       localStorage.setItem('baixada-arrival-seen-v1','1')
