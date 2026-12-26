@@ -1,5 +1,7 @@
 'use client'
 
+import { localVega } from './lib/vega/assets'
+import { isLocalMatch } from './lib/offline-session'
 import { LearnReview } from './components/live/LearnFeedback'
 import { retryComparison, type PracticeHand } from './lib/practice-review'
 import { PaperConfirmation } from './components/live/PaperConfirmation'
@@ -24,7 +26,7 @@ const copy = {
     error: 'Could not access the scorebook. Reload and try again.', replay: 'Replay',
     hero: 'You', bot: 'Opponent', step: 'Step', stake: 'Stake', previous: 'Previous', next: 'Next',
     rivals: 'At the table', form: 'Last five', winRate: 'Win rate', wins: 'Wins', losses: 'Losses', total: 'Matches',
-    win: 'Win', loss: 'Loss', progress: 'In progress', record: 'Record', solverDetail: 'Vega',
+    win: 'Win', loss: 'Loss', progress: 'In progress', record: 'Record', solverDetail: '10–10 challenge',
     all: 'All matches', others: 'Other opponents', noResults: 'Play a match to start your record.', noReplay: 'No replay recorded.',
     trend: 'Your form over time', rolling: 'Win rate after each match, using up to 10 recent results', streak: 'Current streak', best: 'Best win streak',
     behavior: 'At play', calls: 'Truco calls', raiseAccept: 'Raises accepted', raised: 'Reraises', fold: 'Raises folded to', hidden: 'Cards played face down',
@@ -38,7 +40,7 @@ const copy = {
     error: 'Não foi possível acessar o caderno. Recarregue e tente novamente.', replay: 'Replay',
     hero: 'Você', bot: 'Adversário', step: 'Etapa', stake: 'Valor', previous: 'Anterior', next: 'Próxima',
     rivals: 'Na mesa', form: 'Últimas cinco', winRate: 'Taxa de vitórias', wins: 'Vitórias', losses: 'Derrotas', total: 'Partidas',
-    win: 'Vitória', loss: 'Derrota', progress: 'Em andamento', record: 'Histórico', solverDetail: 'Vega',
+    win: 'Vitória', loss: 'Derrota', progress: 'Em andamento', record: 'Histórico', solverDetail: 'Desafio 10–10',
     all: 'Todas as partidas', others: 'Outros adversários', noResults: 'Jogue uma partida para começar seu registro.', noReplay: 'Nenhum replay registrado.',
     trend: 'Seu desempenho ao longo do tempo', rolling: 'Taxa de vitórias após cada partida, com até 10 resultados recentes', streak: 'Sequência atual', best: 'Maior sequência de vitórias',
     behavior: 'Seu estilo de jogo', calls: 'Pedidos de truco', raiseAccept: 'Aumentos aceitos', raised: 'Repiques', fold: 'Aumentos recusados', hidden: 'Cartas jogadas cobertas',
@@ -52,7 +54,7 @@ const copy = {
     error: 'No se pudo acceder al cuaderno. Recarga e inténtalo de nuevo.', replay: 'Repetición',
     hero: 'Tú', bot: 'Rival', step: 'Paso', stake: 'Valor', previous: 'Anterior', next: 'Siguiente',
     rivals: 'En la mesa', form: 'Últimas cinco', winRate: 'Tasa de victorias', wins: 'Victorias', losses: 'Derrotas', total: 'Partidas',
-    win: 'Victoria', loss: 'Derrota', progress: 'En curso', record: 'Historial', solverDetail: 'Vega',
+    win: 'Victoria', loss: 'Derrota', progress: 'En curso', record: 'Historial', solverDetail: 'Desafío 10–10',
     all: 'Todas las partidas', others: 'Otros rivales', noResults: 'Juega una partida para inaugurar tu registro.', noReplay: 'No hay repetición registrada.',
     trend: 'Tu rendimiento a lo largo del tiempo', rolling: 'Tasa de victorias tras cada partida, con hasta 10 resultados recientes', streak: 'Racha actual', best: 'Mejor racha de victorias',
     behavior: 'Tu estilo de juego', calls: 'Cantos de truco', raiseAccept: 'Subidas aceptadas', raised: 'Resubidas', fold: 'Subidas rechazadas', hidden: 'Cartas jugadas boca abajo',
@@ -92,7 +94,7 @@ function RivalCard({ opponent, summary, t, locale, onSelect }: {
     </div>
     <div className={styles.rivalDetails}>
       <h3>{rivalName(opponent)}</h3>
-      <span>{opponent === 'solver' ? t.solverDetail : t.fullGames}</span>
+      <span>{opponent === 'solver' && !localVega ? t.solverDetail : t.fullGames}</span>
       <strong className={styles.rivalRate}>{summary.wins}–{summary.losses}</strong>
       {summary.winRate != null && <span>{percent(summary.winRate, locale)}</span>}
       <span>{countResult(summary.wins, 'win', t)}, {countResult(summary.losses, 'loss', t)}</span>
@@ -436,7 +438,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
               }}>
                 <div className={styles.matchDescription}>
                   {match.opponent && <img src={`/portraits/${match.opponent}.png`} alt="" loading="lazy" />}
-                  <div><h2>{label(match)}</h2><time dateTime={new Date(match.updatedAt).toISOString()}>{times.format(match.updatedAt)}{match.opponent === 'solver' && `   ${match.drill ? drill('drills') : match.practice ? roster('practiceRecord') : t.solverDetail}`}</time></div>
+                  <div><h2>{label(match)}</h2><time dateTime={new Date(match.updatedAt).toISOString()}>{times.format(match.updatedAt)}{match.opponent === 'solver' && `   ${match.drill ? drill('drills') : match.practice ? roster('practiceRecord') : isLocalMatch(match.id) ? roster('full') : t.solverDetail}`}</time></div>
                 </div>
                 <div className={styles.matchSummary}>
                   <div className={styles.matchResult} data-result={match.outcome ?? 'progress'}>{match.drill?.complete ? drill('doneDeal') : match.outcome ? t[match.outcome] : active.includes(match.id) ? t.progress : t.archived}</div>

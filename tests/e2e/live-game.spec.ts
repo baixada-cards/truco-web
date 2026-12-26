@@ -7831,7 +7831,8 @@ test('finished match shows the opponent from the completed deal', async ({ page 
   for (const [width, height] of [[390, 844], [1280, 820]]) {
     await page.setViewportSize({ width, height })
     await expect(overlay.getByRole('link', { name: 'Scorebook' })).toBeInViewport()
-    await expect(overlay.locator('kbd:visible')).toHaveCount(width === 390 ? 0 : 6)
+    await expect(overlay.locator('kbd:visible')).toHaveCount(0)
+    await expect(overlay.getByRole('button', { name: /Rematch/i })).toBeInViewport()
     await page.screenshot({ animations: 'disabled', path: info.outputPath(`result-${width}.png`) })
   }
   await overlay.getByRole('button', { name: /main menu/i }).click()
