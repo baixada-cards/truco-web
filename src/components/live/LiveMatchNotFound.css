@@ -50,7 +50,6 @@
 .mnfa-cta-row { border-top: 3px double #89512099; }
 .mnfa-pad .mnfa-cta::first-letter, .mnfa-return::first-letter { text-transform: uppercase; }
 .mnfa-pad .mnfa-cta { font-size: 26px; }
-.mnfa-pad .mnfa-cta:hover { background: #93542c12; }
 .mnfa-pad .mnfa-cta:disabled { cursor: default; opacity: .5; }
 .mnfa-pad .mnfa-cta + .mnfa-cta {
   border-top: 1px solid #88552455;

@@ -14,7 +14,7 @@ import { PracticeSetup } from './PracticeSetup'
 import { fromLab, checkedSetup, type Setup } from '../../lib/vega/setup'
 import { localVega, warmVega } from '../../lib/vega/assets'
 import { DrillHands } from './DrillHands'
-import { allHands, parseRange, turnups, type Drill } from '../../lib/practice-drill'
+import { allHands, isDrill, parseRange, turnups, type Drill } from '../../lib/practice-drill'
 import { manilhaRankFor } from '../../lib/study-link'
 import { defaultOpening, isPracticeOpening, practiceOpenings } from '../../lib/practice-openings'
 import { listScorebook } from '../../lib/offline-store'
@@ -75,10 +75,11 @@ function practiceSetup(recent: RecentLiveMatch | null) {
         const range = saved.ranges?.[rank]
         if (typeof range === 'string' && parseRange(range, rank)) ranges[rank] = range
       }
-      return { opening: saved.opening, vira: String(saved.vira), ranges }
+      return { opening: saved.opening, vira: String(saved.vira), ranges,
+        draft: localVega && isDrill(saved.draft) ? saved.draft : undefined }
     }
   } catch { /* Storage may be unavailable. */ }
-  return { opening: recent?.practiceOpening ?? defaultOpening, vira: recent?.drill?.vira ?? '4', ranges }
+  return { opening: recent?.practiceOpening ?? defaultOpening, vira: recent?.drill?.vira ?? '4', ranges, draft: recent?.drill }
 }
 
 export default function OpponentRoster({ chooseOpponent, recent, practiceSave, onResume, selected, choose: selectBot, arcadeRival, rememberRival, dealer, setDealer, start, disabled, online, study, status }: Props) {
@@ -102,7 +103,7 @@ export default function OpponentRoster({ chooseOpponent, recent, practiceSave, o
   const [summary, setSummary] = useState<ScorebookSummary>()
   const params = useSearchParams()
   const [spot,setSpot]=useState<Setup>(()=>({
-    score:setup.opening,repeat:true,drill:practiceSave?.drill ?? {vira:setup.vira,range:setup.ranges[setup.vira]??allHands,dealer:position}
+    score:setup.opening,repeat:true,drill:setup.draft ?? {vira:setup.vira,range:setup.ranges[setup.vira]??allHands,dealer:position}
   }))
   useEffect(()=>{
     if(localVega && selected==='solver') void warmVega().catch(()=>undefined)
@@ -139,6 +140,7 @@ export default function OpponentRoster({ chooseOpponent, recent, practiceSave, o
         selectBot(rival)
         setMode(from)
         setRepeat(hash.get('drill') === '1')
+        if (localVega) setSpot(prev => ({ ...prev, repeat: hash.get('drill') === '1' }))
       } else {
         choose(rival)
         setMode('play')
@@ -187,7 +189,7 @@ export default function OpponentRoster({ chooseOpponent, recent, practiceSave, o
   useEffect(() => {
     if (!mode || editing) return
     const back = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('[role=alertdialog]')) setMode(null)
+      if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('[role=alertdialog], dialog[open]')) setMode(null)
     }
     window.addEventListener('keydown', back)
     return () => window.removeEventListener('keydown', back)
@@ -201,9 +203,11 @@ export default function OpponentRoster({ chooseOpponent, recent, practiceSave, o
   useEffect(() => {
     if (!learning) return
     try {
-      sessionStorage.setItem(setupKey, JSON.stringify({ opening, vira, ranges }))
+      sessionStorage.setItem(setupKey, JSON.stringify(localVega
+        ? { opening: spot.score, vira: spot.drill.vira, ranges, draft: spot.drill }
+        : { opening, vira, ranges }))
     } catch { /* In-memory settings still work. */ }
-  }, [learning, opening, vira, ranges])
+  }, [learning, opening, vira, ranges, spot])
   const historyHash = '#rival=' + selected + (learning ? '&mode=' + mode : '') + (locked ? '&drill=1' : '')
   const label = labelFor(selected)
   const openMode = (next: NonNullable<typeof mode>) => {
@@ -242,7 +246,12 @@ export default function OpponentRoster({ chooseOpponent, recent, practiceSave, o
 
   return (
     <div className="mmc-slab ts-atlas-paper roster" data-testid="opponent-roster">
-      <button type="button" className="roster-back" data-testid="launcher-back" onClick={() => setMode(null)}>← {t('menu')}</button>
+      <div className="roster-nav">
+        <button type="button" className="roster-back" data-testid="launcher-back" onClick={() => setMode(null)}>← {t('menu')}</button>
+        {locked && !summary?.drills.completed &&
+          <a className="rival-history" href={`/${locale}/history${historyHash}`}
+            onClick={() => window.history.replaceState(window.history.state, '', historyHash)}>{t('book')} →</a>}
+      </div>
       <ResumeButton recent={saved} onResume={onResume} online={online} primary={canResume} />
       <h1 className="roster-heading">{learning ? t(saved ? 'newPractice' : 'learn') : t('choose')}</h1>
       {learning && localVega ? <PracticeSetup value={spot} change={next=>{
@@ -331,17 +340,17 @@ export default function OpponentRoster({ chooseOpponent, recent, practiceSave, o
           setEditing(false)
         }} />}
       </>}
-      <a className="roster-line rival-history" href={`/${locale}/history${historyHash}`}
+      {(!locked || !!summary?.drills.completed) && <a className="roster-line rival-history" href={`/${locale}/history${historyHash}`}
         onClick={() => {
           window.history.replaceState(window.history.state, '', historyHash)
         }}>
-        <span>{locked ? d('drills') : t('record')}</span>
+        <span>{locked ? d('past') : t('record')}</span>
         {locked ? <em>{d('deals', { n: summary?.drills.completed ?? 0 })}</em> : record && record.winRate != null ? <div className="roster-result">
           {record.wins} – {record.losses} ({Math.round(record.winRate * 100)}%)
           <span className="roster-form">{record.lastFive.map((result, i) => <i key={i} className={result} />)}</span>
         </div> : <em>{t('none')}</em>}
         <span aria-hidden="true">›</span>
-      </a>
+      </a>}
       {!learning && <div className="rival-strip">
         {edges.left && <button className="rival-edge" type="button" aria-label={t('previousRival')} onClick={() => scrollRow(-1)}>‹</button>}
         <div className="roster-players" ref={thumbs} role="group" aria-label={launcher('opponent')}>

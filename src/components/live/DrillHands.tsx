@@ -38,7 +38,7 @@ export function DrillHands({ vira, range, apply, cancel }: Props) {
   }
 
   return <dialog className="drill-hands ts-atlas-paper" ref={dialog} aria-labelledby="drill-title"
-    onCancel={event => { event.preventDefault(); cancel() }}>
+    onCancel={event => { event.preventDefault(); event.stopPropagation(); cancel() }}>
     <header>
       <button type="button" onClick={cancel}>{t('cancel')}</button>
       <h2 id="drill-title">{t('hands')}</h2>

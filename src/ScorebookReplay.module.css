@@ -169,7 +169,6 @@
 .sheet button:hover { text-decoration: underline; }
 .sheet .list button:hover { text-decoration: none; }
 .list button[aria-current] { background: #80381512; box-shadow: inset 3px 0 #8e301b; color: #8e301b; }
-.list button:hover { background: #b89b6f39; }
 .controls {
   grid-area: controls;
   display: grid;

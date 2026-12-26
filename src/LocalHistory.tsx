@@ -209,7 +209,7 @@ function Positions({ match, kind, t, title, open }: {
 
 function MatchMenu({ t, onDelete }: { t: Copy; onDelete: () => void }) {
   const menu = useRef<HTMLDetailsElement>(null)
-  return <details ref={menu} className={styles.menu}
+  return <details ref={menu} className={styles.menu + ' paper-menu'}
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}
     onKeyDown={event => {
       if (event.key === 'Escape') {

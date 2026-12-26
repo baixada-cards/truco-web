@@ -18,7 +18,7 @@ export function PaperConfirmation({ title, action, onConfirm, onCancel }: {
   }, [])
 
   return (
-    <dialog ref={ref} className={styles.sheet} aria-labelledby={titleId} onCancel={onCancel}>
+    <dialog ref={ref} className={styles.sheet + ' paper-menu'} aria-labelledby={titleId} onCancel={onCancel}>
       <h2 id={titleId}>{title}</h2>
       <button type="button" onClick={onCancel}>{t('cancelStart')}</button>
       <button type="button" onClick={onConfirm}>{action}</button>

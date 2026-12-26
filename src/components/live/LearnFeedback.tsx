@@ -294,9 +294,30 @@ export function OffPath({exit,vira,tc,revisit}:{
   const c=exit.code
   const move=c<13?labels[c]:c<26?t('hidden',{card:labels[c-13]}):c===26?'↓':
     c<=30?t('raise')+' '+[3,6,9,12][c-27]:t(c===33?'accept_eleven':'accept_raise')
-  return <details className={styles.bookmark}>
+  const ref = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    const tab = ref.current!
+    const outside = (event: PointerEvent) => {
+      if (!tab.contains(event.target as Node)) tab.open = false
+    }
+    const dismiss = (event: KeyboardEvent) => {
+      if (tab.open && event.key === 'Escape' && !document.querySelector('dialog[open]')) {
+        event.preventDefault()
+        event.stopPropagation()
+        tab.open = false
+        tab.querySelector('summary')?.focus()
+      }
+    }
+    window.addEventListener('pointerdown', outside)
+    window.addEventListener('keydown', dismiss, true)
+    return () => {
+      window.removeEventListener('pointerdown', outside)
+      window.removeEventListener('keydown', dismiss, true)
+    }
+  }, [])
+  return <details ref={ref} className={styles.bookmark} data-off-path="">
     <summary>{t('offPath')}</summary>
     <p>{t(exit.by==='player'?'playerExit':'opponentExit',{n:exit.at+1,move})}</p>
-    <button type="button" onClick={revisit}>{t('revisit')} →</button>
+    <button type="button" onClick={()=>{ref.current!.open=false;revisit()}}>{t('revisit')} →</button>
   </details>
 }

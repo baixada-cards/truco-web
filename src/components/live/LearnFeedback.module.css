@@ -308,31 +308,45 @@
   position: fixed;
   z-index: 45;
   left: 50%;
-  top: max(env(safe-area-inset-top), 5px);
+  top: env(safe-area-inset-top);
   transform: translateX(-50%);
-  background: #7c281d;
-  color: #fff1d6;
+  background: linear-gradient(105deg, #eddbba, #fff1d6 52%, #efdcba);
+  color: #57331e;
   text-align: center;
-  border-radius: 0 0 2px 2px;
-  box-shadow: 0 4px 7px #16080457;
-  font: italic 600 19px/1.1 var(--ts-font-serif);
+  border-radius: 0 0 3px 3px;
+  box-shadow: 0 3px 6px #16080457;
+  font: italic 600 17px/1.2 var(--ts-font-serif);
 }
-.bookmark summary { padding: 8px 15px; cursor: pointer; list-style: none; }
-.bookmark[open] { width: min(280px, 86vw); }
+.bookmark summary { padding: 7px 12px; cursor: pointer; list-style: none; }
+.bookmark summary::-webkit-details-marker { display: none; }
+.bookmark summary::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+  margin: 0 0 4px 9px;
+}
+.bookmark[open] { width: min(275px, 86vw); }
+.bookmark[open] summary::after { transform: rotate(225deg); margin-bottom: 1px; }
 .bookmark p {
   font: 500 14px/1.4 var(--ts-font-sans);
-  margin: 4px 15px 9px;
+  margin: 4px 15px 0;
 }
 .bookmark button {
   font: inherit;
   background: transparent;
   border: none;
-  color: inherit;
+  color: #812c1b;
   cursor: pointer;
   min-height: 44px;
   text-decoration: underline;
 }
 @media (width < 740px) {
-  .bookmark { top: calc(env(safe-area-inset-top) + 49px); font-size: 16px; }
-  .bookmark:not([open]) { left: auto; right: 8px; transform: none; }
+  .bookmark { top: calc(env(safe-area-inset-top) + 48px); font-size: 16px; }
+  .bookmark:not([open]) { left: 3px; transform: none; }
+  .bookmark:not([open]) summary { padding: 6px 8px; }
 }
+.bookmark summary:focus-visible { outline: 1px dotted currentColor; outline-offset: -4px; }
