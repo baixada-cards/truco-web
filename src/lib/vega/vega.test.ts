@@ -1,5 +1,7 @@
 import { choice, gradeChoices, pricesFor, totals, type DealRecord } from './match.ts'
-import { equity } from './equity.ts'
+import { equity, equityRelease } from './equity.ts'
+import { playQuality, luckRank, bins, deals } from './ratings.ts'
+import { counts, release } from './deal-counts.ts'
 
 const pure=(move:string):Menu=>({...menu,actions:[{move,weight:1,win:null}],total:1})
 import {test} from 'node:test'
@@ -241,12 +243,15 @@ test('realized opposing cards cannot affect cost, graded count or Lab spot',()=>
   const first=gradeChoices(hand,()=>menu)
   assert.ok(Math.abs(first.cost-.1)<1e-10)
   assert.equal(first.graded,1)
+  assert.equal(first.available,.5)
   hand.cards[1]=[10,11,12]
   assert.deepEqual(gradeChoices(hand,()=>menu),first)
   assert.equal(gradeChoices(hand,()=>({...menu,translation:'counter'})).graded,0)
   assert.equal(gradeChoices(hand,()=>({...menu,opponentZero:true})).graded,0)
   hand.choices[0].code=0
-  assert.equal(gradeChoices(hand,()=>menu).cost,0)
+  const mixed=gradeChoices(hand,()=>menu)
+  assert.equal(mixed.cost,0)
+  assert.equal(mixed.available,.5)
 })
 test('persona decisions preserve pending offers and hide opposing discards',()=>{
   const st={turnup:{rank:'4'},score:{0:0,1:1},completed_rounds:[],current_round:{plays:[
@@ -323,4 +328,59 @@ test('ordinary conditional costs use the original decision values, never the sam
   assert.ok(Math.abs(graded.cost*100-priced.analysis.loss)<1e-10)
   hand.cards[1]=[0,0,1]
   assert.deepEqual(gradeChoices(hand,read),graded)
+})
+
+
+const rated={
+  score:[10,10] as [number,number],viewerIsDealer:false,dealer:1 as const,vira:'4',spot:'',
+  before:.472,dealt:.997,after:.366,graded:1,decisions:1,available:.8,cost:.4,
+}
+
+test('quality normalizes the sum of losses by available win chance, never by outcome',()=>{
+  const small={...rated,available:.2,cost:.01}
+  assert.equal(playQuality([rated]),.5)
+  assert.equal(playQuality([small]),.95)
+  assert.equal(playQuality([rated,small]),.59)
+  assert.equal(playQuality([{...rated,after:1,dealt:0},small]),.59)
+  assert.equal(playQuality([{...rated,cost:0}]),1)
+  assert.equal(playQuality([{...rated,cost:.8}]),0)
+  const missing={...rated,graded:0,available:0,cost:0}
+  assert.equal(playQuality([missing,rated]),.5)
+  assert.equal(playQuality([missing]),undefined)
+  assert.equal(playQuality([{...rated,available:0,cost:0}]),undefined)
+  assert.equal(playQuality([rated,{...rated,available:undefined}]),undefined)
+  assert.equal(playQuality([{...rated,available:NaN}]),undefined)
+})
+
+test('luck ranks independent redeals at the same scores, including ties and swapping dealer equity',()=>{
+  const row=new Array(bins+1).fill(0)
+  row[0]=deals*.7
+  row[bins]=deals*.3
+  const opener={...rated,score:[2,8] as [number,number],dealt:1}
+  const dealer={...opener,score:[8,2] as [number,number],dealt:0,viewerIsDealer:true}
+  const table:number[][]=[]
+  table[2*12+8]=row
+  assert.deepEqual(luckRank([opener],table),{side:'top',percent:30,perThousand:300})
+  assert.deepEqual(luckRank([dealer],table),{side:'bottom',percent:30,perThousand:300})
+  assert.deepEqual(luckRank([opener,opener],table),{side:'top',percent:9,perThousand:90})
+  assert.deepEqual(luckRank([opener,{...dealer,dealt:1}],table),{side:'top',percent:21,perThousand:210})
+  assert.deepEqual(luckRank([opener,dealer],table),{side:'typical'})
+  assert.equal(luckRank([{...dealer,viewerIsDealer:undefined}],table),undefined)
+  assert.equal(luckRank([opener,rated],table),undefined)
+  assert.equal(luckRank([],table),undefined)
+})
+
+test('every score has a release-matched physical deal distribution with the correct expected equity',()=>{
+  assert.equal(release,equityRelease)
+  assert.equal(counts.length,144)
+  for(const [i,row] of counts.entries()){
+    assert.equal(row.length,bins+1)
+    assert.ok(row.every(v=>Number.isSafeInteger(v) && v>=0))
+    assert.equal(row.reduce((a,b)=>a+b),deals)
+    const mean=row.reduce((sum,n,j)=>sum+n*j,0)/(bins*deals)
+    assert.ok(Math.abs(mean-equity[i][0])<=.5/bins,'score '+i)
+  }
+  assert.deepEqual(luckRank([rated],counts),{side:'top',percent:3,perThousand:27})
+  assert.deepEqual(luckRank([rated,{...rated,score:[10,11],viewerIsDealer:true,dealt:1}],counts),
+    {side:'top',percent:1,perThousand:2})
 })

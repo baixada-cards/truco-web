@@ -21,6 +21,8 @@ export type DealRecord = {
 }
 type Exclusion = { number:number; reason:'own'|'opponent'|'translated'|'missing'; card?:string; priorCard?:string; tied?:boolean }
 export type EquityHand = {
+  // Earlier local saves lack these inputs. Never infer them from the outcome.
+  available?:number; viewerIsDealer?:boolean
   excluded?: Exclusion[]
   conditional?: { number:number; card?:string; priorCard?:string; loss:number }[]
   before:number; dealt:number; after:number; cost:number; graded:number; decisions:number
@@ -88,7 +90,7 @@ export function gradeChoices(deal:DealRecord,read:Policy) {
   const excluded:Exclusion[]=[]
   const conditional:NonNullable<EquityHand['conditional']>=[]
   const labels=classLabels(tc,vira)
-  let cost=0,graded=0,largest=-1
+  let cost=0,available=0,graded=0,largest=-1
   let spot=reviewSpot(point,true,true)!
   for(const [id,{code,history,action}] of choices.entries()) {
     const o={score:[score[1-dealer],score[dealer]],tc,seat,cards:hand,line:history}
@@ -97,9 +99,9 @@ export function gradeChoices(deal:DealRecord,read:Policy) {
     const priorCard=exit?.by==='player' && exit.code<13 ? labels[exit.code] : undefined
     const current={...point,history}
     const menu=read(history.map(move),true)
-    const {analysis}=assessment({id,code,action,point:current,trick:1,analysis:'pending'},menu,equityRelease,exit)
+    const {analysis,evidence}=assessment({id,code,action,point:current,trick:1,analysis:'pending'},menu,equityRelease,exit)
     const pp=decisionCost(analysis)
-    if(pp===undefined) {
+    if(pp===undefined || !evidence) {
       const reason=menu?.translation?'translated':menu?.opponentZero || menu?.reach===0 ||
         exit?.by==='opponent'?'opponent':exit || menu?.ownZero?'own':'missing'
       excluded.push({number:id+1,reason,card,priorCard:reason==='own'?priorCard:undefined})
@@ -112,10 +114,13 @@ export function gradeChoices(deal:DealRecord,read:Policy) {
       spot=reviewSpot(current,true,true)!
       largest=loss
     }
+    // Every priced choice gets the same baseline as its Practice loss.
+    // No opponent cards, subsequent plays or observed result enter the grade.
+    available+=(1+Math.max(...evidence.row.actions.map(a=>a.q)))/2
     graded++
     cost+=loss
   }
-  return {cost,graded,decisions:choices.length,spot,excluded,conditional}
+  return {cost,available,graded,decisions:choices.length,spot,excluded,conditional}
 }
 
 export async function evaluateDeal(deal:DealRecord):Promise<EquityHand> {
@@ -125,7 +130,7 @@ export async function evaluateDeal(deal:DealRecord):Promise<EquityHand> {
   const reads=await Promise.all(cards.map((hand,i)=>loadPolicy({score:ordered,tc,cards:hand,seat:i})))
   const value=dealValue(cards,ordered,reads,pricesFor(ordered))
   return {before:baseline(score,hero,dealer),dealt:seat?1-value:value,after:deal.after,
-    dealer,score:[score[hero],score[1-hero]],vira,...gradeChoices(deal,reads[seat])}
+    dealer,viewerIsDealer:hero===dealer,score:[score[hero],score[1-hero]],vira,...gradeChoices(deal,reads[seat])}
 }
 
 export function totals(report?:MatchAnalysis) {

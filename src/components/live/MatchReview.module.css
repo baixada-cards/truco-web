@@ -45,6 +45,9 @@
   .note:not([hidden]) { animation: unfold .14s ease-out; }
 }
 
+.note .coverage { margin-top: 4px; font-weight: 600; }
+.note .coverage small { font-size: 12px; }
+
 .open, .sheet button, .sheet a {
   background: none;
   border: 0;

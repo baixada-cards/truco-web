@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { finishAnalysis } from '../../lib/offline-store'
 import { handRanks } from '../../lib/hand-history'
 import { totals, type MatchAnalysis } from '../../lib/vega/match'
 import type { OpponentSummary } from '../../lib/scorebook'
+import { luckRank, playQuality, type LuckRank } from '../../lib/vega/ratings'
 import { localVega } from '../../lib/vega/assets'
 import styles from './MatchReview.module.css'
 
@@ -54,32 +55,69 @@ function tone(value:number) {
   return value>0?'gain':'loss'
 }
 
-function Summary({report}:{report:Report}) {
-  const t=useTranslations('Live.analysis')
-  const locale=useLocale()
-  const [reading,read]=useState<'luck'|'adjusted'>()
+type Metric = {label:string; value:string; explanation:ReactNode; tone?:string; description?:string}
+
+function Metrics({left,right}:{left:Metric;right:Metric}) {
+  const [reading,read]=useState<0|1>()
   const note=useId()
-  const {hands}=report
+  const metrics=[left,right]
   return <div className={styles.reading} onKeyDown={e=>{
-    if(reading && e.key==='Escape') {
+    if(reading!==undefined && e.key==='Escape') {
       e.preventDefault()
       e.stopPropagation()
       read(undefined)
     }
   }}>
     <div className={styles.metrics}>
-      {(['adjusted','luck'] as const).map(key=>
-        <button key={key} type="button" aria-expanded={reading===key} aria-controls={note}
-          onClick={()=>read(reading===key?undefined:key)}>
-          <span>{t(key)}</span>
-          <strong data-tone={key==='adjusted'?tone(report.adjusted):undefined}>{pp(report[key],locale)}</strong>
+      {([0,1] as const).map(i=>
+        <button key={i} type="button" aria-expanded={reading===i} aria-controls={note}
+          aria-description={metrics[i].description} onClick={()=>read(reading===i?undefined:i)}>
+          <span>{metrics[i].label}</span>
+          <strong data-tone={metrics[i].tone}>{metrics[i].value}</strong>
         </button>)}
     </div>
-    <div id={note} className={styles.note} hidden={!reading} role="status">
-      {reading==='luck' && t('luckNote')}
-      {reading==='adjusted' && t('adjustedNote',{start:pct(hands[0].before,locale),end:pct(hands.at(-1)!.after,locale),change:pp(hands.at(-1)!.after-hands[0].before,locale)})}
+    <div id={note} className={styles.note} hidden={reading===undefined} role="status">
+      {reading!==undefined && metrics[reading].explanation}
     </div>
   </div>
+}
+
+function Result({report,rank}:{report:Report;rank?:LuckRank}) {
+  const t=useTranslations('Live.analysis')
+  const locale=useLocale()
+  const quality=playQuality(report.hands)
+  const partial=report.graded<report.decisions
+  // Reserve 100% for a match without a measured loss. The color boundary
+  // is a display convention, never an input to the score or to grading.
+  const points=quality===undefined?undefined:quality===1?100:Math.min(99,Math.round(quality*100))
+  const value=points===undefined?'—':pct(points/100,locale)
+  const gradeTone=points===undefined || partial?undefined:points>=90?'gain':'loss'
+  const coverage=t('partial',{n:report.graded,total:report.decisions})
+  const luck=!rank?'—':rank.side==='typical'?t('typical'):t(rank.side,{pct:pct(rank.percent/100,locale)})
+  const context=!rank?t('noRank'):rank.side==='typical'?t('typicalNote'):
+    t(rank.side==='top'?'topNote':'bottomNote',{n:rank.perThousand})
+  return <Metrics left={{
+    label:t('quality'),value:value+(quality!==undefined && partial?'*':''),description:coverage,tone:gradeTone,
+    explanation:<>
+      {points===undefined?t('noQuality'):t('qualityNote',{pct:value})}
+      {report.decisions>0 && <div className={styles.coverage}>
+        {partial && points!==undefined?'* ':''}<Coverage sample={report}/>
+      </div>}
+    </>,
+  }} right={{
+    label:t('luck'),value:luck,
+    explanation:<>{context} {rank && t('rankNote')}</>,
+  }}/>
+}
+
+function Summary({report}:{report:Report}) {
+  const t=useTranslations('Live.analysis')
+  const locale=useLocale()
+  const start=report.hands[0].before
+  const end=report.hands.at(-1)!.after
+  return <Metrics left={{label:t('adjusted'),value:pp(report.adjusted,locale),tone:tone(report.adjusted),
+    explanation:t('adjustedNote',{start:pct(start,locale),end:pct(end,locale),change:pp(end-start,locale)})}}
+    right={{label:t('luck'),value:pp(report.luck,locale),explanation:t('luckNote')}}/>
 }
 
 function Review({report,close}:{report:Report;close:()=>void}) {
@@ -191,12 +229,21 @@ function Review({report,close}:{report:Report;close:()=>void}) {
 export function MatchReview({id,archive}:{id:string;archive?:MatchAnalysis}) {
   const t=useTranslations('Live.analysis')
   const [opened,open]=useState(false)
+  const [rank,setRank]=useState<LuckRank>()
   const [attempt,retry]=useState(0)
   const [state,set]=useState<MatchAnalysis|'loading'|'failed'|undefined>(!archive && localVega?'loading':undefined)
   useEffect(()=>{
     if(!localVega || (archive && !attempt)) return
     let active=true
-    finishAnalysis(id).then(result=>{if(active)set(result)}).catch(()=>{if(active)set('failed')})
+    // Load the aggregate table only for a completed match. A missing chunk
+    // must never prevent review of the original analysis.
+    const table=archive?undefined:import('../../lib/vega/deal-counts').catch(()=>undefined)
+    Promise.all([finishAnalysis(id),table]).then(([result,data])=>{
+      if(!active) return
+      const report=totals(result)
+      setRank(report && data && data.release===result?.release?luckRank(report.hands,data.counts):undefined)
+      set(result)
+    }).catch(()=>{if(active)set('failed')})
     return ()=>{active=false}
   },[archive,id,attempt])
   const current=attempt?state:archive??state
@@ -205,7 +252,7 @@ export function MatchReview({id,archive}:{id:string;archive?:MatchAnalysis}) {
   const report=current==='failed'?undefined:totals(current)
   if(!report) return <button type="button" className={styles.open} onClick={()=>{set('loading');retry(attempt+1)}}>{t('retry')}</button>
   return <div className={styles.summary}>
-    {!archive && <Summary report={report}/>}
+    {!archive && <Result report={report} rank={rank}/>}
     <button type="button" className={styles.open} onClick={()=>open(true)}>{t('review')} →</button>
     {opened && <Review report={report} close={()=>open(false)}/>}
   </div>
