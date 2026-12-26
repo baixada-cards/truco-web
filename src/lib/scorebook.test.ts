@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { SessionPayload } from './session-api.ts'
-import { decisionKind, ledger, replayHands, replaySummary, scoreChange } from './replay.ts'
+import { decisionKind, ledger, playbackFrames, replayHands, replaySummary, scoreChange } from './replay.ts'
 import { countAction, emptyBehavior, localFrame, type Frame, makeScorebookMatch, scorebookOpponent, summarizeScorebook, visibleFrame, type Outcome, type ScorebookMatch, type ScorebookOpponent } from './scorebook.ts'
 
 function match(opponent: ScorebookOpponent | null, outcome: Outcome | null, index: number): ScorebookMatch {
@@ -183,4 +183,34 @@ test('raw and adjusted rates compare the same complete sample and keep drills se
     {...played,id:'5',outcome:null}])
   assert.deepEqual(summary.overall.adjusted,{count:1,raw:1,rate:.75})
   assert.equal(summary.practice.adjusted,undefined)
+})
+
+test('an old checkpoint with a response and the next lead plays one card at a time', () => {
+  const deal: Frame = { score: {0:6,1:1}, turnup: {rank:'7',suit:'HEARTS'}, dealer:1,
+    inProgress:true, currentPlayer:0, rounds:[], winners:[], remaining:[{rank:'Q',suit:'DIAMONDS'}] }
+  const next: Frame = { ...deal, action:'play_face_up', remaining:[], winners:[1], rounds:[
+    [{player:0,visibility:'up',card:deal.remaining![0]}, {player:1,visibility:'up',card:{rank:'K',suit:'HEARTS'}}],
+    [{player:1,visibility:'up',card:{rank:'A',suit:'SPADES'}}],
+  ] }
+  const replay=playbackFrames([deal,next],0)
+  assert.deepEqual(replay.map(f=>f.rounds.flat().length),[0,1,2,3])
+  assert.deepEqual(replay.map(f=>f.currentPlayer),[0,1,1,0])
+  assert.deepEqual(replay.map(f=>f.checkpoint),[0,undefined,undefined,1])
+  assert.deepEqual(replay[1].winners,[])
+  assert.deepEqual(replay[2].winners,[1])
+  assert.deepEqual(replay[1].remaining,[])
+  assert.deepEqual(ledger(replay,0)[0].decisions,[0])
+  assert.equal(next.rounds.flat().length,3)
+})
+
+test('replay separates opening lead, acceptance, raise and fold without awarding early', () => {
+  const f:Frame={score:{0:1,1:1},stake:1,inProgress:true,dealer:1,turnup:{rank:'4',suit:'CLUBS'},
+    currentPlayer:1,rounds:[[{player:0,visibility:'up',card:{rank:'A',suit:'SPADES'}}]]}
+  const frames=playbackFrames([f,{...f,action:'raise',raiseTo:3,stake:3},
+    {...f,action:'raise',raiseTo:6,stake:3,inProgress:false,score:{0:1,1:4}}],1)
+  assert.deepEqual(frames.map(f=>f.action??f.reply),[undefined,undefined,'raise','accept','raise','fold'])
+  assert.deepEqual(frames.map(f=>f.stake),[1,1,1,3,3,3])
+  assert.deepEqual(frames.map(f=>f.score[1]),[1,1,1,1,1,4])
+  assert.deepEqual(ledger(frames,1)[0].decisions,[1,3])
+  assert.equal(ledger(frames,1)[0].rivalFold,true)
 })

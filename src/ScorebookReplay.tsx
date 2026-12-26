@@ -8,8 +8,8 @@ import type { Copy } from './LocalHistory'
 import { cardLabel } from './lib/live-card-utils'
 import { readLiveGamePreferences } from './lib/live-game-preferences'
 import { readLiveSoundSettings } from './lib/live-sound-settings'
-import { readFrames, type Frame } from './lib/offline-store'
-import { ledger, scoreChange } from './lib/replay'
+import { readFrames } from './lib/offline-store'
+import { ledger, playbackFrames, scoreChange, type ReplayFrame } from './lib/replay'
 import type { ScorebookMatch } from './lib/scorebook'
 import type { TurnupCard } from './lib/session-api'
 import { useTableSoundFx } from './lib/table-sound-fx'
@@ -21,13 +21,24 @@ type Props = {
   opponent: string
   resumable: boolean
   t: Copy
+  matches: ScorebookMatch[]
+  label: (match: ScorebookMatch) => string
+  switchMatch: (id: string) => void
   initialIndex?: number
   onClose: () => void
 }
 
 export function ScorebookReplay(props: Props) {
   const { match, locale, resumable, t, onClose } = props
-  const [frames, setFrames] = useState<Frame[]>()
+  const [frames, setFrames] = useState<ReplayFrame[]>()
+  const groups = new Map<string, ScorebookMatch[]>()
+  for (const m of props.matches) {
+    if (!m.frameCount && m.id !== match.id) continue
+    const label = props.label(m)
+    if (!groups.has(label)) groups.set(label, [])
+    groups.get(label)!.push(m)
+  }
+  const date = new Intl.DateTimeFormat(locale, {dateStyle:'medium', timeStyle:'short'})
   const [failed, setFailed] = useState(false)
   const modal = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -35,16 +46,25 @@ export function ScorebookReplay(props: Props) {
     dialog.showModal()
     let current = true
     readFrames(match.id).then(data => {
-      if (current) setFrames(data)
+      if (current) setFrames(playbackFrames(data, match.humanPlayer))
     }).catch(() => { if (current) setFailed(true) })
     return () => { current = false; dialog.close() }
-  }, [match.id])
+  }, [match.id, match.humanPlayer])
   return <dialog data-replay="" ref={modal} className={styles.viewer} aria-label={t.replay}
     onCancel={event => { event.preventDefault(); onClose() }}>
     <article>
       <header className={styles.bar}>
         <button aria-label={t.closeReplay} onClick={onClose}>← {t.title}</button>
-        <h1>{t.replay}</h1>
+        <h1>{props.matches.length < 2 ? t.replay : <label className={styles.picker}>
+          {t.total} ▾
+          <select aria-label={t.history} value={match.id} onChange={event => props.switchMatch(event.target.value)}>
+            {[...groups].map(([label, rows]) => <optgroup key={label} label={label}>
+              {rows.map(m => <option key={m.id} value={m.id}>
+                {label} {m.score.join('–')} / {date.format(m.updatedAt)}
+              </option>)}
+            </optgroup>)}
+          </select>
+        </label>}</h1>
         {resumable && <a href={`/${locale}?match=${encodeURIComponent(match.id)}`}>{t.resume} <span aria-hidden="true">→</span></a>}
       </header>
       {failed ? <p role="alert">{t.error}</p> : !frames ? <p>{t.waiting}</p> :
@@ -55,21 +75,21 @@ export function ScorebookReplay(props: Props) {
 
 const labels = {
   en: {
-    tie: 'Tied trick', third: 'Third trick', all: 'All hands', book: 'Match record', record: 'Hand record', points: 'Points won', rivalFold: 'folded', sweep: 'You won both tricks', swept: 'won both tricks', rivalPlay: 'played', rivalAccept: 'accepted', deal: 'Deal', last: 'Match point',
+    prevHand: 'Previous hand', nextHand: 'Next hand', tie: 'Tied trick', third: 'Third trick', all: 'All hands', book: 'Match record', record: 'Hand record', points: 'Points won', rivalFold: 'folded', sweep: 'You won both tricks', swept: 'won both tricks', rivalPlay: 'played', rivalAccept: 'accepted', deal: 'Deal', last: 'Match point',
     play: 'Play', pause: 'Pause', speed: 'Speed', mute: 'Mute', sound: 'Turn on sound', hand: 'Hand', hands: 'Hands',
     dealer: 'Dealer', lead: 'Your turn', next: 'Your response', turn: 'to play', respond: 'to respond', accepted: 'You accepted', raised: 'You raised', played: 'You played', folded: 'You folded', calls: 'raised to', raise: 'Raise', raises: 'Raises', decisions: 'Your decisions',
     timeline: 'Jump to', missing: 'Your cards weren’t recorded', complete: 'Hand over', finish: 'Match over', close: 'Close',
     atDeal: 'Opening score', noTable: 'No cards recorded for this step', noEvents: 'None recorded', space: 'Space', back: 'Face down', fold: 'Your folds',
   },
   'pt-BR': {
-    tie: 'Rodada empatada', third: 'Terceira rodada', all: 'Todas as mãos', book: 'Partida', record: 'Jogadas', points: 'Pontos ganhos', rivalFold: 'correu', sweep: 'Você ganhou as duas', swept: 'ganhou as duas', rivalPlay: 'jogou', rivalAccept: 'aceitou', deal: 'Distribuição', last: 'Ponto final',
+    prevHand: 'Mão anterior', nextHand: 'Próxima mão', tie: 'Rodada empatada', third: 'Terceira rodada', all: 'Todas as mãos', book: 'Partida', record: 'Jogadas', points: 'Pontos ganhos', rivalFold: 'correu', sweep: 'Você ganhou as duas', swept: 'ganhou as duas', rivalPlay: 'jogou', rivalAccept: 'aceitou', deal: 'Distribuição', last: 'Ponto final',
     play: 'Reproduzir', pause: 'Pausar', speed: 'Velocidade', mute: 'Silenciar', sound: 'Ativar som', hand: 'Mão', hands: 'Mãos',
     dealer: 'Carteador', lead: 'Sua vez', next: 'Sua resposta', turn: 'joga', respond: 'responde', accepted: 'Você aceitou', raised: 'Você aumentou', played: 'Você jogou', folded: 'Você correu', calls: 'aumentou para', raise: 'Aumento', raises: 'Aumentos', decisions: 'Suas decisões',
     timeline: 'Ir para', missing: 'Suas cartas não foram registradas', complete: 'Fim da mão', finish: 'Fim da partida', close: 'Fechar',
     atDeal: 'Placar inicial', noTable: 'Sem cartas registradas nesta etapa', noEvents: 'Nenhum registro', space: 'Espaço', back: 'Coberta', fold: 'Suas desistências',
   },
   es: {
-    tie: 'Baza empatada', third: 'Tercera baza', all: 'Todas las manos', book: 'Partida', record: 'Jugadas', points: 'Puntos ganados', rivalFold: 'se retiró', sweep: 'Ganaste ambas bazas', swept: 'ganó ambas bazas', rivalPlay: 'jugó', rivalAccept: 'aceptó', deal: 'Reparto', last: 'Punto final',
+    prevHand: 'Mano anterior', nextHand: 'Mano siguiente', tie: 'Baza empatada', third: 'Tercera baza', all: 'Todas las manos', book: 'Partida', record: 'Jugadas', points: 'Puntos ganados', rivalFold: 'se retiró', sweep: 'Ganaste ambas bazas', swept: 'ganó ambas bazas', rivalPlay: 'jugó', rivalAccept: 'aceptó', deal: 'Reparto', last: 'Punto final',
     play: 'Reproducir', pause: 'Pausa', speed: 'Velocidad', mute: 'Silenciar', sound: 'Activar sonido', hand: 'Mano', hands: 'Manos',
     dealer: 'Reparte', lead: 'Tu turno', next: 'Tu respuesta', turn: 'juega', respond: 'responde', accepted: 'Aceptaste', raised: 'Subiste', played: 'Jugaste', folded: 'Te retiraste', calls: 'subió a', raise: 'Subida', raises: 'Subidas', decisions: 'Tus decisiones',
     timeline: 'Ir a', missing: 'No se guardaron tus cartas', complete: 'Fin de la mano', finish: 'Fin de la partida', close: 'Cerrar',
@@ -79,7 +99,7 @@ const labels = {
 
 type Jump = 'hands' | 'raises' | 'decisions' | 'fold'
 
-function Playback({ match, locale, opponent, t, frames, initialIndex }: Props & { frames: Frame[] }) {
+function Playback({ match, locale, opponent, t, frames, initialIndex }: Props & { frames: ReplayFrame[] }) {
   const l = labels[locale]
   const [deck] = useState(() => readLiveGamePreferences().deckSystem)
   const [audio] = useState(readLiveSoundSettings)
@@ -87,7 +107,11 @@ function Playback({ match, locale, opponent, t, frames, initialIndex }: Props & 
   const { playSound, primeSound } = useTableSoundFx({
     enabled: audible, volume: audio.soundVolume || audio.soundLastAudibleVolume, themeId: audio.soundTheme,
   })
-  const [index, setIndex] = useState(Math.min(initialIndex ?? 0, frames.length - 1))
+  const [index, setIndex] = useState(() => {
+    if (initialIndex == null) return 0
+    const at = frames.findIndex(f => f.checkpoint === initialIndex)
+    return at < 0 ? frames.length - 1 : at
+  })
   const [speed, setSpeed] = useState(1)
   const [running, setRunning] = useState(false)
   const [drawer, setDrawer] = useState(false)
@@ -110,14 +134,16 @@ function Playback({ match, locale, opponent, t, frames, initialIndex }: Props & 
   const status = finished ? l.finish : frame.inProgress === false ? l.complete :
     frame.currentPlayer == null ? '' : frame.currentPlayer === hero ? (frame.pendingRaise ? l.next : l.lead) :
       opponent + ' ' + (frame.pendingRaise ? l.respond : l.turn)
-  const step = `${t.step} ${index + 1} / ${frames.length}`
+  const handTitle = l.hand + ' ' + hand.number + ' / ' + hands.length
+  const span = hand.end - hand.start
+  const offset = index - hand.start
   const turned = frame.turnup
   const played = frame.rounds.flat()
   const previousCount = index === hand.start ? 0 : previous.rounds.flat().length
   const newPlays = played.slice(previousCount)
   const cue = index === hand.start ? 'deal' : frame.pendingRaise || frame.action === 'raise' ? 'raise' :
-    frame.action === 'fold' || frame.action === 'fold_eleven' || frame.action === 'concede_hand' ? 'decline' :
-      frame.action === 'accept_raise' ? 'accept' : frame.action === 'play_face_down' ? 'card_hide' :
+    frame.reply?.startsWith('fold') || frame.action === 'fold' || frame.action === 'fold_eleven' || frame.action === 'concede_hand' ? 'decline' :
+      frame.reply?.startsWith('accept') || frame.action === 'accept_raise' ? 'accept' : frame.action === 'play_face_down' ? 'card_hide' :
         newPlays.length ? 'card_play' : award ? 'score' : undefined
 
   const current = useRef<HTMLButtonElement>(null)
@@ -136,7 +162,7 @@ function Playback({ match, locale, opponent, t, frames, initialIndex }: Props & 
   useEffect(() => {
     if (animate && cue) playSound(cue, { stake: frame.pendingRaise ?? frame.stake })
   }, [animate, cue, frame, playSound])
-  const duration = 1450 + (award ? 500 : 0) + 650 * Math.max(0, narration(index).length - 1)
+  const duration = 1450 + (award ? 500 : 0)
   useEffect(() => {
     if (!running) return
     const timer = window.setTimeout(() => {
@@ -156,7 +182,7 @@ function Playback({ match, locale, opponent, t, frames, initialIndex }: Props & 
   function toggle() {
     if (!last) return
     primeSound()
-    if (index === last) seek(0)
+    if (index === last) seek(hand.start === last ? 0 : hand.start)
     setRunning(!running)
   }
   useEffect(() => {
@@ -170,8 +196,8 @@ function Playback({ match, locale, opponent, t, frames, initialIndex }: Props & 
       switch (event.key) {
         case 'a': case 'A': case 'ArrowLeft': seek(event.shiftKey ? hands[Math.max(0, handIndex - 1)].start : index - 1); break
         case 'd': case 'D': case 'ArrowRight': seek(event.shiftKey ? hands[handIndex + 1]?.start ?? last : index + 1, !event.shiftKey && index < last); break
-        case 'Home': seek(0); break
-        case 'End': seek(last); break
+        case 'Home': seek(hand.start); break
+        case 'End': seek(hand.end); break
         case 'Enter':
         case ' ':
           if (event.target instanceof Element && event.target.closest('button, a')) return
@@ -201,28 +227,22 @@ function Playback({ match, locale, opponent, t, frames, initialIndex }: Props & 
   function narration(at: number) {
     const f = frames[at]
     const before = frames[at - 1]
-    const lines: string[] = []
-    if (f.action === 'raise') {
-      lines.push(l.raised + (f.raiseTo ? ' ' + f.raiseTo : ''))
-      if (f.raiseTo && f.stake === f.raiseTo && !f.pendingRaise) lines.push(opponent + ' ' + l.rivalAccept + ' ' + f.raiseTo)
-      if (at === hand.end && hand.rivalFold) lines.push(opponent + ' ' + l.rivalFold)
-    } else if (f.action === 'accept_raise') {
-      lines.push(l.accepted + (before?.pendingRaise ? ' ' + before.pendingRaise : ''))
-    } else if (f.action === 'fold') lines.push(l.folded)
-    else if (f.action && !f.action.startsWith('play_')) lines.push(t.actions[f.action])
-    const plays = f.rounds.flat().slice(at === hand.start ? 0 : before.rounds.flat().length)
-    for (const play of plays) {
-      const who = play.player === hero ? l.played : opponent + ' ' + l.rivalPlay
-      lines.push(who + ' ' + (play.visibility === 'up' && play.card ? cardLabel(play.card, deck) : l.back))
-    }
-    if (f.action?.startsWith('play_') && !plays.some(p => p.player === hero)) lines.unshift(t.actions[f.action])
-    if (f.pendingRaise) lines.push((f.raisedBy == null ? l.raise : name(f.raisedBy) + ' ' + l.calls) + ' ' + f.pendingRaise)
-    return lines
+    if (f.reply === 'raise') return opponent + ' ' + l.calls + ' ' + f.pendingRaise
+    if (f.reply === 'accept' || f.reply === 'accept_eleven') return opponent + ' ' + l.rivalAccept + ' ' + f.stake
+    if (f.reply === 'fold' || f.reply === 'fold_eleven') return opponent + ' ' + l.rivalFold
+    if (f.action === 'raise') return l.raised + (f.raiseTo ? ' ' + f.raiseTo : '')
+    if (f.action === 'accept_raise') return l.accepted + (before?.pendingRaise ? ' ' + before.pendingRaise : '')
+    if (f.action === 'fold') return l.folded
+    if (f.action && !f.action.startsWith('play_')) return t.actions[f.action]
+    if (at === hand.start) return l.deal
+    const play = f.rounds.flat()[before.rounds.flat().length]
+    if (!play) return f.action ? t.actions[f.action] : l.complete
+    const who = play.player === hero ? l.played : opponent + ' ' + l.rivalPlay
+    return who + ' ' + (play.visibility === 'up' && play.card ? cardLabel(play.card, deck) : l.back)
   }
 
-  const lines = narration(index)
-  const message = award ? name(award.player) + ' +' + award.points : lines.at(-1)
-  const context = (award ? lines : lines.slice(0, -1)).join(' → ')
+  const message = narration(index)
+  const context = award ? name(award.player) + ' +' + award.points : ''
   const jumps = hands.flatMap(h => (jump === 'hands' ? [h.start] : h[jump]).map(at => ({ at, h })))
   function go(at: number) {
     seek(at)
@@ -287,7 +307,7 @@ function Playback({ match, locale, opponent, t, frames, initialIndex }: Props & 
     </div>
     <div className={styles.caption} aria-live={running ? 'off' : 'polite'}>
       <button className={styles.open} aria-expanded={drawer} onClick={() => { setRunning(false); setDrawer(!drawer) }}>
-        <small>{l.book}</small>{l.hand} {handIndex + 1} / {hands.length} ▴
+        {l.book} ▴
       </button>
       <div>
         {message && <strong>{message}</strong>}
@@ -306,17 +326,14 @@ function Playback({ match, locale, opponent, t, frames, initialIndex }: Props & 
       {frame.dealer != null && <div className={styles.dealer}>{l.dealer} <b>{name(frame.dealer)}</b></div>}
       <div className={styles.heading}>
         {record ? l.record : l[jump]}
-        <span>{record ? t.step + ' ' + (index + 1) : jump === 'hands' ? l.points : t.step}</span>
+        {!record && jump === 'hands' && <span>{l.points}</span>}
       </div>
       <div className={styles.list + ' paper-menu'}>
         {record ? frames.slice(hand.start, hand.end + 1).map((_, i) => {
           const at = hand.start + i
-          const actions = narration(at)
           return <button key={at} ref={index === at ? current : undefined} aria-current={index === at || undefined}
             onClick={() => go(at)}>
-            <span>{actions[0] || (i ? l.complete : l.deal)}
-              {actions.slice(1).map((line, n) => <small key={n}>↳ {line}</small>)}
-            </span><small>{at + 1}</small>
+            <span>{narration(at)}</span>
           </button>
         }) : jumps.map(({ at, h }) => {
           const overview = jump === 'hands'
@@ -336,7 +353,7 @@ function Playback({ match, locale, opponent, t, frames, initialIndex }: Props & 
             </> : <>
               <span>{l.hand} {h.number}<small>{f.pendingRaise ? l.raise + ' ' + f.pendingRaise :
                 jump === 'decisions' ? l.lead : jump === 'fold' ? l.folded : l.raised + ' ' + (f.raiseTo ?? '')}</small></span>
-              <small>{t.step} {at + 1}</small>
+              <small>{at === h.start ? l.deal : t.step + ' ' + (at - h.start)}</small>
             </>}
           </button>
         })}
@@ -352,15 +369,18 @@ function Playback({ match, locale, opponent, t, frames, initialIndex }: Props & 
     </aside>
     <div className={styles.controls}>
       <div className={styles.progress}>
-        <span>{step}</span>
+        <div className={styles.handNav}>
+          <button disabled={!handIndex} aria-label={l.prevHand} onClick={() => seek(hands[handIndex - 1].start)}>‹</button>
+          <span>{handTitle}</span>
+          <button disabled={handIndex === hands.length - 1} aria-label={l.nextHand} onClick={() => seek(hands[handIndex + 1].start)}>›</button>
+        </div>
         <div className={styles.track}>
           <div>
-            <b style={{ width: (last ? index / last : 0) * 100 + '%' }} />
-            {last > 0 && hands.map(h => <i key={h.start} data-win={h.award && h.award.player === hero}
-              style={{ left: h.start / last * 100 + '%', width: (Math.min(last, h.end + 1) - h.start) / last * 100 + '%' }} />)}
+            <b style={{ width: (span ? offset / span : 0) * 100 + '%' }} />
+            {Array.from({length:span + 1}, (_, i) => <i key={i} style={{left:(span ? i / span : 0)*100 + '%'}} />)}
           </div>
-          <input type="range" min={0} max={last} value={index} ref={scrub} aria-label={t.step} aria-valuetext={step}
-            onChange={event => seek(Number(event.target.value))} />
+          <input type="range" min={0} max={span} value={offset} ref={scrub} aria-label={handTitle} aria-valuetext={message}
+            onChange={event => seek(hand.start + Number(event.target.value))} />
         </div>
       </div>
       <div className={styles.buttons}>
@@ -373,7 +393,6 @@ function Playback({ match, locale, opponent, t, frames, initialIndex }: Props & 
         <button disabled={index === last} aria-keyshortcuts="ArrowRight" aria-label={t.next} title={t.next + ' (→)'} onClick={() => seek(index + 1, true)}>
           <svg viewBox="0 0 24 24"><path d="M17 4h2v16h-2zM5 4v16l11-8z" /></svg>
         </button>
-        <div className={styles.keys} aria-hidden="true"><span>←</span><span>{l.space}</span><span>→</span></div>
       </div>
       <div className={styles.extras}>
         <button aria-label={audible ? l.mute : l.sound} title={audible ? l.mute : l.sound} onClick={() => setAudible(!audible)}>

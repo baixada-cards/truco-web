@@ -25,7 +25,7 @@ const copy = {
     title: 'Scorebook', history: 'Match history', back: 'Main menu', archived: 'Unfinished', empty: 'No matches recorded yet.', waiting: 'Opening scorebook…',
     note: 'Your scorebook stays in this browser.', resume: 'Resume', remove: 'Delete', confirm: 'Delete this match and its replay?',
     error: 'Could not access the scorebook. Reload and try again.', replay: 'Replay',
-    hero: 'You', bot: 'Opponent', step: 'Step', stake: 'Stake', previous: 'Previous', next: 'Next',
+    hero: 'You', bot: 'Opponent', step: 'Play', decision: 'decision', stake: 'Stake', previous: 'Previous', next: 'Next',
     rivals: 'At the table', form: 'Last five', winRate: 'Win rate', wins: 'Wins', losses: 'Losses', total: 'Matches',
     win: 'Win', loss: 'Loss', progress: 'In progress', record: 'Record', solverDetail: '10–10 challenge',
     all: 'All matches', others: 'Other opponents', noResults: 'Play a match to start your record.', noReplay: 'No replay recorded.',
@@ -39,7 +39,7 @@ const copy = {
     title: 'Caderno de placares', history: 'Histórico de partidas', back: 'Menu principal', archived: 'Inacabada', empty: 'Nenhuma partida registrada ainda.', waiting: 'Abrindo o caderno…',
     note: 'Seu caderno fica neste navegador.', resume: 'Continuar', remove: 'Excluir', confirm: 'Excluir esta partida e seu replay?',
     error: 'Não foi possível acessar o caderno. Recarregue e tente novamente.', replay: 'Replay',
-    hero: 'Você', bot: 'Adversário', step: 'Etapa', stake: 'Valor', previous: 'Anterior', next: 'Próxima',
+    hero: 'Você', bot: 'Adversário', step: 'Jogada', decision: 'decisão', stake: 'Valor', previous: 'Anterior', next: 'Próxima',
     rivals: 'Na mesa', form: 'Últimas cinco', winRate: 'Taxa de vitórias', wins: 'Vitórias', losses: 'Derrotas', total: 'Partidas',
     win: 'Vitória', loss: 'Derrota', progress: 'Em andamento', record: 'Histórico', solverDetail: 'Desafio 10–10',
     all: 'Todas as partidas', others: 'Outros adversários', noResults: 'Jogue uma partida para começar seu registro.', noReplay: 'Nenhum replay registrado.',
@@ -53,7 +53,7 @@ const copy = {
     title: 'Cuaderno de resultados', history: 'Historial de partidas', back: 'Menú principal', archived: 'Sin terminar', empty: 'Aún no hay partidas registradas.', waiting: 'Abriendo el cuaderno…',
     note: 'Tu cuaderno se guarda en este navegador.', resume: 'Continuar', remove: 'Eliminar', confirm: '¿Eliminar esta partida y su repetición?',
     error: 'No se pudo acceder al cuaderno. Recarga e inténtalo de nuevo.', replay: 'Repetición',
-    hero: 'Tú', bot: 'Rival', step: 'Paso', stake: 'Valor', previous: 'Anterior', next: 'Siguiente',
+    hero: 'Tú', bot: 'Rival', step: 'Jugada', decision: 'decisión', stake: 'Valor', previous: 'Anterior', next: 'Siguiente',
     rivals: 'En la mesa', form: 'Últimas cinco', winRate: 'Tasa de victorias', wins: 'Victorias', losses: 'Derrotas', total: 'Partidas',
     win: 'Victoria', loss: 'Derrota', progress: 'En curso', record: 'Historial', solverDetail: 'Desafío 10–10',
     all: 'Todas las partidas', others: 'Otros rivales', noResults: 'Juega una partida para inaugurar tu registro.', noReplay: 'No hay repetición registrada.',
@@ -192,21 +192,21 @@ function counts(b: ScorebookMatch['behavior']) {
 function Positions({ match, kind, t, title, open }: {
   match: ScorebookMatch; kind: Decision; t: Copy; title: string; open: (index: number) => void
 }) {
-  const [entries, setEntries] = useState<{ hand: number; at: number; stake?: number; target?: number }[]>()
+  const [entries, setEntries] = useState<{ hand: number; at: number; decision: number; stake?: number; target?: number }[]>()
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     let active = true
     readFrames(match.id).then(frames => {
       if (active) setEntries(ledger(frames, match.humanPlayer).flatMap(h => h.decisions
-        .filter(at => decisionKind(frames[at + 1]) === kind)
-        .map(at => ({ hand: h.number, at, target: frames[at + 1].raiseTo, stake: frames[at].pendingRaise ?? frames[at].stake }))))
+        .map((at, i) => ({ hand: h.number, at, decision: i + 1, target: frames[at + 1].raiseTo, stake: frames[at].pendingRaise ?? frames[at].stake }))
+        .filter(({ at }) => decisionKind(frames[at + 1]) === kind)))
     }).catch(() => { if (active) setFailed(true) })
     return () => { active = false }
   }, [kind, match.id, match.humanPlayer, match.frameCount])
   return <div className={styles.positions}>
     <strong>{title}</strong>
-    {failed ? t.error : !entries ? t.waiting : !entries.length ? t.noReplay : entries.map(({ hand, at, stake, target }) =>
-      <button key={at} onClick={() => open(at)}>{t.hand} {hand}, {t.step} {at + 1}{stake ? ' / ' + t.stake + ' ' + stake : ''}{target && ' → ' + target} ›</button>)}
+    {failed ? t.error : !entries ? t.waiting : !entries.length ? t.noReplay : entries.map(({ hand, at, decision, stake, target }) =>
+      <button key={at} onClick={() => open(at)}>{t.hand} {hand}, {t.decision} {decision}{stake ? ' / ' + t.stake + ' ' + stake : ''}{target && ' → ' + target} ›</button>)}
   </div>
 }
 
@@ -479,6 +479,11 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
         changeReview(opened.match, { ...saved, decisions: saved.decisions.map(d => d.id === next.id ? next : d) })
       })} />}
     {replay && <ScorebookReplay initialIndex={initialIndex} key={replay.id} match={replay} locale={locale} opponent={label(replay)} t={t}
+      matches={matches ?? []} label={label} switchMatch={id => {
+        window.history.replaceState(window.history.state, '', '#match=' + encodeURIComponent(id))
+        setInitialIndex(undefined)
+        setReplayId(id)
+      }}
       resumable={!replay.outcome && active.includes(replay.id)} onClose={() => openReplay()} />}
     {deleting && <PaperConfirmation
       title={t.confirm}
