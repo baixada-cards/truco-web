@@ -12,7 +12,7 @@ import { isLocalMatch } from '../../lib/offline-session'
 import { isRival, ARCADE_RIVALS, type ArcadeRival, type DealerChoice } from '../../lib/live-bot-selection'
 import { PracticeSetup } from './PracticeSetup'
 import { fromLab, checkedSetup, type Setup } from '../../lib/vega/setup'
-import { localVega, warmVega } from '../../lib/vega/assets'
+import { localVega, warmPosition, warmVega } from '../../lib/vega/assets'
 import { DrillHands } from './DrillHands'
 import { allHands, isDrill, parseRange, turnups, type Drill } from '../../lib/practice-drill'
 import { manilhaRankFor } from '../../lib/study-link'
@@ -200,6 +200,15 @@ export default function OpponentRoster({ chooseOpponent, recent, practiceSave, o
   const startProps = { autoFocus: !canResume, 'data-menu-start': canResume ? undefined : '' }
   const record = learning ? summary?.practice : summary?.opponents[selected]
   const locked = learning && (localVega?spot.repeat:repeat)
+  useEffect(() => {
+    if (!localVega || !online || !locked) return
+    const tc = turnups.find(t => t.rank === spot.drill.vira)?.tc
+    if (tc === undefined) return
+    const points = spot.score.split('x').map(Number)
+    if (spot.drill.dealer === 0) points.reverse()
+    const timer = setTimeout(() => { void warmPosition(points, tc).catch(() => undefined) }, 250)
+    return () => clearTimeout(timer)
+  }, [online, locked, spot.score, spot.drill.dealer, spot.drill.vira])
   useEffect(() => {
     if (!learning) return
     try {

@@ -482,6 +482,18 @@
             "description": "Check that site storage is allowed and there is space on this device. Then reload your last saved position."
           }
         },
+        "VEGA_DATA_UNAVAILABLE": {
+          "default": {
+            "title": "Could not load Vega",
+            "description": "Check your connection and try again. Your saved hands are unchanged."
+          }
+        },
+        "VEGA_VERSION_CHANGED": {
+          "default": {
+            "title": "Vega has changed",
+            "description": "This hand needs a different strategy version. Your save is unchanged. Return to the menu to start a new hand."
+          }
+        },
         "LOCAL_ENGINE_UNAVAILABLE": {
           "default": {
             "title": "Local engine unavailable",

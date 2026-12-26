@@ -1,6 +1,8 @@
 import { SessionRequestError } from './session-api.ts'
 
 const liveSessionFailureCodes = [
+  'VEGA_DATA_UNAVAILABLE',
+  'VEGA_VERSION_CHANGED',
   'LOCAL_STORAGE_UNAVAILABLE',
   'LOCAL_ENGINE_UNAVAILABLE',
   'MATCH_NOT_FOUND',
@@ -158,6 +160,14 @@ function describeLiveSessionFailure(
   status?: number,
 ): LiveSessionFailure {
   switch (code) {
+    case 'VEGA_DATA_UNAVAILABLE':
+    case 'VEGA_VERSION_CHANGED':
+      return {
+        code,
+        title: code==='VEGA_VERSION_CHANGED'?'Vega has changed':'Could not load Vega',
+        description: code==='VEGA_VERSION_CHANGED'?'This hand uses an older strategy. Your save is unchanged.':'Check your connection and try again.',
+        detail:null,status:null,
+      }
     case 'LOCAL_STORAGE_UNAVAILABLE':
     case 'LOCAL_ENGINE_UNAVAILABLE':
       return {

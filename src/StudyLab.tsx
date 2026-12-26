@@ -2,7 +2,7 @@
 
 import { localVega } from './lib/vega/assets'
 import { finished } from './lib/vega/opening'
-import { labChart, labManifest } from './lib/vega/lab'
+import { counterIndex, labChart, labManifest } from './lib/vega/lab'
 import { grade } from './lib/learn'
 import { RecordedHand } from './components/study/RecordedHand'
 import { HandVariations } from './components/study/HandVariations'
@@ -533,6 +533,7 @@ export default function StudyLab({ manifestUrl, review }: {
     }
   }, [manifest, urlApplied, recording, spotIdx, view, diffIdx, docs, manifestUrl, t, tt])
 
+  const comparisonDrafts = counterIndex(line)>=0 ? drafts : null
   // Load only requested prefixes. Preserve the existing paper while stepping
   // through a line, then replace all its rows together, from one release.
   useEffect(()=>{
@@ -540,7 +541,9 @@ export default function StudyLab({ manifestUrl, review }: {
     const cancel=new AbortController()
     const wanted=[spot,...(view==='diff' && diffIdx!==null?[manifest.spots[diffIdx]]:[])]
     void Promise.all(wanted.map(async candidate=>{
-      const chart=await labChart(candidate,line,cancel.signal)
+      const focus=comparisonDrafts && [0,1].map(seat=>
+        draftKnown(comparisonDrafts[seatRole(seat,candidate)]?.slots ?? []))
+      const chart=await labChart(candidate,line,cancel.signal,focus ?? undefined)
       return [spotKey(candidate),chart] as const
     })).then(pairs=>{
       if(!cancel.signal.aborted) startTransition(()=>setDocs(Object.fromEntries(pairs)))
@@ -548,7 +551,7 @@ export default function StudyLab({ manifestUrl, review }: {
       if(!cancel.signal.aborted) setError(t('errChartData',{spot:spotKey(spot)}))
     })
     return ()=>cancel.abort()
-  },[manifest,urlApplied,recording,spot,line,view,diffIdx,t])
+  },[manifest,urlApplied,recording,spot,line,view,diffIdx,t,comparisonDrafts])
 
   // Older releases keep these measurements in a separate, potentially
   // very large file. Only fetch it on request when the row has no inline gap.

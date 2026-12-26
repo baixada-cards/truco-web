@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { loadPolicy, openingPages, mainPages, warmVega } from '../src/lib/vega/assets.ts'
 import { holdings } from '../src/lib/practice-drill.ts'
+import { labChart } from '../src/lib/vega/lab.ts'
 import { handCode } from '../src/lib/vega/reader.mjs'
 
 const network=globalThis.fetch
@@ -13,6 +14,10 @@ globalThis.fetch=async(url,opts)=>{
   if(!fault) return response
   const data=new Uint8Array(await response.arrayBuffer())
   const headers=new Headers(response.headers)
+  if(fault==='short') {
+    fault=null
+    return new Response(data.slice(0,-1),{status:response.status,headers})
+  }
   if(fault==='digest') data[0]^=1
   if(fault==='range') headers.set('Content-Range','bytes 1-10/20')
   return new Response(data,{status:response.status,headers})
@@ -25,8 +30,27 @@ for(const f of ['range','digest']) {
   fault=f
   await assert.rejects(loadPolicy(holding),/Invalid Vega asset/)
 }
-fault=null
+fault='short'
+const before=requests
 await loadPolicy(holding)
+assert.equal(requests-before,4) // index twice, main page and offers
+
+const spot={score:[0,0],dealer:1,tc:0}
+const line=[27,28,29,31,1,0]
+const signal=new AbortController().signal
+const start=requests
+const focused=await labChart(spot,line,signal,[[11,9,1],[]])
+assert.equal(requests-start,3) // opening, main page and offers
+const key=line.join('.'),id='11,9,1'
+assert.deepEqual(focused.translations[key][id],{kind:'rejoined',reach:'zero'})
+assert.deepEqual(Object.keys(focused.unpriced[key]),[id])
+const complete=await labChart(spot,line,signal)
+assert.deepEqual(focused.nodes,complete.nodes)
+assert.deepEqual(focused.unpriced[key][id],complete.unpriced[key][id])
+assert.deepEqual(focused.translations[key][id],complete.translations[key][id])
+const partial=await labChart(spot,line,signal,[[11,9],[]])
+assert.equal(partial.unpriced[key],undefined)
+assert.deepEqual(partial.nodes,complete.nodes)
 let matches=0, bytes=0
 for(const score of [[0,0],[9,9],[10,10]]){
   const key=score.concat(0).join('-')
@@ -50,7 +74,6 @@ console.log({matches,bytes,requests})
 
 // Exercise the real Lab path, including an opponent's concealed play,
 // a raised stake and a completely finished input with no next action.
-const {labChart}=await import('../src/lib/vega/lab.ts')
 const {move}=await import('../src/lib/vega/table.ts')
 const {chartRow}=await import('../src/lib/vega/analysis.ts')
 for(const [score,line] of [

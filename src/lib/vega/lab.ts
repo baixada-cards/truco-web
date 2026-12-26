@@ -17,7 +17,12 @@ export async function labManifest() {
 }
 
 type Spot={score:[number,number];dealer:number;tc:number}
-export async function labChart(spot:Spot,line:number[],signal:AbortSignal):Promise<ChartDoc> {
+export function counterIndex(line:number[]) {
+  return line.findIndex((code,i)=>code>=28 && code<=30 && line[i-1]===code-1)
+}
+
+export async function labChart(spot:Spot,line:number[],signal:AbortSignal,focus?:number[][]):Promise<ChartDoc> {
+  const counter=counterIndex(line)
   const {score,tc}=spot
   const hands=holdings(tc).map(h=>h.hand)
   const nodes:ChartNode[]=[]
@@ -33,9 +38,15 @@ export async function labChart(spot:Spot,line:number[],signal:AbortSignal):Promi
     const node:ChartNode={history,player:seat,is_dealer:seat===spot.dealer,rows:[]}
     const late=plays.length===5 && history.at(-1)!==26
     const first=i<2 && !score.includes(11)
+    // Immediate counters are absent from this release. Beyond one, the
+    // Lab can only display a comparison for a fully specified hand. Keep
+    // the original full ranges before it and for unfiltered audit calls.
+    const targeted=focus!==undefined && counter>=0 && i>counter
+    const candidates=targeted ? hands.filter(h=>h.join()===focus[seat]?.join()) : hands
+    if(!candidates.length) continue
     const pages=first?(await openingPages(score,tc))[seat]:
-      score.includes(11)||late?null:await mainPages(score,tc,seat,hands)
-    const valid=hands.filter(cards=>draftFitsLine(cards,seat,history,spot,tc))
+      targeted||score.includes(11)||late?null:await mainPages(score,tc,seat,hands)
+    const valid=candidates.filter(cards=>draftFitsLine(cards,seat,history,spot,tc))
     for(let j=0;j<valid.length;j+=6) {
       signal.throwIfAborted()
       const rows=await Promise.all(valid.slice(j,j+6).map(async cards=>{

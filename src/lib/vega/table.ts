@@ -4,6 +4,7 @@ import { turnups } from '../practice-drill.ts'
 import type { LocalRecord } from '../offline-store.ts'
 import type { SessionAction, SessionCard, SessionPayload } from '../session-api.ts'
 import { loadPolicy, release, type Holding } from './assets.ts'
+import { SessionRequestError } from '../session-error.ts'
 import { sample } from './reader.mjs'
 
 export function move(code:number) {
@@ -54,9 +55,14 @@ export function observe(deal:Deal,s:SessionPayload,action:SessionAction) {
 }
 
 type Run=(request:object,signal?:AbortSignal)=>Promise<LocalRecord>
+export function checkVersion(deal:Deal) {
+  if(!release || deal.version!==release)
+    throw new SessionRequestError('This hand requires a different Vega release','VEGA_VERSION_CHANGED')
+}
+
 export async function playLocal(record:LocalRecord,deal:Deal,run:Run,signal?:AbortSignal,prefix:number[]=[],defer=false) {
   const {matchId,humanPlayer,botPlayer}=record.session
-  if(deal.version!==release) throw Error('This hand requires a different Vega release')
+  checkVersion(deal)
   async function step(wanted:number,reserved:number[]=[]) {
     signal?.throwIfAborted()
     const session=record.session

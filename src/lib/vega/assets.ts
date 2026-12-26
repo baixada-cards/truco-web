@@ -1,5 +1,8 @@
 import { Page, attachOffers, comparison, decision, eleven, handCode, type Menu } from './reader.mjs'
 
+import { recalled, remember } from './verified-cache.ts'
+import { SessionRequestError } from '../session-error.ts'
+
 export const release = process.env.NEXT_PUBLIC_VEGA_SHA256
 const base = process.env.NEXT_PUBLIC_VEGA_URL?.replace(/\/$/, '')
 export const localVega = !!base && !!release && /^[a-f0-9]{64}$/.test(release)
@@ -32,7 +35,7 @@ const catalogs = cache<Catalog>(1)
 const indices = cache<Index>(4)
 const pages = cache<Policy>(6)
 const endgames = cache<Index>(3)
-const invalid = () => Error('Invalid Vega asset')
+const invalid = () => new SessionRequestError('Invalid Vega asset','VEGA_DATA_UNAVAILABLE')
 async function bounded(body:ReadableStream<Uint8Array> | null, limit:number) {
   if (!body || limit > 4*1024*1024 || limit < 0) throw invalid()
   const stream = body.getReader()
@@ -52,19 +55,38 @@ async function read(file:string, sha:string, range?:[number,number,number]) {
   if (!localVega) throw invalid()
   const [start,n,size]=range ?? [0,1024*1024,0]
   if (![start,n,size].every(Number.isSafeInteger) || start<0 || n<=0 || n>2**21 || (range && start+n>size)) throw invalid()
-  const span=start+'-'+(start+n-1)
-  const response=await fetch(base+'/'+file, {
-    headers: range ? {Range:'bytes='+span} : {}, credentials:'omit', redirect:'error',
-    signal:AbortSignal.timeout(15000), cache:'no-store',
-  })
-  if (range ? response.status!==206 || response.headers.get('Content-Range')!=='bytes '+span+'/'+size : response.status!==200) {
-    await response.body?.cancel()
-    throw invalid()
+  if(sha) {
+    const hit=await recalled(sha,bounded,verify)
+    if(hit && (!range || hit.byteLength===n)) return hit
   }
-  const data=await bounded(response.body,n)
-  if(range && data.byteLength!==n) throw invalid()
-  if(sha) await verify(data,sha)
-  return data
+  const span=start+'-'+(start+n-1)
+  // Retry one interrupted transfer, including failures while reading the
+  // body. A malformed range, rejected request or digest mismatch fails closed.
+  for(let attempt=0;attempt<2;attempt++) {
+    try {
+      const response=await fetch(base+'/'+file, {
+        headers: range ? {Range:'bytes='+span} : {}, credentials:'omit', redirect:'error',
+        signal:AbortSignal.timeout(15000), cache:'no-store',
+      })
+      if (range ? response.status!==206 || response.headers.get('Content-Range')!=='bytes '+span+'/'+size : response.status!==200) {
+        await response.body?.cancel()
+        if(response.status>=500) throw Error('Transfer failed')
+        throw invalid()
+      }
+      const data=await bounded(response.body,n)
+      if(range && data.byteLength!==n) throw Error('Short transfer')
+      if(sha) {
+        await verify(data,sha)
+        await remember(sha,data,release!)
+      }
+      return data
+    } catch(error) {
+      if(error instanceof SessionRequestError) throw error
+      if(attempt || (typeof navigator!=='undefined' && navigator.onLine===false)) break
+      await new Promise(resolve=>setTimeout(resolve,200))
+    }
+  }
+  throw invalid()
 }
 async function verify(data:ArrayBuffer,sha:string) {
   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',data))
@@ -89,6 +111,23 @@ export function warmVega() {
     return root
   })
 }
+// A fixed Practice setup identifies the index before dealing. Warming
+// this public information saves one serial round trip, without a speculative
+// download for any private holding.
+export async function warmPosition(score:number[],tc:number) {
+  const root=await warmVega()
+  const key=[...score,tc].join('-')
+  if(score.includes(11)) await getEleven(root,key,score,tc)
+  else if(root.ordinary[key]) await getIndex(root.ordinary[key],key,score,tc)
+}
+
+function getEleven(root:Catalog,key:string,score:number[],tc:number) {
+  return endgames(key,async()=>{
+    const obj=json(await unpack('eleven.bin',root.eleven.length,root.eleven.entries[key]))
+    if(obj.format!==2 || obj.tc!==tc || obj.score.join()!==score.join()) throw invalid()
+    return obj
+  })
+}
 export function loadPolicy({score,tc,seat,cards}:Holding) {
   const key=[...score,tc].join('-')
   const id=seat+'-'+handCode(cards)
@@ -97,11 +136,7 @@ export function loadPolicy({score,tc,seat,cards}:Holding) {
   return pages(key+'/'+id,async()=>{
     const root=await warmVega()
     if(score.includes(11)) {
-      const doc=await endgames(key,async()=>{
-        const obj=json(await unpack('eleven.bin',root.eleven.length,root.eleven.entries[key]))
-        if(obj.format!==2 || obj.tc!==tc || obj.score.join()!==score.join()) throw invalid()
-        return obj
-      })
+      const doc=await getEleven(root,key,score,tc)
       return events=>eleven(doc,seat,cards,events)
     }
     const pack=root.ordinary[key]

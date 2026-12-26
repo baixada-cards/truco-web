@@ -482,6 +482,18 @@
             "description": "Permita o armazenamento do site e verifique o espaço livre no dispositivo. Depois recarregue a última posição salva."
           }
         },
+        "VEGA_DATA_UNAVAILABLE": {
+          "default": {
+            "title": "Não foi possível carregar Vega",
+            "description": "Verifique a conexão e tente de novo. Suas mãos salvas continuam intactas."
+          }
+        },
+        "VEGA_VERSION_CHANGED": {
+          "default": {
+            "title": "Vega mudou",
+            "description": "Esta mão precisa de outra versão da estratégia. Sua partida continua salva. Volte ao menu para começar outra mão."
+          }
+        },
         "LOCAL_ENGINE_UNAVAILABLE": {
           "default": {
             "title": "Motor local indisponível",

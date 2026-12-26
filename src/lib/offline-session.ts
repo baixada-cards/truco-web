@@ -1,4 +1,4 @@
-import { startDeal, playLocal, observe } from './vega/table.ts'
+import { checkVersion, startDeal, playLocal, observe } from './vega/table.ts'
 import { opening } from './vega/opening.ts'
 import { validScore } from './practice-openings.ts'
 import { isLocalOpponent } from './live-bot-selection.ts'
@@ -86,6 +86,7 @@ export async function loadLocal(matchId: string, signal?: AbortSignal) {
   signal?.throwIfAborted()
   if (!save) throw new SessionRequestError('Local match missing', 'MATCH_NOT_FOUND', 404)
   if (save.record.vega && save.record.session.publicView.hand_in_progress) {
+    checkVersion(save.record.vega)
     const { loadPolicy } = await import('./vega/assets.ts')
     const { bot, player, practice } = save.record.vega
     await Promise.all([loadPolicy(bot), practice ? loadPolicy(player) : null])
@@ -99,6 +100,7 @@ export async function updateLocal(matchId: string, op: 'action' | 'deal' | 'adva
   options?: { signal?: AbortSignal; deferBotEleven?: boolean }, action?: SessionAction) {
   const save = await readSave(matchId)
   if (!save || revisions.get(matchId) !== save.revision) throw changed()
+  if (save.record.vega && save.record.session.publicView.hand_in_progress) checkVersion(save.record.vega)
   let record = await run({
     op, matchId, previous: save.record, seed: 0, action,
     options: { deferBotEleven: options?.deferBotEleven },

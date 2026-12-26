@@ -29,6 +29,8 @@ function copyKeyForFailure(failure: SessionFailureState) {
     case 'MATCH_FORBIDDEN':
       return 'MATCH_REPLACEMENT_UNAVAILABLE'
     case 'ENGINE_REJECTED_REQUEST':
+    case 'VEGA_DATA_UNAVAILABLE':
+    case 'VEGA_VERSION_CHANGED':
     case 'LOCAL_STORAGE_UNAVAILABLE':
     case 'LOCAL_ENGINE_UNAVAILABLE':
     case 'ENGINE_TIMEOUT':
@@ -99,6 +101,8 @@ export function LiveSessionFailureNote({
     return () => window.clearInterval(interval)
   }, [retryAt])
   const retrySeconds = retryAt == null ? 0 : Math.max(0, Math.ceil((retryAt - Math.max(now, Date.now())) / 1000))
+  const versionChanged = failure.code === 'VEGA_VERSION_CHANGED'
+  const vegaFailure = versionChanged || failure.code === 'VEGA_DATA_UNAVAILABLE'
   const capacity = failure.code === 'SESSION_LIMIT_REACHED'
   const rateLimited = failure.code === 'RATE_LIMITED'
   const copyKey = copyKeyForFailure(failure)
@@ -130,12 +134,16 @@ export function LiveSessionFailureNote({
       data-testid="live-session-failure"
     >
       <div data-game-menu="" className="fsfn-note paper">
-        <div className="fsfn-note__folio">
-          <span>{label}</span>
-          <span>{failure.status ? t('note.statusFolio', { status: failure.status }) : t('note.serviceFolio')}</span>
-        </div>
+        {!vegaFailure && (
+          <>
+            <div className="fsfn-note__folio">
+              <span>{label}</span>
+              <span>{failure.status ? t('note.statusFolio', { status: failure.status }) : t('note.serviceFolio')}</span>
+            </div>
 
-        <div className="fsfn-note__stamp" aria-hidden="true">{stamp}</div>
+            <div className="fsfn-note__stamp" aria-hidden="true">{stamp}</div>
+          </>
+        )}
 
         <h2 id="live-session-failure-title" className="fsfn-note__title">
           {t(`copy.${copyKey}.${copyScope}.title`)}
@@ -205,8 +213,8 @@ export function LiveSessionFailureNote({
           </div>
         )}
 
-        <div className="fsfn-note__actions">
-          {failure.retryAction && !showByok && (
+        {(!versionChanged || !mainMenu || hasSession) && <div className="fsfn-note__actions">
+          {failure.retryAction && !versionChanged && !showByok && (
             <button
               type="button"
               className="fsfn-button fsfn-button--primary"
@@ -233,7 +241,7 @@ export function LiveSessionFailureNote({
               {tCommon('dismiss')}
             </button>
           )}
-        </div>
+        </div>}
 
         {hasTechnicalDetails && (
           <details className="fsfn-details">
