@@ -28,6 +28,8 @@ export function position(session: SessionPayload, raiseAt?: number) {
   const history = plays.map(p => p.visibility === 'down' && p.player !== session.humanPlayer
     ? 26 : p.card?.rank ? classOf(p.card, rank) + (p.visibility === 'down' ? 13 : 0) : -1)
   if (hand.includes(-1) || history.includes(-1)) return
+  if (session.observation) return { band, hand, history: [...session.observation.line], vira: rank,
+    dealer: session.humanPlayer === st.dealer, playCount: plays.length }
   const eleven = (st.score[0] === 11) !== (st.score[1] === 11)
   if (eleven) {
     if (!st.pending_decision) history.unshift(33)
@@ -51,7 +53,7 @@ export function actionCode(session: SessionPayload, action: SessionAction) {
     if (!card || !rank) return
     return classOf(card, rank) + (action.type === 'play_face_down' ? 13 : 0)
   }
-  if (action.type === 'raise') return action.to === 3 ? 27 : undefined
+  if (action.type === 'raise') return [3,6,9,12].includes(action.to) ? 27 + [3,6,9,12].indexOf(action.to) : undefined
   if (action.type === 'concede_hand') return
   return { accept_raise: 31, fold: 32, accept_eleven: 33, fold_eleven: 34 }[action.type]
 }
@@ -66,7 +68,7 @@ export function inChartWindow(point: { band: Band; history: number[] }) {
 // Review shares the exact pre-action position with the Lab. Its input
 // grammar cannot express an opponent's hidden card. Never fill one in.
 export function reviewSpot(point: NonNullable<ReturnType<typeof position>>) {
-  if (point.history.includes(26) || !inChartWindow(point)) return
+  if (point.history.includes(26)) return
   const { band, hand, dealer, history, vira } = point
   return serializeStudyString({
     mao: band.score[1 - band.dealer], pe: band.score[band.dealer],

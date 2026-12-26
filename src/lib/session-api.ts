@@ -167,6 +167,7 @@ export type PublicHandView = {
 }
 
 export type SessionPayload = {
+  observation?: import('./vega/table.ts').Observation
   checkpoint?: string
   matchId: string
   humanPlayer: 0 | 1

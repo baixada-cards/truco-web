@@ -5,11 +5,12 @@ import { readHandFrames } from '../../lib/offline-store'
 import type { SessionPayload } from '../../lib/session-api'
 import styles from './HandHistory.module.css'
 
-type Props = { session: SessionPayload; online: boolean; close: () => void; unlock?: () => void }
+type Props = { edit?:()=>void; session: SessionPayload; online: boolean; close: () => void; unlock?: () => void }
 
-export function HandHistory({ session, online, close, unlock }: Props) {
+export function HandHistory({ session, online, close, unlock, edit }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const t = useTranslations('Live.handLog')
+  const coach = useTranslations('Live.coach')
   const common = useTranslations('Common')
   const locale = useLocale()
   const [entries, setEntries] = useState<HandEntry[]>()
@@ -28,6 +29,7 @@ export function HandHistory({ session, online, close, unlock }: Props) {
   return <dialog ref={dialog} className={styles.sheet + ' ts-atlas-paper'} aria-label={t('hands')}
     onCancel={event => { event.preventDefault(); close() }}>
     <header><h2>{t('hands')}</h2><button type="button" aria-label={common('close')} onClick={close}>×</button></header>
+    {edit && <footer><button type="button" onClick={edit}>{coach('change')} →</button></footer>}
     {!online && <p>{t('offline')}</p>}
     {entries?.length === 0 && <p>{t('empty')}</p>}
     <div className={styles.list}>

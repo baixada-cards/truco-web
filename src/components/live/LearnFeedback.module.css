@@ -303,3 +303,36 @@
   .comparison thead { font-size: 10px; }
   .context { column-gap: 12px; }
 }
+
+.bookmark {
+  position: fixed;
+  z-index: 45;
+  left: 50%;
+  top: max(env(safe-area-inset-top), 5px);
+  transform: translateX(-50%);
+  background: #7c281d;
+  color: #fff1d6;
+  text-align: center;
+  border-radius: 0 0 2px 2px;
+  box-shadow: 0 4px 7px #16080457;
+  font: italic 600 19px/1.1 var(--ts-font-serif);
+}
+.bookmark summary { padding: 8px 15px; cursor: pointer; list-style: none; }
+.bookmark[open] { width: min(280px, 86vw); }
+.bookmark p {
+  font: 500 14px/1.4 var(--ts-font-sans);
+  margin: 4px 15px 9px;
+}
+.bookmark button {
+  font: inherit;
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  min-height: 44px;
+  text-decoration: underline;
+}
+@media (width < 740px) {
+  .bookmark { top: calc(env(safe-area-inset-top) + 49px); font-size: 16px; }
+  .bookmark:not([open]) { left: auto; right: 8px; transform: none; }
+}

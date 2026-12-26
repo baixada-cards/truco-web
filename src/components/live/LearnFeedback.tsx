@@ -192,7 +192,7 @@ function Comparison({ item }: { item: Decision }) {
       <span>{t('turnup')} <b>{point.vira}</b></span>
       {point.history.length > 0 && <span>{t('line')} <b>{point.history.map(name).join(' → ')}</b></span>}
     </div>
-    {evidence && typeof item.analysis === 'object' && <>
+    {evidence && (typeof item.analysis === 'object' || ['rare','even','outside','offPath'].includes(item.analysis)) && <>
       <table className={styles.comparison}>
         <thead><tr><th>{t('choice')}</th><th>{t('frequencyHead')}</th><th>{t('winHead')}</th></tr></thead>
         <tbody>{[...evidence.row.actions].sort((a, b) => b.p - a.p || b.q - a.q).map(a =>
@@ -252,7 +252,7 @@ function DecisionView({ item, manifestUrl, retry }: {
     <Comparison item={item} />
     {item.analysis === 'unavailable' && item.packetRelease === practiceRelease &&
       <button type="button" onClick={() => retry(item)}>{t('retry')}</button>}
-    {item.spot && item.code !== undefined && typeof item.analysis === 'object' &&
+    {item.spot && item.code !== undefined &&
       (online ? <button type="button" onClick={() => setExplore(true)}>{t('explore')} →</button>
         : <p className={styles.legend}>{t('reconnect')}</p>)}
   </section>
@@ -281,4 +281,22 @@ export function LearnReview({ decisions, manifestUrl, close, retry, archived }: 
     </header>
     <DecisionView retry={retry} key={selected.id} item={selected} manifestUrl={manifestUrl} />
   </dialog>
+}
+
+export function OffPath({exit,vira,tc,revisit}:{
+  exit:import('../../lib/vega/analysis').Departure
+  vira:string
+  tc:number
+  revisit:()=>void
+}) {
+  const t=useTranslations('Live.coach')
+  const labels=classLabels(tc,vira)
+  const c=exit.code
+  const move=c<13?labels[c]:c<26?t('hidden',{card:labels[c-13]}):c===26?'↓':
+    c<=30?t('raise')+' '+[3,6,9,12][c-27]:t(c===33?'accept_eleven':'accept_raise')
+  return <details className={styles.bookmark}>
+    <summary>{t('offPath')}</summary>
+    <p>{t(exit.by==='player'?'playerExit':'opponentExit',{n:exit.at+1,move})}</p>
+    <button type="button" onClick={revisit}>{t('revisit')} →</button>
+  </details>
 }

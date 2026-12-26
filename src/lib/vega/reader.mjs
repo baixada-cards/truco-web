@@ -1,0 +1,429 @@
+// Input to a lookup is only the acting player's observation.
+// 13..25 retain our concealed strength. 26 means an opponent's concealed card.
+const labels = Array.from({length:13}, (_, i) => 'up:'+i)
+  .concat(Array.from({length:13}, (_, i) => 'down:'+i), ['down','raise','call','fold']);
+const codes = new Map(labels.map((name, i) => [name, i]));
+
+export function handCode(cards) {
+  if (cards.length !== 3 || !cards.every(r => Number.isInteger(r) && r >= 0 && r <= 12))
+    throw Error('invalid initial strengths');
+  const [a,b,c] = [...cards].sort((x,y) => x-y);
+  if ((a===b && b>=9) || (b===c && c>=9)) throw Error('duplicate manilha');
+  return a + 16*b + 256*c;
+}
+
+export class Page {
+  constructor(buffer, seat, cards, score) {
+    const a = new Uint32Array(buffer);
+    const count = a[3];
+    const base = 5 + 3*count;
+    if (a[0] !== 0x32414756 || (seat!==0 && seat!==1) || a[1] !== seat ||
+        a[2] !== handCode(cards) || !count || base + count + 2*a[base-1] !== a.length)
+      throw Error('invalid page or mismatched observation');
+    this.caps = score.map(points=>[1,3,6,9,12].findIndex(n=>points+n>=12));
+    this.words = a;
+    this.reach = new Float32Array(buffer,4*(a.length-count));
+    this.count = count;
+    this.base = base;
+    this.values = new Float32Array(buffer, 4*(base + a[base-1]),a[base-1]);
+    this.cards = [...cards];
+    this.seat = seat;
+  }
+
+  // Paired uint32s preserve all 61 history bits, even after four raises.
+  lookup(history) {
+    if (history.length > 12) return null;
+    let hi = 0, lo = 1;
+    for (const event of history) {
+      const code = codes.get(event);
+      if (code === undefined) throw Error('invalid observed action');
+      hi = ((hi << 5) | (lo >>> 27)) >>> 0;
+      lo = ((lo << 5) | code) >>> 0;
+    }
+    const a = this.words;
+    let l=0, r=this.count;
+    while (l<r) {
+      const mid = (l+r) >>> 1;
+      const i = 4+3*mid;
+      const diff = a[i+1]-hi || a[i]-lo;
+      if (diff<0) l=mid+1;
+      else if (diff>0) r=mid;
+      else return this.read(mid);
+    }
+    return null;
+  }
+
+  read(index) {
+    const packed=this.words[6+3*index];
+    const start=packed>>>3, n=packed&7;
+    if (n<2 || n>6 || start+n>this.values.length) throw Error('bad menu');
+    const actions=[];
+    let total=0;
+    for (let k=start;k<start+n;k++) {
+      const word=this.words[this.base+k];
+      const weight=word & 0x7ffffff;
+      total+=weight;
+      const value=this.values[k];
+      actions.push({move:labels[word>>>27],weight,win:value===-1?null:value});
+    }
+    // The reference reader completes an all-zero numbered menu uniformly.
+    // Keep its origin visible so this is never interpreted as a trained mix.
+    const ownZero=total===0;
+    if (ownZero) {
+      for (const action of actions) action.weight=1;
+      total=n;
+    }
+    return {actions,total,ownZero,opponentZero:!this.reach[index],reach:this.reach[index],own:ownZero?0:total/1e8};
+  }
+}
+
+// Exact discrete sampling even when the weights don't divide 2^32.
+export function sample(menu) {
+  const total=BigInt(menu.total);
+  if(total<=0n) throw Error('invalid ticket count');
+  const words=new Uint32Array(Math.ceil(total.toString(2).length/32));
+  const range=1n<<BigInt(words.length*32), limit=range-range%total;
+  let ticket;
+  do {
+    crypto.getRandomValues(words);
+    ticket=words.reduce((a,b)=>(a<<32n)+BigInt(b),0n);
+  } while(ticket>=limit);
+  ticket%=total;
+  for(const a of menu.actions) if((ticket-=BigInt(a.weight))<0n) return a.move;
+  throw Error('invalid distribution');
+}
+
+export function attachOffers(page, buffer) {
+  const table=new Uint32Array(buffer), n=table.length/7;
+  if (!Number.isInteger(n)) throw Error('invalid late offers');
+  let lo=0,hi=0;
+  for (let i=0;i<n;i++) {
+    const sum=lo+table[i];
+    lo=sum>>>0;
+    hi=(hi+table[n+i]+Number(sum>=2**32))>>>0;
+    table[i]=lo;
+    table[n+i]=hi;
+  }
+  page.offers={table,n,values:new Float32Array(buffer)};
+  return page;
+}
+
+function late(page,events,remaining) {
+  if (!page.offers || remaining.length!==1) return null;
+  const {table,n,values}=page.offers;
+  let hi=0,lo=1;
+  for (const event of events) {
+    hi=((hi<<5)|(lo>>>27))>>>0;
+    lo=((lo<<5)|codes.get(event))>>>0;
+  }
+  let l=0,r=n;
+  while(l<r) {
+    const i=(l+r)>>>1;
+    const diff=table[n+i]-hi || table[i]-lo;
+    if(diff<0) l=i+1;
+    else if(diff>0) r=i;
+    else {
+      const ownZero=!table[2*n+i],total=table[2*n+i]||1,bet=table[3*n+i];
+      const opponentZero=values[4*n+i]===-1;
+      const actions=[
+        {move:'raise',weight:bet,win:opponentZero?null:values[4*n+i]},
+        {move:'up:'+remaining[0],weight:total-bet,win:opponentZero?null:values[5*n+i]}
+      ];
+      return {actions,total,ownZero,opponentZero,reach:values[6*n+i],own:ownZero?0:total/1e8};
+    }
+  }
+  return null;
+}
+
+// Replay only enough public state to select the reference reader's reductions.
+// Callers still use the engine to validate the concrete action and end a hand.
+function replay(page,events) {
+  const rest=[...page.cards], tricks=[], cards=[], actors=[];
+  let actor=0, pending=-1, resume=-1, last=-1, stake=0, winner=-1;
+  for(const event of events) {
+    if(winner>=0) throw Error('terminal history');
+    actors.push(actor);
+    if(event==='raise') {
+      if(stake+(pending>=0)>=4 || last===actor) throw Error('invalid raise');
+      if(pending<0) resume=actor; else stake++;
+      pending=last=actor;
+      actor=1-actor;
+    } else if(event==='call' && pending>=0) {
+      stake++;
+      pending=-1;
+      actor=resume;
+    } else {
+      const code=codes.get(event);
+      if(code===undefined || pending>=0 || code>26 || (!tricks.length && code>=13))
+        throw Error('invalid play');
+      if(actor===page.seat) {
+        const at=rest.indexOf(code%13);
+        if(code===26 || at<0) throw Error('missing own card');
+        rest.splice(at,1);
+      } else if(code>=13 && code!==26) throw Error('private opponent card');
+      const rank=code>=13?-1:code;
+      cards.push(rank);
+      if(cards.length%2) actor=1-actor;
+      else {
+        const lead=cards.at(-2);
+        const result=rank===lead?-1:rank>lead?actor:1-actor;
+        tricks.push(result);
+        if(tricks.length===2) {
+          if(tricks[0]<0 || tricks[0]===result) winner=result;
+          else if(result<0) winner=tricks[0];
+        }
+        if(tricks.length===3) winner=result>=0?result:(tricks.find(t=>t>=0)??0);
+        actor=result>=0?result:1-actor;
+      }
+    }
+  }
+  actors.push(actor);
+  return {actor,actors,winner,rest:rest.sort((a,b)=>a-b),cards,tricks,stake,last,pending};
+}
+
+function completion(weights) {
+  const actions=Object.entries(weights).map(([move,weight])=>({move,weight,win:null}));
+  return {actions,total:actions.reduce((n,a)=>n+BigInt(a.weight),0n),ownZero:null,opponentZero:null};
+}
+function reduced(page,events,state) {
+  const direct=page.lookup(events);
+  if(direct) return direct;
+  const {rest,cards,stake,last,pending,tricks}=state;
+  const offer=stake<page.caps[page.seat] && last!==page.seat;
+  const shown=cards.at(-1);
+  const up='up:'+rest.at(-1);
+  if(pending>=0) {
+    // A final concealed lead cannot beat a visible reply. The continuation
+    // is already lost. Do not attribute a numerical equity to this reduction.
+    if(cards.length===5 && shown===-1 && !rest.length) return completion({fold:1,call:0});
+    return null;
+  }
+  if(cards.length===5 && offer) {
+    if(shown===-1) return completion({raise:1,[up]:0});
+    const row=late(page,events,rest);
+    if(row) return row;
+    // More expensive winning reply followed by the cheaper remaining card.
+    // Restore the canonical order only once both cards have become visible.
+    if(tricks[0]>=0 && cards[3]>shown && shown>cards[2]) {
+      const canonical=events.slice();
+      const j=canonical.lastIndexOf('up:'+cards[3]);
+      canonical[j]='up:'+shown;
+      canonical[canonical.length-1]='up:'+cards[3];
+      return late(page,canonical,rest);
+    }
+    return null;
+  }
+  if(cards.length===3 && shown===-1 && tricks[0]<0)
+    return completion(offer?{raise:1,[up]:0}:{[up]:1});
+  if(rest.length===1 && (!offer || (cards.length===4 && tricks[0]>=0)))
+    return completion({[up]:1});
+  if(cards.length<=2 && !offer && rest[0]===rest.at(-1) && (cards.length<2 || tricks[0]<0))
+    return completion({[up]:1});
+  if(cards.length===2 && last>=0 && stake>=page.caps[1-last]) return completion({[up]:1});
+  if(cards.length===3 && !offer)
+    return completion({['up:'+(rest.find(r=>r>shown)??rest.at(-1))]:1});
+  return null;
+}
+
+// Transport an immediate counter through the original bidder's private card
+// sequence, as in play_ladder_counter. Do not attach a virtual node's equity.
+function counter(page,events,index,state) {
+  const prefix=events.slice(0,index).concat('call');
+  if(events[index+1] && events[index+1]!=='call') return null;
+  const bidder=state.actors[index-1];
+  for(let i=index+2;i<=events.length;i++) {
+    if(state.actors[i]!==bidder) {
+      const virtual=prefix.concat(events.slice(index+2,i),'raise','call',events.slice(i));
+      const row=decision(page,virtual);
+      return row && completion(Object.fromEntries(row.actions.map(a=>[a.move,a.weight])));
+    }
+  }
+  if(bidder!==page.seat) return null;
+  const answering=index+1===events.length, played=events.slice(index+2);
+  const parts=[];
+  function walk(path,num,den) {
+    const h=prefix.concat(path), board=replay(page,h);
+    if(board.winner>=0) {
+      parts.push({path,move:board.winner===bidder?'call':'fold',num,den});
+      return true;
+    }
+    const end=board.actor!==bidder;
+    const key=end?h.concat('raise'):h;
+    const menu=reduced(page,key,end?replay(page,key):board);
+    if(!menu) return false;
+    for(const {move,weight} of menu.actions) {
+      if(!Number(weight) && !end) continue;
+      const top=num*BigInt(weight), bottom=den*BigInt(menu.total);
+      if(end) parts.push({path,move,num:top,den:bottom});
+      else if(!move.includes(':') || !walk(path.concat(move),top,bottom)) return false;
+    }
+    return true;
+  }
+  if(!walk([],1n,1n)) return null;
+  const gcd=(a,b)=>b?gcd(b,a%b):a;
+  const denom=parts.reduce((d,t)=>d/gcd(d,t.den)*t.den,1n);
+  const masses=answering?{fold:0n,call:0n}:{};
+  for(const {path,move,num,den} of parts) {
+    if(!answering && (move!=='call' || path.length<=played.length || played.some((e,i)=>path[i]!==e))) continue;
+    const label=answering?move:path[played.length];
+    masses[label]=(masses[label]??0n)+num*(denom/den);
+  }
+  const factor=Object.values(masses).reduce(gcd,0n);
+  if(!factor) return null;
+  return completion(Object.fromEntries(Object.entries(masses).map(([move,m])=>[move,m/factor])));
+}
+
+export function decision(page,events) {
+  const state=replay(page,events);
+  if(state.actor!==page.seat || state.winner>=0) throw Error('wrong seat or terminal hand');
+  // Raises past the bidder’s match-winning stake are redundant. Project
+  // accepted offers to their original stake for the continuation policy.
+  let level=0, pending=false;
+  for(let j=0;j<events.length;j++) {
+    if(events[j]==='raise') {
+      if(level>=page.caps[state.actors[j]]) {
+        if(state.pending>=0) return completion({fold:0,call:1});
+        const virtual=events.slice(0,j).concat(pending?['call']:[],
+          events.slice(j+1).filter(e=>codes.get(e)<27));
+        const row=decision(page,virtual);
+        if(!row) return null;
+        const cards=row.actions.filter(a=>codes.get(a.move)<26);
+        if(!cards.length) return null;
+        return completion(Object.fromEntries(cards.map(a=>[a.move,
+          cards.some(c=>Number(c.weight)>0)?a.weight:1])));
+      }
+      level++;
+      pending=true;
+    } else pending=false;
+  }
+  // The opponent can delay a second-trick offer until its third lead.
+  // Fold the observed winning card back behind that offer, as in Query::visit.
+  if(state.tricks[0]===page.seat && state.tricks[1]===1-page.seat) {
+    let played=0;
+    const j=events.findIndex(e=>codes.get(e)<27 && ++played===4);
+    if(events[j+1]==='raise') {
+      const settlement=events[j+2]==='raise'?3:2;
+      const virtual=events.slice();
+      const [card]=virtual.splice(j,1);
+      if(events[j+settlement]==='call') virtual.splice(j+settlement,0,card);
+      const row=decision(page,virtual);
+      return row && completion(Object.fromEntries(row.actions.map(a=>[a.move,a.weight])));
+    }
+  }
+  const index=events.findIndex((e,i)=>e==='raise' && events[i-1]==='raise');
+  return index===-1?reduced(page,events,state):counter(page,events,index,state);
+}
+
+// The eleven-point game has an optional decision before the first lead.
+// Serialized masses may exceed Number.MAX_SAFE_INTEGER.
+export function eleven(doc,seat,cards,events) {
+  const rows=doc.values[handCode(cards)];
+  const {gate}=doc;
+  if(!rows) throw Error('unknown holding');
+  const actingGate=gate!==null && !events.length;
+  const play=gate===null?events:events.slice(1);
+  if(!actingGate && gate!==null && events[0]!=='accept') throw Error('invalid gate');
+  if(play.length>=2) {
+    const state=replay({seat,cards},play);
+    if(state.actor!==seat || state.winner>=0) throw Error('invalid closing turn');
+    return closeEleven(doc,seat,cards,play,state);
+  }
+  if((actingGate?gate:play.length)!==seat) throw Error('wrong seat');
+  const [reach,row]=actingGate?rows[2]:seat?rows[1][codes.get(play[0])]:rows[0];
+  const names=actingGate?['pass','accept']:[...new Set(cards)].sort((a,b)=>a-b).map(r=>'up:'+r);
+  const actions=row.map(([mass,win],i)=>({move:names[i],weight:BigInt(mass),win}));
+  let total=actions.reduce((acc,a)=>acc+a.weight,0n);
+  const own=Number(total)/Number(doc.denominators[seat]);
+  if(!total) {
+    for(const a of actions) a.weight=1n;
+    total=BigInt(actions.length);
+  }
+  return {actions,total,ownZero:!own,opponentZero:!reach,reach,own};
+}
+
+// In an eleven hand, all choices after the two opening cards use the
+// archived deterministic closing rule. Integrate over every physically
+// compatible holding, conditioning only on the opposing actions observed.
+function frozen(rest,shown,first) {
+  return shown!==undefined && first>=0 && rest[0]>shown?rest[0]:rest.at(-1);
+}
+
+function multiplicity(cards,counts) {
+  let ordered=1,divisor=1;
+  for(let i=0;i<3;i++) {
+    const same=i && cards[i]===cards[i-1]?i===2 && cards[0]===cards[2]?2:1:0;
+    ordered*=counts[cards[i]]-same;
+    divisor*=1+same;
+  }
+  return ordered/divisor;
+}
+
+function closeEleven(doc,seat,cards,play,state) {
+  const {rest,tricks,cards:board,actors}=state;
+  const chosen=frozen(rest,board.length%2?board.at(-1):undefined,tricks[0]);
+  const actions=[...new Set(rest)].flatMap(r=>[
+    {move:'up:'+r,weight:Number(chosen===r),win:0},
+    {move:'down:'+r,weight:0,win:0},
+  ]);
+  const left=Array.from({length:13},(_,i)=>i>=9?1:i===doc.tc?3:4);
+  const chance=multiplicity([...cards].sort((a,b)=>a-b),left)/65252460;
+  for(const c of cards) left[c]--;
+  // Realization weights for the first card already include acceptance.
+  function mass(h,p) {
+    const rank=board[p];
+    const at=[...new Set(h)].indexOf(rank);
+    if(at<0) return 0;
+    const rows=doc.values[handCode(h)];
+    const weights=p?rows[1][board[0]][1]:rows[0][1];
+    return Number(weights[at][0])/Number(doc.denominators[p]);
+  }
+  let own=mass([...cards].sort((a,b)=>a-b),seat);
+  let reach=0;
+  const enemy=1-seat;
+  const mine=[...cards].sort((a,b)=>a-b);
+  mine.splice(mine.indexOf(board[seat]),1);
+  for(let i=2;i<board.length;i++) if(actors[i]===seat) {
+    const expected=frozen(mine,i%2?board[i-1]:undefined,tricks[0]);
+    if(board[i]!==expected) own=0;
+    const rank=codes.get(play[i])%13;
+    mine.splice(mine.indexOf(rank),1);
+  }
+  outer: for(const key of Object.keys(doc.values)) {
+    const h=[key&15,key>>4&15,key>>8];
+    const copies=multiplicity(h,left);
+    if(!copies) continue;
+    const weight=chance*copies*mass(h,enemy);
+    if(!weight) continue;
+    h.splice(h.indexOf(board[enemy]),1);
+    for(let i=2;i<board.length;i++) if(actors[i]===enemy) {
+      const expected=frozen(h,i%2?board[i-1]:undefined,tricks[0]);
+      if(board[i]!==expected) continue outer;
+      h.splice(h.indexOf(expected),1);
+    }
+    reach+=weight;
+    for(const action of actions) {
+      const rank=codes.get(action.move)%13;
+      const shown=action.move.startsWith('down:')?-1:rank;
+      let win;
+      if(board.length===5) {
+        win=shown===board[4]?(tricks[0]===seat || (tricks[0]<0 && seat===0)):shown>board[4];
+      } else if(board.length===4) {
+        win=shown===h[0]?(tricks[0]===seat || (tricks[0]<0 && seat===0)):shown>h[0];
+      } else {
+        const other=board.length===3?board[2]:frozen(h,shown,tricks[0]);
+        const second=shown===other?-1:shown>other?seat:enemy;
+        if(second===tricks[0] && second>=0) win=second===seat;
+        else if(second<0 && tricks[0]>=0) win=tricks[0]===seat;
+        else if(second>=0 && tricks[0]<0) win=second===seat;
+        else {
+          const last=rest[0]+rest[1]-rank;
+          const theirs=h.length===1?h[0]:h[0]+h[1]-other;
+          win=last===theirs?(tricks[0]===seat || (tricks[0]<0 && seat===0)):last>theirs;
+        }
+      }
+      action.win+=weight*(win?(seat===doc.gate?1:1-doc.lose):(seat===doc.gate?doc.lose:0));
+    }
+  }
+  for(const a of actions) a.win=reach?Math.min(1,a.win/reach):null;
+  return {actions,total:1,own,reach,ownZero:!own,opponentZero:!reach};
+}

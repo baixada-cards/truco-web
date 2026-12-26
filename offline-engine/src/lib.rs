@@ -20,6 +20,7 @@ enum BotKind {
     Helena,
     Random,
     Simple,
+    Solver,
     #[default]
     Heuristic,
 }
@@ -31,7 +32,7 @@ impl BotKind {
             Self::Zeca => Some(Persona::Zeca),
             Self::Lucia => Some(Persona::Lucia),
             Self::Helena => Some(Persona::Helena),
-            Self::Random | Self::Simple | Self::Heuristic => None,
+            Self::Solver | Self::Random | Self::Simple | Self::Heuristic => None,
         }
     }
 }
@@ -39,6 +40,8 @@ impl BotKind {
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Options {
+    opening_score: Option<Score>,
+    opening_deal: Option<(Turnup, Hands)>,
     human_player: Option<Player>,
     starting_dealer: Option<Player>,
     bot_kind: Option<BotKind>,
@@ -53,6 +56,7 @@ struct Options {
 enum Operation {
     Create,
     Action,
+    Solver,
     Deal,
     Advance,
 }
@@ -122,6 +126,7 @@ fn bot_stream(kind: BotKind) -> u64 {
         BotKind::Random => 0xB07_0001,
         BotKind::Simple => 0xB07_0002,
         BotKind::Heuristic => 0xB07_0003,
+        BotKind::Solver => 0xB07_0008,
     }
 }
 
@@ -263,8 +268,16 @@ fn operate(request: Request) -> Result<Record, String> {
             let dealer = options
                 .starting_dealer
                 .unwrap_or_else(|| seeded_rng(seed, 0, 0).gen_range(0..=1));
-            let game =
-                Match::new(dealer, Score { zero: 0, one: 0 }).map_err(|error| error.to_string())?;
+            if options.bot_kind != Some(BotKind::Solver)
+                && (options.opening_score.is_some() || options.opening_deal.is_some())
+            {
+                return Err("custom opening requires solver".into());
+            }
+            let game = Match::new(
+                dealer,
+                options.opening_score.unwrap_or(Score { zero: 0, one: 0 }),
+            )
+            .map_err(|error| error.to_string())?;
             (
                 game,
                 human,
@@ -302,7 +315,20 @@ fn operate(request: Request) -> Result<Record, String> {
     let mut deal_rng = seeded_rng(streams.seed, 0xD3A1_C001, streams.deal_position);
     let mut bot_rng = seeded_rng(streams.seed, bot_stream(kind), streams.bot_position);
     match request.op {
+        Operation::Create if options.opening_deal.is_some() => {
+            let (turnup, hands) = options.opening_deal.unwrap();
+            game.start_hand(turnup, hands)
+                .map_err(|error| error.to_string())?;
+        }
         Operation::Create | Operation::Deal => deal(&mut game, &mut deal_rng)?,
+        Operation::Solver => {
+            if kind != BotKind::Solver {
+                return Err("unexpected external move".into());
+            }
+            let action = request.action.ok_or("missing action")?;
+            game.apply_action(1 - human, &action)
+                .map_err(|error| error.to_string())?;
+        }
         Operation::Action => {
             let action = request.action.ok_or("missing action")?;
             game.apply_action(human, &action)
@@ -319,7 +345,7 @@ fn operate(request: Request) -> Result<Record, String> {
         && game
             .current_hand()
             .is_some_and(|hand| hand.state().pending_decision.is_some());
-    if !defer {
+    if !defer && kind != BotKind::Solver {
         advance(
             &mut game,
             1 - human,
@@ -562,5 +588,30 @@ mod tests {
             .pending_decision
             .is_none());
         assert_ne!(resumed.session.public_view.current_player, Some(1));
+    }
+
+    #[test]
+    fn external_policy_cannot_move_out_of_turn() {
+        let create = serde_json::json!({"op":"create","matchId":"test","seed":42,
+            "options":{"botKind":"solver","startingDealer":0,"openingScore":{"0":2,"1":4}}});
+        let record = request(create.clone());
+        assert_eq!(record.session.public_view.current_player, Some(1));
+        assert_eq!(record.session.public_view.score.zero, 2);
+        let mut step = serde_json::json!({"op":"action","matchId":"test","seed":0,
+            "previous":record,"action":{"type":"raise","to":3}});
+        assert!(operate(serde_json::from_value(step.clone()).unwrap()).is_err());
+        step["op"] = serde_json::json!("solver");
+        let next = request(step.clone());
+        assert_eq!(next.session.public_view.current_player, Some(0));
+        step["previous"] = serde_json::to_value(next).unwrap();
+        assert!(operate(serde_json::from_value(step).unwrap()).is_err());
+        let mut fixed = create;
+        let state = record.session.state.current_hand.unwrap().state;
+        fixed["options"]["openingDeal"] = serde_json::json!([state.turnup, state.hands]);
+        let result = request(fixed);
+        assert_eq!(
+            result.session.state.current_hand.unwrap().state.hands,
+            state.hands
+        );
     }
 }

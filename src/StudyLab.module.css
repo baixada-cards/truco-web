@@ -2166,3 +2166,20 @@
   background: transparent;
   cursor: pointer;
 }
+
+@media (width <= 540px) {
+  .stringBar:has([data-testid="practice-here"]) {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+  }
+  .stringBar:has([data-testid="practice-here"]) .stringField {
+    grid-area: 1 / 1 / 2 / 4;
+    padding-right: 35px;
+  }
+  .stringBar:has([data-testid="practice-here"]) .stringHelp {
+    grid-area: 1 / 3;
+    justify-self: end;
+    margin-right: 6px;
+    z-index: 1;
+  }
+}

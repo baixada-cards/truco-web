@@ -10,6 +10,9 @@ import { useLocale, useTranslations } from 'next-intl'
 import type { RecentLiveMatch } from '../../lib/live-recent-match'
 import { isLocalMatch } from '../../lib/offline-session'
 import { isRival, ARCADE_RIVALS, type ArcadeRival, type DealerChoice } from '../../lib/live-bot-selection'
+import { PracticeSetup } from './PracticeSetup'
+import { fromLab, checkedSetup, type Setup } from '../../lib/vega/setup'
+import { localVega, warmVega } from '../../lib/vega/assets'
 import { DrillHands } from './DrillHands'
 import { allHands, parseRange, turnups, type Drill } from '../../lib/practice-drill'
 import { manilhaRankFor } from '../../lib/study-link'
@@ -98,6 +101,12 @@ export default function OpponentRoster({ chooseOpponent, recent, practiceSave, o
   const locale = useLocale()
   const [summary, setSummary] = useState<ScorebookSummary>()
   const params = useSearchParams()
+  const [spot,setSpot]=useState<Setup>(()=>({
+    score:setup.opening,repeat:true,drill:practiceSave?.drill ?? {vira:setup.vira,range:setup.ranges[setup.vira]??allHands,dealer:position}
+  }))
+  useEffect(()=>{
+    if(localVega && selected==='solver') void warmVega().catch(()=>undefined)
+  },[selected])
   const [mode, setMode] = useState<'play' | 'learn' | null>(() =>
     chooseOpponent || params.get('bot') === 'solver' ? 'play' : null)
   const choose = useCallback((id: ArcadeRival) => {
@@ -113,6 +122,15 @@ export default function OpponentRoster({ chooseOpponent, recent, practiceSave, o
 
   useEffect(() => {
     const hash = new URLSearchParams(window.location.hash.slice(1))
+    const linked=localVega && fromLab(hash.get('practice')??'',hash.get('role'))
+    if(linked) {
+      selectBot('solver')
+      setMode('learn')
+      setSpot(linked)
+      setDealer(linked.drill.dealer)
+      window.history.replaceState(window.history.state,'',window.location.pathname+window.location.search)
+      return
+    }
     const id = hash.get('rival')
     const from = hash.get('mode')
     const rival = rivals.find(kind => kind === id)
@@ -127,7 +145,7 @@ export default function OpponentRoster({ chooseOpponent, recent, practiceSave, o
       }
       window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
     }
-  }, [choose, rivals, selectBot])
+  }, [choose, rivals, selectBot, setDealer])
 
   useEffect(() => {
     if (mode === 'play') thumbs.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -179,7 +197,7 @@ export default function OpponentRoster({ chooseOpponent, recent, practiceSave, o
   const canResume = !!saved && (online || isLocalMatch(saved.matchId))
   const startProps = { autoFocus: !canResume, 'data-menu-start': canResume ? undefined : '' }
   const record = learning ? summary?.practice : summary?.opponents[selected]
-  const locked = learning && repeat
+  const locked = learning && (localVega?spot.repeat:repeat)
   useEffect(() => {
     if (!learning) return
     try {
@@ -205,12 +223,12 @@ export default function OpponentRoster({ chooseOpponent, recent, practiceSave, o
       <nav className="home-menu ts-atlas-paper" aria-label={launcher('ariaLabel')}>
         <button type="button" aria-label={t('play')} data-testid="launcher-play" onClick={() => openMode('play')}>{t('play')}</button>
         <button type="button" data-testid="launcher-learn" onClick={() => openMode('learn')}>{t('learn')}</button>
+        {study && (online
+          ? <a href={`/${locale}/lab/study`} data-testid="live-game-launcher-lab-link">{d('labName')}</a>
+          : <span aria-disabled="true">{d('labName')}</span>)}
       </nav>
       <div className="roster-links">
         <a href={`/${locale}/history`} data-testid="live-game-launcher-history-link">{t('book')} →</a>
-        {study && (online
-          ? <a href={`/${locale}/lab/study`} data-testid="live-game-launcher-lab-link">{t('study')}</a>
-          : <span aria-disabled="true">{t('study')}</span>)}
         <button type="button" aria-expanded={extrasOpen} aria-controls="home-extras"
           onClick={() => setExtrasOpen(!extrasOpen)}>{settings('section.extras')}</button>
       </div>
@@ -227,7 +245,13 @@ export default function OpponentRoster({ chooseOpponent, recent, practiceSave, o
       <button type="button" className="roster-back" data-testid="launcher-back" onClick={() => setMode(null)}>← {t('menu')}</button>
       <ResumeButton recent={saved} onResume={onResume} online={online} primary={canResume} />
       <h1 className="roster-heading">{learning ? t(saved ? 'newPractice' : 'learn') : t('choose')}</h1>
-      {learning ? (
+      {learning && localVega ? <PracticeSetup value={spot} change={next=>{
+        setSpot(next)
+        setDealer(next.drill.dealer)
+        setOpening(next.score)
+        setVira(next.drill.vira)
+        setRanges(current=>({...current,[next.drill.vira]:next.drill.range}))
+      }}/> : learning ? (
         <label className="roster-opening">
           <strong aria-hidden="true">{t('opening')}</strong>
           <span aria-hidden="true">{you}<em>{common('you')}</em></span>
@@ -277,10 +301,10 @@ export default function OpponentRoster({ chooseOpponent, recent, practiceSave, o
           </div>
         </>}
       {!learning && <div className="roster-bio" aria-live="polite">
-        <strong>{selected === 'solver' ? t('online') : bot(`kind.${selected}.summary`)}</strong>
+        <strong>{selected === 'solver' ? t(localVega?'full':'online') : bot(`kind.${selected}.summary`)}</strong>
         <p>{selected === 'solver' ? t('visitor') : bot(`kind.${selected}.description`)}</p>
       </div>}
-      {learning && <>
+      {learning && !localVega && <>
         <label className="roster-line drill-repeat">
           <span>{d('repeat')}</span>
           <input type="checkbox" checked={repeat} onChange={event => setRepeat(event.target.checked)} />
@@ -330,11 +354,12 @@ export default function OpponentRoster({ chooseOpponent, recent, practiceSave, o
         {edges.right && <button className="rival-edge" type="button" aria-label={t('nextRival')} onClick={() => scrollRow(1)}>›</button>}
       </div>}
       {learning && <div className="roster-start">
-        <button type="button" {...startProps} className="paper-action" aria-label={t('practice')} data-testid="live-game-launcher-start-button" disabled={disabled || selected !== 'solver'} onClick={() => void start(true, opening, locked ? { vira, dealer: position, range } : undefined)}>
+        <button type="button" {...startProps} className="paper-action" aria-label={t('practice')} data-testid="live-game-launcher-start-button" disabled={disabled || selected !== 'solver' || (localVega && locked && !checkedSetup(spot))}
+          onClick={() => void start(true, localVega?spot.score:opening, locked ? localVega?spot.drill:{ vira, dealer: position, range } : undefined)}>
           {t('practice')}
         </button>
       </div>}
-      <div className="roster-status" data-testid="live-match-connection-note" role="status">{disabled || (learning && !locked) ? status : !learning && selected === 'solver' ? t('endgame') : null}</div>
+      <div className="roster-status" data-testid="live-match-connection-note" role="status">{disabled || (learning && !locked) ? status : !learning && selected === 'solver' && !localVega ? t('endgame') : null}</div>
     </div>
   )
 

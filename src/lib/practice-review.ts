@@ -9,7 +9,7 @@ export type Decision = {
   action: SessionAction['type']
   card?: string
   trick: number
-  analysis: Estimate | 'missing' | 'pending' | 'forced' | 'uncertain' | 'unavailable'
+  analysis: Estimate | 'rare' | 'offPath' | 'policy' | 'strategyMix' | 'outside' | 'even' | 'missing' | 'pending' | 'forced' | 'uncertain' | 'unavailable'
   spot?: string
   code?: number
   point?: Position
