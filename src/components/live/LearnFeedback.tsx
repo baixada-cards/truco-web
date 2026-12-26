@@ -215,6 +215,7 @@ function DecisionView({ item, manifestUrl, retry }: {
   item: Decision; manifestUrl: string; retry: (item: Decision) => void
 }) {
   const text = useDecisionText(item)
+  const locale = useLocale()
   const [revision, setRevision] = useState(0)
   const [explore, setExplore] = useState(false)
   const [online, setOnline] = useState(() => navigator.onLine)
@@ -249,6 +250,13 @@ function DecisionView({ item, manifestUrl, retry }: {
       </span>}
     </div>
     <p>{text.detail}</p>
+    {item.referenceFrequency !== undefined && <p>
+      <strong>{t('reference')}</strong>{' '}{text.name}{' '}
+      {item.referenceFrequency>0 && item.referenceFrequency<.0001 ? '<0.01%' :
+        item.referenceFrequency<1 && item.referenceFrequency>.9999 ? '>99.99%' :
+        item.referenceFrequency.toLocaleString(locale, {style:'percent',maximumFractionDigits:2})}
+    </p>}
+    {item.translation && <p>{t(`translation.${item.translation}`)} {t('referenceLimit')}</p>}
     <Comparison item={item} />
     {item.analysis === 'unavailable' && item.packetRelease === practiceRelease &&
       <button type="button" onClick={() => retry(item)}>{t('retry')}</button>}
@@ -294,18 +302,19 @@ export function OffPath({exit,vira,tc,revisit}:{
   const c=exit.code
   const move=c<13?labels[c]:c<26?t('hidden',{card:labels[c-13]}):c===26?'↓':
     c<=30?t('raise')+' '+[3,6,9,12][c-27]:t(c===33?'accept_eleven':'accept_raise')
-  const ref = useRef<HTMLDetailsElement>(null)
+  const ref = useRef<HTMLDivElement>(null)
+  const [open,setOpen] = useState(false)
   useEffect(() => {
     const tab = ref.current!
     const outside = (event: PointerEvent) => {
-      if (!tab.contains(event.target as Node)) tab.open = false
+      if (!tab.contains(event.target as Node)) setOpen(false)
     }
     const dismiss = (event: KeyboardEvent) => {
-      if (tab.open && event.key === 'Escape' && !document.querySelector('dialog[open]')) {
+      if (tab.dataset.offPath === 'open' && event.key === 'Escape' && !document.querySelector('dialog[open]')) {
         event.preventDefault()
         event.stopPropagation()
-        tab.open = false
-        tab.querySelector('summary')?.focus()
+        setOpen(false)
+        tab.querySelector('button')?.focus()
       }
     }
     window.addEventListener('pointerdown', outside)
@@ -315,9 +324,11 @@ export function OffPath({exit,vira,tc,revisit}:{
       window.removeEventListener('keydown', dismiss, true)
     }
   }, [])
-  return <details ref={ref} className={styles.bookmark} data-off-path="">
-    <summary>{t('offPath')}</summary>
-    <p>{t(exit.by==='player'?'playerExit':'opponentExit',{n:exit.at+1,move})}</p>
-    <button type="button" onClick={()=>{ref.current!.open=false;revisit()}}>{t('revisit')} →</button>
-  </details>
+  return <div ref={ref} className={styles.bookmark} data-off-path={open?'open':'closed'}>
+    <button type="button" aria-expanded={open} onClick={()=>setOpen(!open)}>{t('offPath')}</button>
+    <div className={styles.fold} aria-hidden={!open}>
+      <p>{t(exit.counter?'counterExit':exit.by==='player'?'playerExit':'opponentExit',{n:exit.at+1,move})}</p>
+      <button type="button" tabIndex={open?0:-1} onClick={()=>{setOpen(false);revisit()}}>{t('revisit')} →</button>
+    </div>
+  </div>
 }

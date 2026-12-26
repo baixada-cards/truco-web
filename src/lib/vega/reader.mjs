@@ -186,6 +186,15 @@ function completion(weights) {
   const actions=Object.entries(weights).map(([move,weight])=>({move,weight,win:null}));
   return {actions,total:actions.reduce((n,a)=>n+BigInt(a.weight),0n),ownZero:null,opponentZero:null};
 }
+// A transported menu identifies the response policy only. Neither the
+// chance of reaching the virtual history nor its EV belongs to the real one.
+function transport(row,translation) {
+  if(!row) return null;
+  return {
+    ...completion(Object.fromEntries(row.actions.map(a=>[a.move,a.weight]))),
+    translation
+  };
+}
 function reduced(page,events,state) {
   const direct=page.lookup(events);
   if(direct) return direct;
@@ -210,7 +219,7 @@ function reduced(page,events,state) {
       const j=canonical.lastIndexOf('up:'+cards[3]);
       canonical[j]='up:'+shown;
       canonical[canonical.length-1]='up:'+cards[3];
-      return late(page,canonical,rest);
+      return transport(late(page,canonical,rest),'cardOrder');
     }
     return null;
   }
@@ -236,7 +245,7 @@ function counter(page,events,index,state) {
     if(state.actors[i]!==bidder) {
       const virtual=prefix.concat(events.slice(index+2,i),'raise','call',events.slice(i));
       const row=decision(page,virtual);
-      return row && completion(Object.fromEntries(row.actions.map(a=>[a.move,a.weight])));
+      return transport(row,'counter');
     }
   }
   if(bidder!==page.seat) return null;
@@ -271,7 +280,8 @@ function counter(page,events,index,state) {
   }
   const factor=Object.values(masses).reduce(gcd,0n);
   if(!factor) return null;
-  return completion(Object.fromEntries(Object.entries(masses).map(([move,m])=>[move,m/factor])));
+  const menu=completion(Object.fromEntries(Object.entries(masses).map(([move,m])=>[move,m/factor])));
+  return {...menu,translation:'counter'};
 }
 
 export function decision(page,events) {
@@ -287,6 +297,73 @@ export function decision(page,events) {
   }
 }
 
+// TwelveDeferral.double_counter_score and TwelveRoot.uniformAllTiming:
+// after acceptance, move each successive counter to its bidder's first
+// card turn. The full reader has no policy for a third consecutive bid
+// (MatchClientCounterRawAnswer.no_third_raise). Only compare *after*
+// the two boards rejoin, never while a bid or a card prefix is pending.
+function rejoined(page,events,state,start) {
+  let end=start+1;
+  while(events[end]==='raise') end++;
+  if(events[end]!=='call') return null;
+  const virtual=events.slice(0,start).concat('raise','call');
+  let next=start+1;
+  for(let i=end+1;i<=events.length;i++) {
+    if(state.actors[i]===state.actors[next]) {
+      virtual.push('raise','call');
+      if(++next===end) {
+        virtual.push(...events.slice(i));
+        const board=replay(page,virtual);
+        if(board.actor!==state.actor || board.stake!==state.stake ||
+           board.pending!==state.pending || board.last!==state.last) return null;
+        // The moved offers must actually select a supported archive row.
+        // Never use the policy of a guessed hand or a uniform completion.
+        const row=reduced(page,virtual,board);
+        return row?.ownZero===false && row.opponentZero===false
+          ?transport(row,'rejoined'):null;
+      }
+    }
+    if(i<events.length) {
+      if(codes.get(events[i])>=27) return null;
+      virtual.push(events[i]);
+    }
+  }
+  return null;
+}
+
+// Practice and Lab can compare more scripted continuations than Vega
+// samples. Keep these additional lookups out of the opponent's sampler.
+export function comparison(page,events) {
+  const row=decision(page,events);
+  if(row?.translation || row?.reach!==undefined) return row;
+  const state=replay(page,events);
+  const chain=events.findIndex((e,i)=>e==='raise' && events[i+1]==='raise' && events[i+2]==='raise');
+  // Never extend a scripted fallback beyond a clinching offer.
+  let level=0;
+  if(events.some((event,i)=>event==='raise' && level++>=page.caps[state.actors[i]])) return row;
+  if(chain>=0) {
+    if(row) return row;
+    try { return rejoined(page,events,state,chain); }
+    catch(error) {
+      if(error instanceof InvalidLine) return null;
+      throw error;
+    }
+  }
+  // Query::winning_reply. A concealed lead on the last trick or after
+  // a tied first trick loses to any visible reply. This also covers the
+  // counter to our winning offer, including a further offer after calling.
+  // A concealed second lead after a strict first win is NOT this case.
+  const {cards,tricks,rest}=state;
+  if(events.findLast(e=>codes.get(e)<27)==='down' && (cards.length===5 || (cards.length===3 && tricks[0]<0))) {
+    if(row) return transport(row,'hiddenLead');
+    const up='up:'+rest.at(-1);
+    const offer=state.last!==page.seat && state.stake<page.caps[page.seat];
+    const weights=state.pending>=0?{fold:0,call:1}:offer?{raise:1,[up]:0}:{[up]:1};
+    return {...completion(weights),translation:'hiddenLead'};
+  }
+  return row;
+}
+
 function projected(page,events,state) {
   // Raises past the bidder’s match-winning stake are redundant. Project
   // accepted offers to their original stake for the continuation policy.
@@ -294,11 +371,19 @@ function projected(page,events,state) {
   for(let j=0;j<events.length;j++) {
     if(events[j]==='raise') {
       if(level>=page.caps[state.actors[j]]) {
-        if(state.pending>=0) return completion({fold:0,call:1});
+        // OneCapReplay covers an opponent offer, one acceptance and
+        // subsequent cards only. Keep the bot's scripted fallback separate.
+        const supported=state.actors[j]!==page.seat &&
+          (j+1===events.length || (events[j+1]==='call' && events.slice(j+2).every(e=>codes.get(e)<27)));
+        if(state.pending>=0) {
+          const answer=completion({fold:0,call:1});
+          return supported?{...answer,translation:'cap'}:answer;
+        }
         const virtual=events.slice(0,j).concat(pending?['call']:[],
           events.slice(j+1).filter(e=>codes.get(e)<27));
         const row=decision(page,virtual);
         if(!row) return null;
+        if(supported && row.actions.every(a=>codes.get(a.move)<26)) return transport(row,'cap');
         const cards=row.actions.filter(a=>codes.get(a.move)<26);
         if(!cards.length) return null;
         return completion(Object.fromEntries(cards.map(a=>[a.move,
@@ -319,7 +404,7 @@ function projected(page,events,state) {
       const [card]=virtual.splice(j,1);
       if(events[j+settlement]==='call') virtual.splice(j+settlement,0,card);
       const row=decision(page,virtual);
-      return row && completion(Object.fromEntries(row.actions.map(a=>[a.move,a.weight])));
+      return transport(row,'earlierOffer');
     }
   }
   const index=events.findIndex((e,i)=>e==='raise' && events[i-1]==='raise');

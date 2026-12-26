@@ -8,6 +8,7 @@ try {
   for(const [name,width,height] of [['desktop',1300,840],['phone',390,844]]) {
     const phone=name==='phone'
     const page=await browser.newPage({viewport:{width,height},hasTouch:phone,isMobile:phone})
+    await page.context().tracing.start({screenshots:true,snapshots:true})
     page.setDefaultTimeout(20000)
     const id=t=>page.getByTestId(t)
     const requests=[], errors=[]
@@ -19,6 +20,7 @@ try {
     await page.addInitScript(()=>{
       localStorage.setItem('baixada-arrival-seen-v1','1')
       localStorage.setItem('truco.live.strengthGuide.discovery',JSON.stringify({opened:true}))
+      localStorage.setItem('truco-study-tour-v3','1')
       const post=Worker.prototype.postMessage
       Worker.prototype.postMessage=function(message,...args){
         if(message.request?.op==='create' && !message.request.options?.openingDeal) message.request.seed=4
@@ -51,18 +53,27 @@ try {
     await page.getByLabel('Plays so far').fill('r r6 a')
     await editor.getByRole('button',{name:'Done'}).click()
     await id('live-game-launcher-start-button').click()
-    const tab=page.locator('summary').filter({hasText:'Off path'})
+    const tab=page.locator('[data-off-path] > button')
     await tab.waitFor()
     await page.waitForTimeout(800)
     await page.screenshot({path:'/tmp/vega-'+name+'-tab.png'})
+    const moving=()=>page.locator('[data-off-path] > div').evaluate(el=>
+      el.getAnimations({subtree:true}).some(a=>a.transitionProperty==='transform'))
     await tab.click()
+    assert.equal(await moving(),true)
+    await page.waitForTimeout(350)
     await page.keyboard.press('Escape')
-    assert.equal(await tab.evaluate(el=>el.parentElement.open),false)
+    assert.equal(await moving(),true)
+    assert.equal(await tab.getAttribute('aria-expanded'),'false')
+    await page.waitForTimeout(350)
+    await page.emulateMedia({reducedMotion:'reduce'})
     assert.equal(await id('live-settings-drawer').count(),0)
     await tab.focus()
     await page.keyboard.press('Enter')
     const revisit=page.getByRole('button',{name:/Revisit move/})
     await revisit.waitFor()
+    assert.equal(await moving(),false)
+    await page.emulateMedia({reducedMotion:'no-preference'})
     await page.waitForTimeout(800)
     await page.screenshot({path:'/tmp/vega-'+name+'-departure.png'})
     await revisit.click()
@@ -84,7 +95,21 @@ try {
     await page.reload({waitUntil:'domcontentloaded'})
     await hands.click()
     assert.equal(await unlock.count(),0)
+    // A fully specified hand with a supported comparison after two counters.
+    const spot='0x0 v4 mao![mh md 6] : r r6 r9 a 6 4'
+    await page.goto('http://127.0.0.1:3002/en/lab/study?s='+encodeURIComponent(spot)+'&seat=1')
+    const label=page.getByText('Reconstructed play',{exact:true})
+    await page.waitForTimeout(2400)
+    await label.waitFor()
+    if(phone) await label.evaluate(el=>el.parentElement.scrollIntoView({block:'center'}))
+    await page.waitForTimeout(400)
+    await page.screenshot({path:'/tmp/vega-'+name+'-comparison.png'})
+    const note=await label.evaluate(el=>el.parentElement.innerText)
+    assert.match(note,/off path/i)
+    assert.match(note,/reraises come later/)
+    assert.match(note,/%/)
     assert.deepEqual(errors,[])
+    await page.context().tracing.stop({path:'/tmp/vega-translation-'+name+'.zip'})
     console.log(name,'0-0, warm action, off path, revisit, Lab link and unlock passed')
     await page.close()
   }

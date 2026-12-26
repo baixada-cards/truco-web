@@ -1,4 +1,4 @@
-import { Page, attachOffers, decision, eleven, handCode, type Menu } from './reader.mjs'
+import { Page, attachOffers, comparison, decision, eleven, handCode, type Menu } from './reader.mjs'
 
 export const release = process.env.NEXT_PUBLIC_VEGA_SHA256
 const base = process.env.NEXT_PUBLIC_VEGA_URL?.replace(/\/$/, '')
@@ -13,7 +13,7 @@ type Catalog = {
 }
 type Index = { format:number; score:number[]; tc:number; strategy:string; entries:Record<string,[Part,Part]> }
 export type Holding = { score:number[]; tc:number; seat:number; cards:number[] }
-export type Policy = (events:string[]) => Menu | null
+export type Policy = (events:string[], compare?:boolean) => Menu | null
 
 // Bound resident pages and deduplicate concurrent reads. A failed promise must never poison a retry.
 function cache<T>(capacity:number) {
@@ -110,7 +110,7 @@ export function loadPolicy({score,tc,seat,cards}:Holding) {
     const index=await getIndex(pack,key,score,tc)
     const [main,tail]=await Promise.all(index.entries[id].map(part=>unpack(file,pack.length,part)))
     const page=attachOffers(new Page(main,seat,cards,score),tail)
-    return events=>decision(page,events)
+    return (events,compare)=>compare?comparison(page,events):decision(page,events)
   })
 }
 

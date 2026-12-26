@@ -949,11 +949,11 @@ export default function StudyLab({ manifestUrl, review }: {
     return draftAfterPlays(draft.slots, interp.ownPlayed) ?? empty
   }, [draft, interp, remLen])
 
-  const unpriced = (() => {
-    if(!ctx || !doc?.unpriced || !viewed || !draft || draftKnown(draft.slots).length!==3) return
+  const {unpriced,translation} = (() => {
+    if(!ctx || !doc?.unpriced || !viewed || !draft || draftKnown(draft.slots).length!==3) return {}
     const walk=walkLine(line.slice(0,viewed.k),ctx)
     const key=observedLine(walk.steps,viewed.seat).join('.')
-    return doc.unpriced[key]?.[draft.slots.join()]
+    return {unpriced:doc.unpriced[key]?.[draft.slots.join()],translation:doc.translations?.[key]?.[draft.slots.join()]}
   })()
 
   /** the tooltip anchors to cells of the previous chart — reset per node */
@@ -2797,6 +2797,7 @@ export default function StudyLab({ manifestUrl, review }: {
             cursorK={viewed?.k ?? 0}
             labels={labels}
             deepLoading={deepLoading}
+            localVega={localVega}
             rootW={rootW}
             pins={(['mão', 'pé'] as const)
               .filter((r) => drafts[r]?.locked)
@@ -2813,7 +2814,20 @@ export default function StudyLab({ manifestUrl, review }: {
           </div>
 
           <section className={styles.sheet} aria-label={t('strategyChartAria')} data-tour="chart">
-            {node && interp && chartTitle ? (
+            {translation && Array.isArray(unpriced) ? (
+              <div className={styles.reference}>
+                <span className={styles.kicker}>{coach(translation.reach==='zero'?'offPath':'translatedDetail')}</span>
+                <h2>{coach('reference')}</h2>
+                <dl>
+                  {unpriced.filter(a=>a.p>0).map(({code,p})=><div key={code}>
+                    <dt>{stepLabel(code)}</dt>
+                    <dd>{p<.001?'<0.1':p>.999 && p<1?'>99.9':fmtPct(p)}%</dd>
+                  </div>)}
+                </dl>
+                <p>{coach(`translation.${translation.kind}`)}</p>
+                <p>{coach('referenceLimit')}</p>
+              </div>
+            ) : node && interp && chartTitle ? (
               <>
                 <div className={styles.sheetHead} data-tour="acthead">
                   <div className={styles.headMain}>
@@ -3098,7 +3112,7 @@ export default function StudyLab({ manifestUrl, review }: {
                   </button>
                 ) : null}
               </div>
-              {(handOpen || !!exactRow) && (node && interp && panelAgg ? (
+              {(handOpen || !!exactRow) && (!translation && node && interp && panelAgg ? (
                 <PinnedHand
                   compact={smallScreen && !tourOpen}
                   node={node}
@@ -3129,9 +3143,10 @@ export default function StudyLab({ manifestUrl, review }: {
                 />
               ) : (
                 <p className={styles.caption}>
-                  {Array.isArray(unpriced)
-                    ? unpriced.filter(a=>a.p>0).map(a=>stepLabel(a.code)+' '+(a.p<.001?'<0.1':a.p>.999 && a.p<1?'>99.9':(100*a.p).toFixed(1))+'%').join(', ')
-                    : unpriced==='offPath' ? coach('offPathDetail') : t('noChartHere')}
+                  {translation && draft ? draft.slots.map(c=>labels[Number(c)]).join('  ')
+                    : Array.isArray(unpriced)
+                      ? unpriced.filter(a=>a.p>0).map(a=>stepLabel(a.code)+' '+(a.p<.001?'<0.1':a.p>.999 && a.p<1?'>99.9':(100*a.p).toFixed(1))+'%').join(', ')
+                      : unpriced==='offPath' ? coach('offPathDetail') : t('noChartHere')}
                 </p>
               ))}
               {!quality && spot?.br_gaps && rowsMatching.length > 0 && !brGapRecords && (

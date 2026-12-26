@@ -137,6 +137,7 @@ export function nodeJointMass(node: ChartNode | undefined, dealWeights: Readonly
 export interface ChartDoc {
   /** Strategy-only decisions have no comparable action values. Never supply
    * dummy q or reach values to a chart to display these distributions. */
+  translations?: Record<string, Record<string, {kind:import('./vega/reader.mjs').Translation;reach:'zero'|'unknown'}>>
   unpriced?: Record<string, Record<string, 'offPath' | 'missing' | {code:number; p:number}[]>>
   format: string
   score: [number, number]

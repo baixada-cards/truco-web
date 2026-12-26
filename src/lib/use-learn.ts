@@ -168,19 +168,14 @@ export function useLearn(session: SessionPayload | null, manifestUrl: string) {
       if (ready.current?.observation === observation) {
         const { policy, exit } = ready.current
         try {
-          const result = assessment(item, policy(observation.line.map(policyMove)), release!)
-          if (exit) result.analysis = 'offPath'
-          publish(result)
+          publish(assessment(item, policy(observation.line.map(policyMove), true), release!, exit))
         } catch { publish({ ...item, analysis: 'unavailable' }) }
         return
       }
       publish(item)
       void loadPolicy(observation).then(policy => {
-        const result = assessment(item, policy(observation.line.map(policyMove)), release!)
-        // A reduced continuation may have no row of its own. Its prior
-        // departure is still observable from this player's history.
-        if (departure(observation, policy)) result.analysis = 'offPath'
-        publish(result)
+        const exit = departure(observation, policy)
+        publish(assessment(item, policy(observation.line.map(policyMove), true), release!, exit))
       })
         .catch(() => publish({ ...item, analysis: 'unavailable' }))
       return

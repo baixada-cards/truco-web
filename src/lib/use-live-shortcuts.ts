@@ -307,7 +307,7 @@ export function useLiveShortcuts(ctx: LiveShortcutsContext): LiveShortcutsState 
         // Escape never both cancels an action and opens settings.
         const c = ctxRef.current
         if (!c.shortcutsEnabled || c.gameShortcutsBlocked || c.guideOpen || c.faceDownMode ||
-            document.querySelector('[data-practice-open="true"], [data-off-path][open]')) return
+            document.querySelector('[data-practice-open="true"], [data-off-path="open"]')) return
         event.preventDefault()
         event.stopPropagation()
         if (c.keyboardActive && c.navigation) {

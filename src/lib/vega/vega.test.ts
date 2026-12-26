@@ -6,7 +6,7 @@ import { startDeal,observe,move,moveCode } from './table.ts'
 import { checkedSetup,fromLab } from './setup.ts'
 import { buildStudySpotString } from '../study-link.ts'
 import { localFrame } from '../scorebook.ts'
-import { Page,sample,type Menu } from './reader.mjs'
+import { Page,attachOffers,comparison,decision,sample,type Menu } from './reader.mjs'
 import type {SessionPayload} from '../session-api.ts'
 import type {Decision} from '../practice-review.ts'
 import {turnups} from '../practice-drill.ts'
@@ -100,7 +100,108 @@ test('only still-live histories can become starting positions',()=>{
 test('unsupported public offers and discards mark the first observable step',()=>{
   const o={score:[0,0],tc:0,seat:0,cards:[0,1,2],line:[27,28,31]}
   const raise={...menu,actions:[{move:'raise',win:.5,weight:1}],total:1}
-  assert.deepEqual(departure(o,()=>raise),{at:1,code:28,by:'opponent'})
+  assert.deepEqual(departure(o,()=>raise),{at:1,code:28,by:'opponent',counter:true})
   assert.deepEqual(departure({...o,line:[1,1,26],seat:1},()=>menu),{at:2,code:26,by:'opponent'})
   assert.equal(departure({...o,line:[2,1,26],seat:1},()=>menu),undefined)
+})
+
+function fixture(seat:number,cards:number[],lookup:(events:string[])=>Menu|null) {
+  return {seat,cards,caps:[4,4],lookup} as unknown as Page
+}
+function weights(masses:Record<string,number>):Menu {
+  const actions=Object.entries(masses).map(([move,weight])=>({move,weight,win:.5}))
+  return {...menu,actions,total:actions.reduce((n,a)=>n+a.weight,0)}
+}
+test('immediate counter conditions subsequent plays on having called',()=>{
+  const page=fixture(0,[2,1,0],events=>{
+    if(events.length===2) return weights({'up:0':1,'up:1':3})
+    return events[2]==='up:0'?weights({call:1,fold:1}):weights({call:1,fold:0})
+  })
+  const answer=comparison(page,['raise','raise'])!
+  assert.deepEqual(answer.actions.map(a=>[a.move,a.weight]),[['fold',BigInt(1)],['call',BigInt(7)]])
+  const next=comparison(page,['raise','raise','call'])!
+  assert.deepEqual(next.actions.map(a=>[a.move,a.weight]),[['up:0',BigInt(1)],['up:1',BigInt(6)]])
+  for(const row of [answer,next]){
+    assert.equal(row.translation,'counter')
+    assert.equal(row.opponentZero,null)
+    assert.equal(row.ownZero,null)
+    assert.equal(chartRow([2,1,0],0,[],row),undefined)
+    assert.equal(assessment(item,row,'v').analysis,'translated')
+  }
+})
+
+test('0–0 vira 6, dealer A 7♥ 7♣: preserve the fold frequency with no endorsement',()=>{
+  const cards=[6,11,12],seat=1,score=[0,0]
+  const immediate=[7,6,8,27,28], later=[7,6,8,27,31,11,12,28]
+  const page=fixture(seat,cards,h=>{
+    if(h.length===1) return weights({'up:6':1})
+    if(h.length===3) return weights({raise:1})
+    if(h.length===5) return weights({'up:11':1})
+    if(h.length===6) return weights({'up:12':1})
+    if(h.length===8) return {...weights({fold:3446587,call:7481837}),opponentZero:true,reach:0}
+    return null
+  })
+  const read=(h:string[])=>comparison(page,h)
+  for(const line of [immediate,later]){
+    const row=read(line.map(move))!
+    assert.equal(Number(row.actions[0].weight)/Number(row.total),3446587/10928424)
+    const exit=departure({cards,seat,score,tc:2,line},read)!
+    assert.equal(exit.at,line.length-1)
+    assert.equal(exit.by,'opponent')
+    const result=assessment({...item,code:32},row,'v',exit)
+    assert.equal(result.analysis,'offPath')
+    assert.equal(result.evidence,undefined)
+    assert.equal(result.referenceFrequency,line===immediate?3446587/10928424:undefined)
+    assert.equal(result.translation,line===immediate?'counter':undefined)
+  }
+})
+
+test('compare a final lead in canonical card order only after both cards are public',()=>{
+  const page=fixture(0,[2,1,4],()=>null)
+  const key=[2,0,1,3,5].reduce((v,c)=>32*v+c,1)
+  const buffer=new ArrayBuffer(28)
+  new Uint32Array(buffer).set([key,0,4,1])
+  new Float32Array(buffer).set([.6,.5,.2],4)
+  attachOffers(page,buffer)
+  const original=decision(page,[2,0,1,3,5].map(move))!
+  assert.equal(original.actions[1].win,.5)
+  const copy=comparison(page,[2,0,1,5,3].map(move))!
+  assert.equal(copy.translation,'cardOrder')
+  assert.deepEqual(copy.actions.map(a=>a.weight),[1,3])
+  assert.ok(copy.actions.every(a=>a.win===null))
+  assert.equal(copy.reach,undefined)
+  assert.equal(comparison(page,[2,0,1,5,0].map(move)),null)
+})
+
+test('a late offer is compared before the winning card without inferring original reach',()=>{
+  const page=fixture(0,[2,1,4],h=>h.join()==='up:2,up:0,up:1,raise'?weights({fold:2,call:3}):null)
+  const row=comparison(page,[2,0,1,5,27].map(move))!
+  assert.equal(row.translation,'earlierOffer')
+  assert.equal(row.opponentZero,null)
+  assert.equal(assessment(item,row,'v').analysis,'translated')
+})
+
+test('a hidden lead is a forced win after a tie, not after a strict first win',()=>{
+  const page=fixture(1,[0,1,2],()=>null)
+  const read=(line:number[])=>comparison(page,line.map(move))
+  assert.equal(read([0,0,26])?.translation,'hiddenLead')
+  assert.equal(read([2,0,26]),null)
+  const row=read([0,0,26,27,28])!
+  assert.equal(row.translation,'counter')
+  assert.equal(sample(row),'call')
+  assert.deepEqual(read([0,0,26,27,28,31]),decision(page,[0,0,26,27,28,31].map(move)))
+})
+
+test('three deferred counters require every turn and positive support on both sides',()=>{
+  // Opener wins the first trick, dealer wins the second and leads next.
+  const actual=[27,28,29,30,31,2,0,1,3]
+  const virtual=[27,31,2,28,31,0,29,31,1,30,31,3]
+  const read=(row:Menu)=>fixture(1,[0,3,4],events=>events.join()===virtual.map(move).join()?row:null)
+  const supported=weights({'up:4':1})
+  const page=read(supported)
+  assert.equal(comparison(page,actual.slice(0,5).concat(2).map(move)),null)
+  assert.equal(comparison(page,actual.map(move))?.translation,'rejoined')
+  for(const change of [{opponentZero:true},{ownZero:true},{opponentZero:null}]) {
+    assert.equal(comparison(read({...supported,...change}),actual.map(move)),null)
+  }
 })
