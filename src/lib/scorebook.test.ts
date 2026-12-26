@@ -181,7 +181,7 @@ test('raw and adjusted rates compare the same complete sample and keep drills se
     {...played,id:'3',analysis:{release:'v',hands:[null]}},
     {...played,id:'4',practice:true,drill:{dealer:1,vira:'4',range:'? ? ?',complete:true}},
     {...played,id:'5',outcome:null}])
-  assert.deepEqual(summary.overall.adjusted,{count:1,raw:1,rate:.75})
+  assert.deepEqual(summary.overall.adjusted,{count:1,raw:1,rate:.75,luck:.25,cost:0,graded:0,decisions:1,conditional:0})
   assert.equal(summary.practice.adjusted,undefined)
 })
 
@@ -213,4 +213,16 @@ test('replay separates opening lead, acceptance, raise and fold without awarding
   assert.deepEqual(frames.map(f=>f.score[1]),[1,1,1,1,1,4])
   assert.deepEqual(ledger(frames,1)[0].decisions,[1,3])
   assert.equal(ledger(frames,1)[0].rivalFold,true)
+})
+
+test('full games include local Vega and pool costs by graded move across analyzed games', () => {
+  const hand = {before:.5,dealt:.75,after:1,graded:1,cost:.125,decisions:2,spot:'',score:[0,0] as [number,number],dealer:1 as const,vira:'4'}
+  const vega = {...match('solver','win',1),source:'local' as const,analysis:{release:'v',hands:[hand]}}
+  const other = {...match('zeca','loss',2),analysis:{release:'v',hands:[{...hand,dealt:.25,after:0,
+    cost:.25,graded:3,decisions:3,conditional:[{number:2,loss:.125}]}]}}
+  const summary = summarizeScorebook([vega,other,match('bento','win',3),match('solver','loss',4),
+    {...vega,id:'5',practice:true}])
+  assert.equal(summary.overall.winRate,2/3)
+  assert.deepEqual(summary.overall.adjusted,{count:2,raw:.5,rate:.5,luck:0,cost:.375,graded:4,decisions:5,conditional:1})
+  assert.equal(summary.practice.adjusted?.count,1)
 })

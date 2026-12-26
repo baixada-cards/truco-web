@@ -41,11 +41,6 @@ function ink(item: Decision) {
   return item.analysis.kind
 }
 
-export function LastDecision({ item }: { item: Decision }) {
-  const text = useDecisionText(item)
-  return <span className={styles.last} role="status">{text.name} {text.title}</span>
-}
-
 function PlayRow({ item, index }: { item: Decision; index: number }) {
   const text = useDecisionText(item)
   return <li className={styles.play}>

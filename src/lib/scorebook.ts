@@ -127,7 +127,10 @@ export function makeScorebookMatch(session: SessionPayload, source: ScorebookMat
 }
 
 export type OpponentSummary = {
-  adjusted?: { count:number; raw:number; rate:number }
+  adjusted?: {
+    count:number; raw:number; rate:number; luck:number
+    cost:number; graded:number; decisions:number; conditional:number
+  }
   wins: number
   losses: number
   winRate: number | null
@@ -151,10 +154,13 @@ export function summarizeMatches(matches: readonly ScorebookMatch[]): OpponentSu
   const outcomes = ordered.flatMap(match => match.outcome ? [match.outcome] : [])
   const analyzed = ordered.flatMap(match => {
     const report = match.outcome && !match.drill && totals(match.analysis)
-    return report ? [{ won: Number(match.outcome === 'win'), luck: report.luck }] : []
+    return report ? [{ won: Number(match.outcome === 'win'), ...report }] : []
   })
   const count = analyzed.length
-  const raw = count ? analyzed.reduce((n,r)=>n+r.won,0)/count : 0
+  const sum = (key: 'won'|'luck'|'cost'|'graded'|'decisions'|'conditional') =>
+    analyzed.reduce((total, match) => total + match[key], 0)
+  const raw = count ? sum('won') / count : 0
+  const luck = count ? sum('luck') / count : 0
   const wins = outcomes.filter(outcome => outcome === 'win').length
   let streakOutcome: Outcome | undefined
   let streakCount = 0
@@ -170,7 +176,10 @@ export function summarizeMatches(matches: readonly ScorebookMatch[]): OpponentSu
     for (const key of Object.keys(behavior) as (keyof Behavior)[]) behavior[key] += match.behavior[key]
   }
   return {
-    adjusted: count ? { count, raw, rate: raw - analyzed.reduce((n,r)=>n+r.luck,0)/count } : undefined,
+    adjusted: count ? {
+      count, raw, luck, rate: raw - luck, cost: sum('cost'),
+      graded: sum('graded'), decisions: sum('decisions'), conditional: sum('conditional'),
+    } : undefined,
     wins, losses: outcomes.length - wins, winRate: outcomes.length ? wins / outcomes.length : null,
     lastFive: outcomes.slice(-5), currentStreak, bestWinStreak, behavior,
     rolling: outcomes.map((_, index) => {
@@ -180,9 +189,15 @@ export function summarizeMatches(matches: readonly ScorebookMatch[]): OpponentSu
   }
 }
 
+// The hosted Vega challenge started at 10–10. Local Play starts at 0–0.
+export function isFullGame(match: ScorebookMatch) {
+  return !match.practice && !match.drill && !!match.opponent &&
+    (match.opponent !== 'solver' || match.source === 'local')
+}
+
 export function summarizeScorebook(matches: readonly ScorebookMatch[]): ScorebookSummary {
   const competitive = matches.filter(match => !match.practice)
-  const local = competitive.filter(match => match.opponent && match.opponent !== 'solver')
+  const fullGames = competitive.filter(isFullGame)
   const opponents = Object.fromEntries(scorebookOpponents.map(opponent => [
     opponent, summarizeMatches(competitive.filter(match => match.opponent === opponent)),
   ])) as ScorebookSummary['opponents']
@@ -190,7 +205,7 @@ export function summarizeScorebook(matches: readonly ScorebookMatch[]): Scoreboo
   const ratings = completed.flatMap(m => m.reviews ?? []).flatMap(h => h.decisions)
     .map(d => decisionCost(d.analysis)).filter(cost => cost !== undefined)
   return {
-    overall: summarizeMatches(local), opponents,
+    overall: summarizeMatches(fullGames), opponents,
     practice: summarizeMatches(matches.filter(match => match.practice && !match.drill)),
     drills: { completed: completed.length, rated: ratings.length, losses: ratings.filter(cost => cost > 0).length },
   }

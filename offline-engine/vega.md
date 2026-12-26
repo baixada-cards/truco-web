@@ -98,7 +98,13 @@ the terminal result. Card luck sums D − B. Adjusted gain is final result
 minus starting equity minus accumulated luck. These differences are measured
 in percentage points. They are unbounded across hands. Adjusted win rate
 subtracts mean luck from the raw win rate on the same complete sample.
-It estimates long-run outcomes, not individual playing skill.
+The chart groups the deal and play segments by hand. Each hand starts at
+B, moves to D at the midpoint and ends at E. The Full games filter includes
+local Vega matches. Practice, drills and legacy hosted Vega challenges stay
+separate from that sample. The Statistics detail divides total estimated
+cost by the number of graded moves across analyzed matches. A match with
+zero graded moves still counts toward card luck. Neither adjustment is a
+measure of individual skill.
 
 A decision's cost uses the player's pre-action observation and Practice
 grading. A player who left the reference strategy can still get a conditional

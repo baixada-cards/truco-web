@@ -16,7 +16,7 @@ import { clearRecentLiveMatch, readRecentLiveMatch } from './lib/live-recent-mat
 import { analysisEvent, listScorebook, readFrames, removeScorebookMatch, savePracticeHand } from './lib/offline-store'
 import { ARCADE_RIVALS } from './lib/live-bot-selection'
 import { useRivalName } from './lib/use-rival-name'
-import { scorebookOpponent, summarizeMatches, summarizeScorebook, type OpponentSummary, type ScorebookMatch, type ScorebookOpponent } from './lib/scorebook'
+import { isFullGame, scorebookOpponent, summarizeMatches, summarizeScorebook, type OpponentSummary, type ScorebookMatch, type ScorebookOpponent } from './lib/scorebook'
 import styles from './LocalHistory.module.css'
 
 const copy = {
@@ -337,7 +337,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
   const stats = section === 'statistics'
   const streak = selected.currentStreak
   const showChart = selected.rolling.length >= 10
-  const relevant = kind ? visible.filter(m => (filter !== 'all' || (m.opponent && m.opponent !== 'solver')) && counts(m.behavior)[kind]) : []
+  const relevant = kind ? visible.filter(m => (filter !== 'all' || isFullGame(m)) && counts(m.behavior)[kind]) : []
 
   async function remove(id: string) {
     setDeleting(undefined)
@@ -380,7 +380,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
           <div className={styles.sectionTitle}>
             {filter === 'drills' ? <h2>{drill('deals', { n: summary.drills.completed })}</h2>
               : stats ? <h2>{t.record}</h2> : <div className={styles.record}>
-              <strong>{filter === 'all' && visible.some(m => !m.opponent || m.opponent === 'solver')
+              <strong>{filter === 'all' && visible.some(m => !isFullGame(m))
                 ? t.fullGames : `${visible.length} ${visible.length === 1 ? t.single : t.total.toLocaleLowerCase(locale)}`}</strong>
               <span>{countResult(selected.wins, 'win', t)}</span>
               <span>{countResult(selected.losses, 'loss', t)}</span>
@@ -404,7 +404,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
               <div><strong>{selected.wins}–{selected.losses}</strong><span>{t.wins} / {t.losses}</span></div>
               <div><strong>{percent(selected.winRate, locale)}</strong><span>{t.winRate}</span></div>
             </div>
-            {selected.adjusted && <AdjustedRate sample={selected.adjusted}/>}
+            {selected.rolling.length > 0 && <AdjustedRate sample={selected.adjusted} total={selected.rolling.length}/>}
             {matches && !selected.rolling.length && <p className={styles.empty}>{t.noResults}</p>}
             {behavior.actions > 0 && <section className={styles.behavior} aria-label={t.behavior}>
               <div className={styles.sectionTitle}><h2>{t.behavior}</h2><span>{t.observed}</span></div>
