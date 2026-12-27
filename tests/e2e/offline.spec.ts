@@ -7,19 +7,34 @@ import { gzipSync, gunzipSync } from 'node:zlib'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-async function install(page: Page, bot: string) {
-  await page.addInitScript(kind => {
+async function install(page: Page, bot: string, seed = 42) {
+  await page.addInitScript(({ kind, seed }) => {
     localStorage.setItem('truco.live.strengthGuide.discovery', JSON.stringify({ opened: true }))
     // Fix the deal and bot stream so the first card cannot end the hand.
     const random = crypto.getRandomValues.bind(crypto)
     Object.defineProperty(crypto, 'getRandomValues', { value: (buffer: Uint32Array) =>
-      buffer instanceof Uint32Array && buffer.length === 1 ? buffer.fill(42) : random(buffer) })
+      buffer instanceof Uint32Array && buffer.length === 1 ? buffer.fill(seed) : random(buffer) })
     localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({ fastMode: true }))
     localStorage.setItem('truco-live-match-setup-v1', JSON.stringify({ selectedBotKind: kind, newMatchDealerChoice: 1 }))
-  }, bot)
+  }, { kind: bot, seed })
   await page.goto('/en', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('html')).toHaveAttribute('data-offline-shell', 'ready', { timeout: 30000 })
 }
+
+test('Clara leads quietly and counters Truco to six offline', async ({ page, context }, info) => {
+  await install(page, 'lucia', 16)
+  await context.setOffline(true)
+  await page.getByTestId('launcher-play').click()
+  await expect(page.getByTestId('live-game-launcher-bot-option-lucia')).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Start Match' }).click()
+  await expect(page).toHaveURL(/match=local-/)
+  await page.getByRole('button', { name: 'Truco', exact: true }).click()
+  const accept = page.locator('[data-response="accept_raise"]')
+  await expect(accept).toHaveAccessibleDescription('Play for 6')
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(accept).toHaveAccessibleDescription('Play for 6')
+  await page.screenshot({ path: info.outputPath('clara-counter.png') })
+})
 
 for (const bot of ['bento', 'zeca', 'lucia', 'simple']) {
   test(`${bot} plays without the session service and survives offline reload`, async ({ page, context }, info) => {
