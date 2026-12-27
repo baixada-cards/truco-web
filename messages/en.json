@@ -382,6 +382,8 @@
       "worthNoRaises": "worth 3 - no raises",
       "namedCall": "{name} called",
       "theyCalled": "they called",
+      "stake": "Stake",
+      "offered": "Offered",
       "yourRaise": "Your raise",
       "theirRaise": "Their raise",
       "yourReraise": "Your re-raise",

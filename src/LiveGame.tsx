@@ -5019,6 +5019,7 @@ export default function LiveGame() {
                   maoDeOnzeSide={maoDeOnzeSide}
                   elevenFocusMode={elevenFocusMode}
                   displayedStake={displayedStake}
+                  stakeOffered={!!displayedPendingRaise && !activeHandEndPayoff}
                   stakeFx={stakeFx}
                   stakeFxCallout={stakeFxCallout}
                   stakeFxLiveBadge={stakeFxLiveBadge}

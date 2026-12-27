@@ -382,6 +382,8 @@
       "worthNoRaises": "vale 3 - sin subidas",
       "namedCall": "{name} cantó",
       "theyCalled": "él llamó",
+      "stake": "Valor",
+      "offered": "Oferta",
       "yourRaise": "Tu subida",
       "theirRaise": "Subida de él",
       "yourReraise": "Tu resubida",

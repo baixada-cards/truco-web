@@ -1723,6 +1723,24 @@ button.ft-stake {
 .ft-stake[data-stake-tooltip]:focus-visible::after {
   opacity: 1;
 }
+/* Keep the caption outside the peg's hit area and animation origin. */
+.ft-stake-label {
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: #f3d9ac;
+  font: 600 12px/1.2 var(--font-sans, sans-serif);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 3px #180900;
+}
+
+@media (max-width: 540px), (max-height: 420px) {
+  .ft-stake-label { left: calc(100% + 7px); font-size: 11px; letter-spacing: .08em; }
+}
+
 .ft-stake-caption-group {
   position: absolute;
   top: 5px;

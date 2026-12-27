@@ -382,6 +382,8 @@
       "worthNoRaises": "vale 3 - sem aumentos",
       "namedCall": "{name} pediu",
       "theyCalled": "ele chamou",
+      "stake": "Valor",
+      "offered": "Proposta",
       "yourRaise": "Seu aumento",
       "theirRaise": "Aumento dele",
       "yourReraise": "Seu reaumento",

@@ -123,7 +123,7 @@ function MatchPicker({ rows, label, match, t, locale, switchMatch, active, close
 const labels = {
   en: {
     lab: 'Lab', practice: 'Practice', lastMove: 'Before last move',
-    stats: 'Match stats', won: 'Hands won', folds: 'Folds', offer: 'Offered',
+    stats: 'Match stats', won: 'Hands won', folds: 'Folds',
     prevHand: 'Previous hand', nextHand: 'Next hand', tie: 'Tied trick', third: 'Third trick', all: 'All hands', book: 'Match record', record: 'Hand record', points: 'Points won', rivalFold: 'folded', sweep: 'You won both tricks', swept: 'won both tricks', rivalPlay: 'played', rivalAccept: 'accepted', deal: 'Deal', last: 'Match point',
     play: 'Play', pause: 'Pause', speed: 'Speed', mute: 'Mute', sound: 'Turn on sound', hand: 'Hand', hands: 'Hands',
     dealer: 'Dealer', lead: 'Your turn', next: 'Your response', turn: 'to play', respond: 'to respond', accepted: 'You accepted', raised: 'You raised to', played: 'You played', folded: 'You folded', calls: 'raised to', raise: 'Raise', raises: 'Raises', decisions: 'Your decisions',
@@ -132,7 +132,7 @@ const labels = {
   },
   'pt-BR': {
     lab: 'Lab', practice: 'Treino', lastMove: 'Antes da última jogada',
-    stats: 'Estatísticas', won: 'Mãos ganhas', folds: 'Desistências', offer: 'Proposta',
+    stats: 'Estatísticas', won: 'Mãos ganhas', folds: 'Desistências',
     prevHand: 'Mão anterior', nextHand: 'Próxima mão', tie: 'Rodada empatada', third: 'Terceira rodada', all: 'Todas as mãos', book: 'Partida', record: 'Jogadas', points: 'Pontos ganhos', rivalFold: 'correu', sweep: 'Você ganhou as duas', swept: 'ganhou as duas', rivalPlay: 'jogou', rivalAccept: 'aceitou', deal: 'Distribuição', last: 'Ponto final',
     play: 'Reproduzir', pause: 'Pausar', speed: 'Velocidade', mute: 'Silenciar', sound: 'Ativar som', hand: 'Mão', hands: 'Mãos',
     dealer: 'Carteador', lead: 'Sua vez', next: 'Sua resposta', turn: 'joga', respond: 'responde', accepted: 'Você aceitou', raised: 'Você aumentou para', played: 'Você jogou', folded: 'Você correu', calls: 'aumentou para', raise: 'Aumento', raises: 'Aumentos', decisions: 'Suas decisões',
@@ -141,7 +141,7 @@ const labels = {
   },
   es: {
     lab: 'Lab', practice: 'Práctica', lastMove: 'Antes de la última jugada',
-    stats: 'Estadísticas', won: 'Manos ganadas', folds: 'Retiros', offer: 'Oferta',
+    stats: 'Estadísticas', won: 'Manos ganadas', folds: 'Retiros',
     prevHand: 'Mano anterior', nextHand: 'Mano siguiente', tie: 'Baza empatada', third: 'Tercera baza', all: 'Todas las manos', book: 'Partida', record: 'Jugadas', points: 'Puntos ganados', rivalFold: 'se retiró', sweep: 'Ganaste ambas bazas', swept: 'ganó ambas bazas', rivalPlay: 'jugó', rivalAccept: 'aceptó', deal: 'Reparto', last: 'Punto final',
     play: 'Reproducir', pause: 'Pausa', speed: 'Velocidad', mute: 'Silenciar', sound: 'Activar sonido', hand: 'Mano', hands: 'Manos',
     dealer: 'Reparte', lead: 'Tu turno', next: 'Tu respuesta', turn: 'juega', respond: 'responde', accepted: 'Aceptaste', raised: 'Subiste a', played: 'Jugaste', folded: 'Te retiraste', calls: 'subió a', raise: 'Subida', raises: 'Subidas', decisions: 'Tus decisiones',
@@ -154,6 +154,7 @@ type Jump = 'hands' | 'raises' | 'decisions' | 'fold'
 
 function Playback(props: Props & { frames: ReplayFrame[] }) {
   const { match, locale, opponent, t, frames, initialIndex, active, onClose } = props
+  const tTable = useTranslations('Live.table')
   const resumable = !match.outcome && active.includes(match.id)
   const [panel, setPanel] = useState<'matches' | 'stats'>()
   const rows = useMemo(() => props.matches.filter(m => m.frameCount || m.id === match.id), [props.matches, match.id])
@@ -380,7 +381,7 @@ function Playback(props: Props & { frames: ReplayFrame[] }) {
           className={animate && bid ? styles.toss : undefined}>
           <Peg value={pin} state={bid ? 'pending' : 'idle'} size={52} />
         </div>
-        <span>{bid ? l.offer : t.stake}</span>
+        <span>{tTable(bid ? 'offered' : 'stake')}</span>
       </div>}
       {!played.length ? <div className={styles.deal} aria-live={running ? 'off' : 'polite'}>
         <span>{finished ? l.finish : l.hand + ' ' + hand.number}</span>

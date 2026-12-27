@@ -325,6 +325,7 @@ export function FarolTable({
   maoDeOnzeSide,
   elevenFocusMode,
   displayedStake,
+  stakeOffered,
   stakeFx,
   stakeFxCallout,
   stakeFxLiveBadge,
@@ -395,6 +396,7 @@ export function FarolTable({
   maoDeOnzeSide?: ScorePadSide | null
   elevenFocusMode?: ScorePadElevenFocusMode | null
   displayedStake: number
+  stakeOffered: boolean
   stakeFx: StakeFx | null
   stakeFxCallout: string | null
   stakeFxLiveBadge: string | null
@@ -542,6 +544,9 @@ export function FarolTable({
         state={displayedStake > 1 ? (stakeActionable ? 'pending' : 'accept') : 'idle'}
         size={60}
       />
+      {!faceDownMode && !stakeRefuseDrag.isDragging && (
+        <span className="ft-stake-label">{tTable(stakeOffered ? 'offered' : 'stake')}</span>
+      )}
       {faceDownMode && (
         <div className="ft-stake-caption-group ft-hide-prompt" role="status">
           <strong>{tActions('faceDown')}</strong>

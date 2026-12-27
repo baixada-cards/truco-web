@@ -4858,7 +4858,9 @@ test('Farol stake peg raises during a normal legal Hero turn', async ({ page }) 
 
   try {
     const stakePeg = page.getByTestId('live-stake-indicator')
+    await expect(stakePeg.locator('.ft-stake-label')).toHaveText('Stake')
     await expect(stakePeg).toHaveAttribute('data-stake-tooltip', 'Raise to 3')
+    await page.screenshot({ path: test.info().outputPath('stake-opening.png') })
     expect(await stakePeg.getAttribute('title')).toBeNull()
     await stakePeg.hover()
     await expect.poll(() => stakePeg.evaluate((element) => (
@@ -7865,6 +7867,8 @@ test('short windows keep the response, player cards and stake in reach', async (
     const peg = page.getByTestId('live-stake-indicator')
     await expect(peg).toHaveAccessibleName('Accept raise')
     await expect(peg.locator('.peg-num')).toHaveText('3')
+    await expect(peg.locator('.ft-stake-label')).toHaveText('Offered')
+    await expect(peg.locator('.ft-stake-label')).toBeInViewport({ ratio: 1 })
     await expect(peg.locator('.ft-stake-caption-group')).toHaveCount(0)
     await expect(peg).toBeInViewport({ ratio: 1 })
     for (const card of await page.locator('.player-hand .card').all()) {
@@ -7987,6 +7991,7 @@ test('pulling the stake back cancels safely, then releasing it down folds once',
     await page.mouse.down()
     await page.mouse.move(x, y + 25, { steps: 4 })
     await expect(peg).toContainText('Pull to fold')
+    await expect(peg.locator('.ft-stake-label')).toHaveCount(0)
     await expect.poll(() => peg.evaluate(el => getComputedStyle(el, '::after').display)).toBe('none')
     await capturePin(peg, 'pull')
     await page.mouse.move(x, y + 56, { steps: 8 })
@@ -7997,6 +8002,7 @@ test('pulling the stake back cancels safely, then releasing it down folds once',
     await expect(peg).toContainText('Release to cancel')
     await capturePin(peg, 'cancel')
     await page.mouse.up()
+    await expect(peg.locator('.ft-stake-label')).toHaveText('Offered')
     await expect(peg.locator('.ft-stake-caption-group')).toHaveCount(0)
     await page.mouse.down()
     await page.mouse.move(x, y + 25, { steps: 4 })
