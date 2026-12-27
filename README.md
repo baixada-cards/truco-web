@@ -81,6 +81,44 @@ Provider keys are server-side configuration. A player-supplied key is held in
 memory for the match and transits the BFF to the server; it is not persisted.
 Dev-only mutation and private-view routes are always disabled in production.
 
+## Desktop opening locks
+
+The optional `/[locale]/lab/study/locks` page solves the simplified heads-up
+0–0 opening with a six turned up and deferred re-raises. It fixes the chosen
+opener mixes, allows both seats to adjust elsewhere, and shows the resulting
+opening and first-response frequencies. The reported gap is the difference
+between the two best-response bounds in percentage points of match-win
+probability for this game. Results above 0.1 pp are marked approximate.
+
+Enable the Study Lab and configure both runtime values to opt in.
+
+- `STUDY_OPENING_LOCKS_DIR` is the absolute path to a separately approved,
+  read-only browser release outside the public tree.
+- `STUDY_OPENING_LOCKS_SHA256` pins the exact bytes of its `release.json`.
+  Remove either value to disable the page, link and asset endpoint.
+
+Treat the worker and WASM as executable code. Enabling this on a reachable
+server exposes the entire listed bundle to visitors, including in stealth
+mode. Never point the route at private training data. Keep generated releases
+and local environment files out of Git. The ordinary chart manifest remains
+independent.
+
+The v1 contract in `src/lib/opening-locks.ts` lists a worker, module, catalog
+of 403 hands and ordered Brotli chunks by SHA-256 filename. The server checks
+the release digest and each requested file. Serve the same-origin API unchanged,
+including the Brotli encoding on chunk URLs. Use HTTPS or localhost. Enter
+through a full document navigation so shared memory is isolated to this page.
+Only eligible desktops fetch the game (about 66 MB). Seven workers share
+one growable memory. Wide locks can exceed 1 GiB and the tab needs additional
+memory. Times shown start at Solve and exclude the initial download and setup.
+Locks and results live in the tab. Leaving the page discards edits.
+
+With a local release configured, run
+`TEST_OPENING_LOCKS=1 pnpm test:e2e study-lab.spec.ts -g 'desktop opening'`.
+The chart that opens the lab is a test fixture. The solver and its game data
+are real. The test interrupts the first load, retries and goes offline for
+the solves.
+
 ## Match recovery
 
 The localized home and study pages establish the signed browser cookie before
