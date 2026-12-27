@@ -73,11 +73,9 @@
   font-size: 13px;
 }
 .list b { margin-right: auto; font: bold 16px Georgia, serif; }
-.frequency { width: 48px; text-align: right; }
+.frequency { color: #d9be82; text-align: right; }
 .list small { color: #a1dbb6; }
 .list button[aria-pressed="true"] { background: #53422a; border-color: #b68e50; }
-.track { width: 24%; height: 5px; background: #574b3a; }
-.track span { display: block; height: 100%; background: #dfb865; }
 .grid fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .grid table { width: 100%; text-align: right; margin: 10px 0 18px; border-collapse: collapse; }
 .grid th, .grid td { padding: 9px 2px; border-bottom: 1px solid #554633; }
@@ -97,3 +95,23 @@
   .list { max-height: 230px; }
   .grid section { overflow-x: auto; }
 }
+.toolbar [role="status"], .path, .position, .savedHand {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.toolbar [role="status"] { flex: 1 1 430px; }
+.path { gap: 6px; margin-bottom: 16px; }
+.path button { padding: 6px 10px; }
+.path button[aria-current] { background: #59442a; border-color: #c9a366; opacity: 1; }
+.path select { color: #ecd999; }
+.grid section .head { margin-bottom: 8px; }
+.grid section p + p { margin-top: 10px; }
+.saved { max-height: max(280px, 100vh - 480px); overflow: auto; }
+.saved > div { border-top: 1px solid #695038; margin-top: 14px; padding: 12px 2px; }
+.saved .jump { text-align: left; color: #ecd999; padding: 2px 0; background: none; border: 0; }
+.saved .jump:hover { text-decoration: underline; }
+.position { justify-content: space-between; margin: 4px 0 8px; color: #d5c8b4; font-size: 13px; }
+.saved .savedHand { width: 100%; justify-content: space-between; margin-top: 4px; padding: 5px 8px; }
+.savedHand span { color: #a1dbb6; font-size: 13px; }

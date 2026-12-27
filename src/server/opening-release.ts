@@ -20,7 +20,7 @@ export async function openingAsset(file: string, env: Env = process.env) {
     if (hash(release) !== env.STUDY_OPENING_LOCKS_SHA256) throw Error('Release mismatch')
     const m = checkRelease(JSON.parse(release.toString()))
     const index = file === 'release.json'
-    const chunk = m.assets.find(a => a.file === file)
+    const chunk = [...m.assets, m.index, m.warm].find(a => a.file === file)
     if (!index && !chunk && ![m.catalog, m.worker, m.module].includes(file)) {
       return new Response(null, { status: 404 })
     }
