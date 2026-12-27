@@ -120,7 +120,7 @@ function Summary({report}:{report:Report}) {
     right={{label:t('luck'),value:pp(report.luck,locale),explanation:t('luckNote')}}/>
 }
 
-function Review({report,close}:{report:Report;close:()=>void}) {
+function Review({report,close,initialHand=0}:{report:Report;close:()=>void;initialHand?:number}) {
   const t=useTranslations('Live.analysis')
   const log=useTranslations('Live.handLog')
   const common=useTranslations('Common')
@@ -128,7 +128,7 @@ function Review({report,close}:{report:Report;close:()=>void}) {
   const ref=useRef<HTMLDialogElement>(null)
   const [online,setOnline]=useState(()=>navigator.onLine)
   const {hands}=report
-  const [index,select]=useState(0)
+  const [index,select]=useState(Math.min(initialHand,hands.length-1))
   const hand=hands[index]
   useEffect(()=>{
     const sheet=ref.current!
@@ -226,34 +226,35 @@ function Review({report,close}:{report:Report;close:()=>void}) {
   </dialog>
 }
 
-export function MatchReview({id,archive}:{id:string;archive?:MatchAnalysis}) {
+export function MatchReview({id,archive,replayHand}:{id:string;archive?:MatchAnalysis;replayHand?:number}) {
   const t=useTranslations('Live.analysis')
   const [opened,open]=useState(false)
   const [rank,setRank]=useState<LuckRank>()
   const [attempt,retry]=useState(0)
   const [state,set]=useState<MatchAnalysis|'loading'|'failed'|undefined>(!archive && localVega?'loading':undefined)
   useEffect(()=>{
-    if(!localVega || (archive && !attempt)) return
+    const saved=archive && !attempt
+    if(saved ? replayHand===undefined : !localVega) return
     let active=true
     // Load the aggregate table only for a completed match. A missing chunk
     // must never prevent review of the original analysis.
-    const table=archive?undefined:import('../../lib/vega/deal-counts').catch(()=>undefined)
-    Promise.all([finishAnalysis(id),table]).then(([result,data])=>{
+    const table=archive && replayHand===undefined?undefined:import('../../lib/vega/deal-counts').catch(()=>undefined)
+    Promise.all([saved ? archive : finishAnalysis(id),table]).then(([result,data])=>{
       if(!active) return
       const report=totals(result)
       setRank(report && data && data.release===result?.release?luckRank(report.hands,data.counts):undefined)
       set(result)
     }).catch(()=>{if(active)set('failed')})
     return ()=>{active=false}
-  },[archive,id,attempt])
+  },[archive,id,attempt,replayHand])
   const current=attempt?state:archive??state
   if(!current) return null
   if(current==='loading') return <small className={styles.wait}>{t('waiting')}</small>
   const report=current==='failed'?undefined:totals(current)
   if(!report) return <button type="button" className={styles.open} onClick={()=>{set('loading');retry(attempt+1)}}>{t('retry')}</button>
   return <div className={styles.summary}>
-    {!archive && <Result report={report} rank={rank}/>}
+    {(!archive || replayHand!==undefined) && <Result report={report} rank={rank}/>}
     <button type="button" className={styles.open} onClick={()=>open(true)}>{t('review')} →</button>
-    {opened && <Review report={report} close={()=>open(false)}/>}
+    {opened && <Review initialHand={replayHand} report={report} close={()=>open(false)}/>}
   </div>
 }

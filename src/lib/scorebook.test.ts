@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { SessionPayload } from './session-api.ts'
-import { decisionKind, ledger, playbackFrames, replayHands, replaySummary, scoreChange } from './replay.ts'
+import { decisionKind, ledger, playbackFrames, replayStats, replayHands, replaySummary, scoreChange } from './replay.ts'
 import { countAction, emptyBehavior, localFrame, type Frame, makeScorebookMatch, scorebookOpponent, summarizeScorebook, visibleFrame, type Outcome, type ScorebookMatch, type ScorebookOpponent } from './scorebook.ts'
 
 function match(opponent: ScorebookOpponent | null, outcome: Outcome | null, index: number): ScorebookMatch {
@@ -213,6 +213,27 @@ test('replay separates opening lead, acceptance, raise and fold without awarding
   assert.deepEqual(frames.map(f=>f.score[1]),[1,1,1,1,1,4])
   assert.deepEqual(ledger(frames,1)[0].decisions,[1,3])
   assert.equal(ledger(frames,1)[0].rivalFold,true)
+  assert.deepEqual(replayStats(frames, 1), [
+    { key: 'won', us: 1, them: 0 },
+    { key: 'raises', us: 2, them: 0 },
+    { key: 'folds', us: 0, them: 1 },
+  ])
+})
+
+test('a counter and a fold count separately at the last accepted stake', () => {
+  const deal: Frame = { score: {0: 5, 1: 5}, stake: 1, rounds: [], inProgress: true,
+    turnup: { rank: 'K', suit: 'DIAMONDS' }, currentPlayer: 0 }
+  const frames = playbackFrames([deal,
+    { ...deal, action: 'raise', raiseTo: 3, pendingRaise: 6, raisedBy: 1, stake: 3 },
+    { ...deal, action: 'fold', inProgress: false, stake: 3, score: {0: 5, 1: 8} },
+  ], 0)
+  assert.deepEqual(frames.map(f => f.pendingRaise ?? f.stake), [1, 3, 6, 3])
+  assert.deepEqual(replayStats(frames, 0), [
+    { key: 'won', us: 0, them: 1 },
+    { key: 'raises', us: 1, them: 1 },
+    { key: 'folds', us: 1, them: 0 },
+  ])
+  assert.deepEqual(replayStats([{score: deal.score, rounds: []}], 0), [])
 })
 
 test('full games include local Vega and pool costs by graded move across analyzed games', () => {

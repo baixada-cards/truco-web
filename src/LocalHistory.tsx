@@ -484,7 +484,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
         setInitialIndex(undefined)
         setReplayId(id)
       }}
-      resumable={!replay.outcome && active.includes(replay.id)} onClose={() => openReplay()} />}
+      active={active} onClose={() => openReplay()} />}
     {deleting && <PaperConfirmation
       title={t.confirm}
       action={t.remove}

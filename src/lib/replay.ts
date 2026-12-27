@@ -154,3 +154,28 @@ export function playbackFrames(saved: readonly Frame[], hero: 0 | 1) {
   }
   return frames
 }
+
+// Count the expanded events. The saved action and an automatic response
+// can share one checkpoint, including a raise followed by a reraise.
+export function replayStats(frames: readonly ReplayFrame[], hero: 0 | 1) {
+  const counts = {
+    won: [0, 0],
+    raises: [0, 0],
+    folds: [0, 0],
+  }
+  for (const { start, end } of replayHands(frames)) {
+    const award = scoreChange(frames[end], frames[start])
+    if (award) counts.won[award.player]++
+  }
+  // Score-only archives cannot establish action counts for either player.
+  if (frames.some(f => !f.turnup)) return []
+  for (const frame of frames) {
+    const actor = frame.reply ? 1 - hero : hero
+    const action = frame.reply ?? frame.action
+    if (action === 'raise') counts.raises[actor]++
+    if (action === 'fold' || action === 'fold_eleven' || action === 'concede_hand') counts.folds[actor]++
+  }
+  return (['won', 'raises', 'folds'] as const).map(key => ({
+    key, us: counts[key][hero], them: counts[key][1 - hero],
+  }))
+}
