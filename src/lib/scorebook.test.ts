@@ -1,3 +1,5 @@
+import { replaySpot } from './replay-spot.ts'
+import { checkedSetup, fromLab } from './vega/setup.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { SessionPayload } from './session-api.ts'
@@ -246,4 +248,62 @@ test('full games include local Vega and pool costs by graded move across analyze
   assert.equal(summary.overall.winRate,2/3)
   assert.deepEqual(summary.overall.adjusted,{count:2,raw:.5,rate:.5,luck:0,cost:.375,graded:4,decisions:5,conditional:1})
   assert.equal(summary.practice.adjusted?.count,1)
+})
+
+test('replay links use the selected event and rewind a fold without copying the final score', () => {
+  const deal: Frame = {
+    dealer: 0, score: {0: 5, 1: 6}, inProgress: true, stake: 1, rounds: [],
+    turnup: {rank: 'K', suit: 'HEARTS'},
+    remaining: [{rank:'4',suit:'DIAMONDS'}, {rank:'7',suit:'SPADES'}, {rank:'A',suit:'HEARTS'}],
+  }
+  const frames = playbackFrames([
+    {...deal, pendingRaise: 3, raisedBy: 1},
+    {...deal, action: 'raise', raiseTo: 6, stake: 6, pendingRaise: 9, raisedBy: 1},
+    {...deal, action: 'fold', stake: 6, score: {0: 5, 1: 12}, inProgress: false},
+  ], 0)
+  for (const [index, suffix] of ['', ' : r', ' : r r6', ' : r r6 r9', ' : r r6 r9'].entries()) {
+    const spot = replaySpot(frames, 0, index, 0)!
+    assert.equal(spot.text, '6x5 vk pe![ah 7 4]' + suffix)
+    const setup = fromLab(spot.text, 'pe')!
+    assert.equal(setup.score, '5x6')
+    assert.equal(setup.drill.dealer, 0)
+    assert.ok(checkedSetup(setup))
+  }
+  assert.equal(replaySpot([{ ...deal, remaining: undefined }], 0, 0, 0), undefined)
+})
+
+test('replay links split automatic card replies and conceal the opponent’s down card', () => {
+  const remaining = [{rank:'4',suit:'HEARTS'}, {rank:'7',suit:'SPADES'}, {rank:'J',suit:'CLUBS'}]
+  const deal: Frame = {dealer: 0, score:{0:3,1:2}, inProgress:true, rounds:[], remaining,
+    turnup:{rank:'6',suit:'SPADES'}}
+  const first = [{player:1 as const,visibility:'up' as const,card:remaining[0]},
+    {player:0 as const,visibility:'up' as const,card:{rank:'Q',suit:'SPADES'}}]
+  const second = [{player:0 as const,visibility:'down' as const,card:{rank:'7',suit:'CLUBS'}}]
+  const frames = playbackFrames([deal,
+    {...deal, action:'play_face_up', remaining:remaining.slice(1), rounds:[first,second]},
+    {...deal, action:'play_face_down', remaining:remaining.slice(2), rounds:[first,[...second,{player:1,visibility:'down'}]]},
+  ], 1)
+  const text = (i:number) => replaySpot(frames,0,i,1)!.text
+  assert.equal(text(1),'2x3 v6 mao![7s j 4] : 4')
+  assert.equal(text(3),'2x3 v6 mao![7s j 4] : 4 q / ?*')
+  assert.equal(text(4),text(3)+' 7s*')
+  assert.ok(checkedSetup(fromLab(text(3),'mao')!))
+})
+
+test('a practice replay keeps the starting line and never copies a private opponent draft', () => {
+  const frame: Frame = {score:{0:0,1:0}, dealer:1, stake:3, inProgress:true,
+    turnup:{rank:'6', suit:'HEARTS'}, rounds:[],
+    study:{score:[0,0],dealer:1,vira:'6',openingOnly:false,text:'0x0 v6 mao![7s j 4] pe![7c q 2] : r a 4 q / 7c*'}}
+  const frames = playbackFrames([frame],0)
+  assert.equal(replaySpot(frames,0,0,0)?.text,'0x0 v6 mao![7s j 4] : r a 4 q / ?*')
+})
+
+test('at eleven, the opening choice and the first lead are separate study positions', () => {
+  const frame: Frame = {score:{0:11,1:9}, dealer:0, stake:3, inProgress:true,
+    turnup:{rank:'4',suit:'HEARTS'}, rounds:[], currentPlayer:0,
+    study:{score:[9,11],dealer:0,vira:'4',openingOnly:false,text:'9x11 v4 pe![a j 4]'}}
+  const frames = playbackFrames([frame,{...frame,action:'accept_eleven',currentPlayer:1,
+    study:{...frame.study!,text:'9x11 v4 pe![a j 4] : a'}}],0)
+  assert.equal(replaySpot(frames,0,0,0)?.text,'9x11 v4 pe![a j 4]')
+  assert.equal(replaySpot(frames,0,1,0)?.text,'9x11 v4 pe![a j 4] : a')
 })

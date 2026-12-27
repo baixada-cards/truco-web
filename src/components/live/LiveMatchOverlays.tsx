@@ -469,8 +469,6 @@ export function LiveMatchCompleteOverlay({
   practice,
   matchId,
   botKind,
-  showStudyLabLink,
-  studySpotHref,
   reviewHand,
   visibleMatchWinner,
   humanPlayer,
@@ -485,8 +483,6 @@ export function LiveMatchCompleteOverlay({
 }: {
   matchId?: string
   practice: boolean
-  showStudyLabLink: boolean
-  studySpotHref?: string | null
   reviewHand?: ReactNode
   botKind: BotKind | null
   visibleMatchWinner: Seat
@@ -501,6 +497,7 @@ export function LiveMatchCompleteOverlay({
   dismissMatchCompleteOverlay: () => void
 }) {
   const t = useTranslations('Live.result')
+  const analysis = useTranslations('Live.analysis')
   const tBot = useTranslations('Bot')
   const tCommon = useTranslations('Common')
   const locale = useLocale()
@@ -628,11 +625,10 @@ export function LiveMatchCompleteOverlay({
 
         <nav className="paper-links">
           <button type="button" onClick={mainMenu}>← {menu('mainMenu')}</button>
-          <a href={`/${locale}/history${matchId ? '#match=' + encodeURIComponent(matchId) : ''}`}>{menu('book')}</a>
-          {reviewHand || (showStudyLabLink && (
-            <a href={studySpotHref ?? `/${locale}/lab/study`} data-testid="match-complete-lab-link"
-              title={studySpotHref ? t('studyLastHand') : t('studyLab')}>{menu('study')} ↗</a>
-          ))}
+          <a href={`/${locale}/history${matchId ? '#match=' + encodeURIComponent(matchId) : ''}`}>
+            {matchId ? analysis('review') : menu('book')}
+          </a>
+          {reviewHand}
         </nav>
       </div>
     </dialog>

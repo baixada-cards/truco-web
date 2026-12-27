@@ -373,6 +373,7 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
+.paper > div:has(details[open]) { max-height: min(92dvh, 740px); }
 .paperTitle { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; padding-bottom: 8px; border-bottom: 3px double #79533199; }
 .paperTitle h2 { grid-column: 2; margin: 0; text-align: center; font: italic 600 30px/1 var(--font-serif); }
 .paper :is(.paperTitle, .matches, .filters) button {
@@ -470,3 +471,16 @@
   .trick { height: calc(var(--h) * 2 + 32px); }
   .announcement { font-size: 18px; }
 }
+
+.sheet .study {
+  display: flex;
+  justify-content: space-evenly;
+  align-items: center;
+  flex-wrap: wrap;
+  border-top: 1px solid #865d3644;
+  color: #842e1e;
+  font: 600 14px/1.2 var(--font-sans);
+}
+.study small { width: 100%; margin-top: 7px; color: #69492c; text-align: center; font-weight: 500; }
+.study a { display: grid; place-items: center; flex: 1; }
+.study a:is(:hover, :focus-visible) { background: #882f20; color: #fff3dd; outline: none; }

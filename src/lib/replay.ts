@@ -1,3 +1,4 @@
+import { playerDraft } from './replay-spot.ts'
 import type { Frame } from './scorebook.ts'
 
 export type ReplayHand = { start: number; end: number; raises: number[]; decisions: number[]; fold: number[] }
@@ -82,6 +83,7 @@ export function decisionKind(frame: Frame): Decision | undefined {
 export type ReplayFrame = Frame & {
   reply?: 'accept' | 'fold' | 'raise' | 'accept_eleven' | 'fold_eleven'
   checkpoint?: number
+  draft?: (number | null)[]
 }
 
 export function playbackFrames(saved: readonly Frame[], hero: 0 | 1) {
@@ -97,10 +99,19 @@ export function playbackFrames(saved: readonly Frame[], hero: 0 | 1) {
       const batch: ReplayFrame[] = []
       const opening = before?.score ?? (first && i ? saved[i - 1].score : f.score)
       const gate = (opening[0] === 11) !== (opening[1] === 11)
+      const alreadyRaised = (f.stake ?? 1) > 1 && opening[0] !== 11 && opening[1] !== 11
+      const startedMidHand = plays.some(p => p.player === hero) || alreadyRaised || f.raisedBy === hero
+      if (first && f.study && !f.study.openingOnly && startedMidHand) {
+        // A seeded drill begins in mid-hand. Its prior bets are absent
+        // from the snapshots, so preserve the actual recorded position.
+        frames.push({ ...f, checkpoint: i })
+        continue
+      }
       // Some older hosted entries have only a score. Do not invent a deal.
       if (first && f.turnup) {
         batch.push({
           turnup: f.turnup, dealer: f.dealer, rounds: [], winners: [], score: opening,
+          draft: f.remaining ? undefined : playerDraft(f.study, hero),
           remaining: plays.some(p => p.player === hero) ? undefined : f.remaining,
           inProgress: true, stake: gate ? f.stake : f.pendingRaise ? 1 : f.stake,
           currentPlayer: gate ? (opening[0] === 11 ? 0 : 1) :

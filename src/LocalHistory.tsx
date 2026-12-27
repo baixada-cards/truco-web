@@ -2,7 +2,7 @@
 
 import { localVega } from './lib/vega/assets'
 import { isLocalMatch } from './lib/offline-session'
-import { MatchReview, AdjustedRate } from './components/live/MatchReview'
+import { AdjustedRate } from './components/live/MatchReview'
 import { LearnReview } from './components/live/LearnFeedback'
 import { retryComparison, type PracticeHand } from './lib/practice-review'
 import { PaperConfirmation } from './components/live/PaperConfirmation'
@@ -459,7 +459,6 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
                   <MatchMenu t={t} onDelete={() => setDeleting(match.id)} />
                 </div>
               </div>
-              {match.outcome && !match.drill && match.analysis && <MatchReview id={match.id} archive={match.analysis}/>}
               {match.practice && !!match.reviews?.length && <div className={styles.reviews}>
                 {match.reviews.map((hand, index) => <button key={hand.id} type="button"
                   onClick={() => setOpened({ match: match.id, hand: hand.id })}>

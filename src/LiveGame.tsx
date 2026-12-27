@@ -118,6 +118,7 @@ import { useRouter } from './i18n/navigation'
 import './components/live/LiveArena.css'
 import { EditPractice } from './components/live/PracticeSetup'
 import { fromLab, type Setup } from './lib/vega/setup'
+import { STUDY_LAB_LINKS_ENABLED } from './lib/study-enabled'
 import { localVega } from './lib/vega/assets'
 import { OffPath, LearnFeedback, LearnReview, PracticeSlip } from './components/live/LearnFeedback'
 import coachStyles from './components/live/LearnFeedback.module.css'
@@ -194,11 +195,6 @@ type PendingNewMatchRequest = {
 }
 
 type StartMatchAttempt = Omit<CreateBotSessionOptions, 'signal'> & { requestId: string; learn?: boolean }
-// Route availability is runtime/server-side. Product links are a separate
-// build-time choice so stealth can be reachable without advertising itself.
-const STUDY_LAB_LINKS_ENABLED = process.env.NEXT_PUBLIC_STUDY_LAB_LINKS !== undefined
-  ? process.env.NEXT_PUBLIC_STUDY_LAB_LINKS === 'true'
-  : process.env.NODE_ENV !== 'production'
 const STUDY_MANIFEST_URL = process.env.NEXT_PUBLIC_STUDY_MANIFEST_URL || '/study/manifest.json'
 const RAISE_LADDER = [1, 3, 6, 9, 12] as const
 const STAKE_LEVELS = RAISE_LADDER
@@ -5365,8 +5361,6 @@ export default function LiveGame() {
             matchId={!isDevMatchCompleteScreen && session && (isLocalMatch(session.matchId) || session.botKind === 'solver')
               ? session.matchId : undefined}
             botKind={session?.botKind ?? null}
-            showStudyLabLink={STUDY_LAB_LINKS_ENABLED}
-            studySpotHref={studyHref}
             reviewHand={handGraded ? (
               <button type="button" onClick={() => setReviewing(true)}>
                 {coach('review')}

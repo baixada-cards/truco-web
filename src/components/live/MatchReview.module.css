@@ -48,7 +48,7 @@
 .note .coverage { margin-top: 4px; font-weight: 600; }
 .note .coverage small { font-size: 12px; }
 
-.open, .sheet button, .sheet a {
+.open, .sheet button {
   background: none;
   border: 0;
   color: #842e1e;
@@ -59,51 +59,30 @@
   min-height: 44px;
 }
 
-.open, .sheet a, .wait { display: block; width: 100%; text-align: center; }
+.open, .wait { display: block; width: 100%; text-align: center; }
 .wait { font: 500 13px/44px var(--ts-font-sans); }
-.sheet a { display: grid; place-items: center; margin-top: 6px; }
 .sheet button { font-size: 24px; min-width: 44px; }
 .sheet button:disabled { opacity: .35; cursor: default; }
-.open:is(:hover,:focus-visible), .sheet :is(a,button:enabled):is(:hover,:focus-visible) {
+.open:is(:hover,:focus-visible), .sheet button:enabled:is(:hover,:focus-visible) {
   background: #882f20;
   color: #fff3dd;
   outline: none;
 }
 
-.sheet {
-  box-sizing: border-box;
-  position: fixed;
-  inset: 0;
-  width: min(470px, 95vw);
-  max-height: 93dvh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  margin: auto;
-  padding: 12px clamp(14px, 4vw, 30px) 20px;
-  border: 1px solid #735335;
-  background-color: #f6ead3;
-  box-shadow: 0 12px 40px #13080280;
-}
-
-.sheet[open] { animation: unfold .2s ease-out; transform-origin: center top; }
+.sheet { margin-top: 12px; border-top: 1px solid #78432055; }
+.sheet > summary { font-weight: 600; text-align: center; }
 @keyframes unfold {
   from { transform: perspective(900px) rotateX(-34deg); opacity: .2; }
   to { transform: perspective(900px) rotateX(0); opacity: 1; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .sheet[open] { animation: none; }
-}
-.sheet::backdrop { background: #140904a6; }
-.sheet header, .pick, .detail div {
+.pick, .detail div {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
 }
-.sheet header, .detail { border-bottom: 3px double #77411c77; }
-.sheet h2 { font: italic 500 30px/1.15 var(--ts-font-serif); margin: 0; }
 .sheet small, .summary small, .rate small { font-size: 12px; color: #69482a; }
-.chart { margin-top: 14px; border-top: 1px solid #78432055; padding-top: 10px; }
+.chart { padding-top: 4px; }
 .plot { position: relative; margin: 14px 6px 32px 44px; height: clamp(70px, 14dvh, 130px); }
 .plot svg { width: 100%; height: 100%; overflow: visible; background: #70472108; }
 .plot > span { position: absolute; right: calc(100% + 6px); font-size: 11px; transform: translateY(-50%); }
@@ -134,7 +113,6 @@
 .axis b { color: #842e1e; transform: translateX(-50%); }
 .pick { margin: 10px 0 6px; border-block: 1px solid #78432055; font: 600 21px/1.1 var(--ts-font-serif); }
 .detail div { margin-bottom: 4px; }
-.holding { font: 500 20px/1.3 var(--ts-font-serif); }
 .sequence { flex-wrap: wrap; padding: 5px 0 8px; font-size: 12px; color: #67431f; }
 .sequence b { display: block; font-size: 15px; color: #392314; }
 .sheet details { margin-top: 12px; font-size: 13px; text-align: left; }

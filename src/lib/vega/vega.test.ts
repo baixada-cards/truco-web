@@ -345,7 +345,8 @@ test('quality normalizes the sum of losses by available win chance, never by out
   assert.equal(playQuality([{...rated,cost:0}]),1)
   assert.equal(playQuality([{...rated,cost:.8}]),0)
   const missing={...rated,graded:0,available:0,cost:0}
-  assert.equal(playQuality([missing,rated]),.5)
+  assert.equal(playQuality([missing,rated]),undefined)
+  assert.equal(playQuality([{...rated,graded:24,decisions:35,cost:0}]),undefined)
   assert.equal(playQuality([missing]),undefined)
   assert.equal(playQuality([{...rated,available:0,cost:0}]),undefined)
   assert.equal(playQuality([rated,{...rated,available:undefined}]),undefined)

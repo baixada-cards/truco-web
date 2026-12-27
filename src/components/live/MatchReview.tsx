@@ -1,9 +1,8 @@
 'use client'
 
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { finishAnalysis } from '../../lib/offline-store'
-import { handRanks } from '../../lib/hand-history'
 import { totals, type MatchAnalysis } from '../../lib/vega/match'
 import type { OpponentSummary } from '../../lib/scorebook'
 import { luckRank, playQuality, type LuckRank } from '../../lib/vega/ratings'
@@ -20,10 +19,9 @@ function pct(n:number,locale:string) {
   return n.toLocaleString(locale,{style:'percent',maximumFractionDigits:1})
 }
 
-function Coverage({sample}:{sample: Pick<Report,'graded'|'decisions'|'conditional'>}) {
+function Coverage({sample}:{sample: Pick<Report,'graded'|'decisions'>}) {
   const t=useTranslations('Live.analysis')
-  return <small>{t('partial',{n:sample.graded,total:sample.decisions})}
-    {sample.conditional>0 && t('including',{n:sample.conditional})}</small>
+  return <small>{t('partial',{n:sample.graded,total:sample.decisions})}</small>
 }
 
 export function AdjustedRate({sample,total}:{sample:OpponentSummary['adjusted'];total:number}) {
@@ -91,60 +89,32 @@ function Result({report,rank}:{report:Report;rank?:LuckRank}) {
   // is a display convention, never an input to the score or to grading.
   const points=quality===undefined?undefined:quality===1?100:Math.min(99,Math.round(quality*100))
   const value=points===undefined?'—':pct(points/100,locale)
-  const gradeTone=points===undefined || partial?undefined:points>=90?'gain':'loss'
+  const gradeTone=points===undefined?undefined:points>=90?'gain':'loss'
   const coverage=t('partial',{n:report.graded,total:report.decisions})
   const luck=!rank?'—':rank.side==='typical'?t('typical'):t(rank.side,{pct:pct(rank.percent/100,locale)})
   const context=!rank?t('noRank'):rank.side==='typical'?t('typicalNote'):
-    t(rank.side==='top'?'topNote':'bottomNote',{n:rank.perThousand})
-  return <Metrics left={{
-    label:t('quality'),value:value+(quality!==undefined && partial?'*':''),description:coverage,tone:gradeTone,
+    t(rank.side==='top'?'topNote':'bottomNote',{pct:pct(rank.percent/100,locale)})
+  return <Metrics left={partial?{
+    label:t('graded'),value:t('count',{n:report.graded,total:report.decisions}),
+    explanation:<>{report.graded>0 && report.cost===0 && t('noLoss')+' '}{t('incomplete',{n:report.decisions-report.graded})}</>,
+  }:{
+    label:t('quality'),value,description:coverage,tone:gradeTone,
     explanation:<>
-      {points===undefined?t('noQuality'):t('qualityNote',{pct:value})}
-      {report.decisions>0 && <div className={styles.coverage}>
-        {partial && points!==undefined?'* ':''}<Coverage sample={report}/>
-      </div>}
+      {points===undefined?t('noQuality'):points===100?t('noLoss'):t('qualityNote',{pct:value})}
+      {report.decisions>0 && <div className={styles.coverage}><Coverage sample={report}/></div>}
     </>,
-  }} right={{
-    label:t('luck'),value:luck,
-    explanation:<>{context} {rank && t('rankNote')}</>,
-  }}/>
+  }} right={{label:t('luck'),value:luck,explanation:context}}/>
 }
 
-function Summary({report}:{report:Report}) {
-  const t=useTranslations('Live.analysis')
-  const locale=useLocale()
-  const start=report.hands[0].before
-  const end=report.hands.at(-1)!.after
-  return <Metrics left={{label:t('adjusted'),value:pp(report.adjusted,locale),tone:tone(report.adjusted),
-    explanation:t('adjustedNote',{start:pct(start,locale),end:pct(end,locale),change:pp(end-start,locale)})}}
-    right={{label:t('luck'),value:pp(report.luck,locale),explanation:t('luckNote')}}/>
-}
-
-function Review({report,close,initialHand=0}:{report:Report;close:()=>void;initialHand?:number}) {
+// One optional chart inside the replay's stats sheet. All measurements
+// below the chart are for the selected hand unless explicitly labeled.
+function Review({report,initialHand}:{report:Report;initialHand:number}) {
   const t=useTranslations('Live.analysis')
   const log=useTranslations('Live.handLog')
-  const common=useTranslations('Common')
   const locale=useLocale()
-  const ref=useRef<HTMLDialogElement>(null)
-  const [online,setOnline]=useState(()=>navigator.onLine)
   const {hands}=report
   const [index,select]=useState(Math.min(initialHand,hands.length-1))
   const hand=hands[index]
-  useEffect(()=>{
-    const sheet=ref.current!
-    sheet.showModal()
-    const sync=()=>setOnline(navigator.onLine)
-    window.addEventListener('online',sync)
-    window.addEventListener('offline',sync)
-    return ()=>{
-      sheet.close()
-      window.removeEventListener('online',sync)
-      window.removeEventListener('offline',sync)
-    }
-  },[])
-  const link=process.env.NEXT_PUBLIC_STUDY_LAB_LINKS==='true' ||
-    (process.env.NEXT_PUBLIC_STUDY_LAB_LINKS===undefined && process.env.NODE_ENV!=='production')
-  const query=new URLSearchParams({s:hand.spot,seat:String(hand.dealer)})
   // The horizontal scale counts hands, regardless of how many plays each took.
   // A one-hand match can show all three observations without mixing scales.
   const single=hands.length===1
@@ -153,13 +123,11 @@ function Review({report,close,initialHand=0}:{report:Report;close:()=>void;initi
   const selected=single?1:index+1
   const x=selected*step
   const heading=t(single?'heading':'trend')
-  return <dialog ref={ref} className={styles.sheet+' ts-atlas-paper'} aria-label={t('review')}
-    onClick={e=>{e.stopPropagation();if(e.target===e.currentTarget)close()}}
-    onKeyDown={e=>e.stopPropagation()} onCancel={e=>{e.preventDefault();e.stopPropagation();close()}}>
-    <header><h2>{t('review')}</h2><button type="button" aria-label={common('close')} onClick={close}>×</button></header>
-    <Summary report={report}/>
+  return <details className={styles.sheet} onToggle={e=>{
+    if(e.currentTarget.open) e.currentTarget.scrollIntoView({block:'nearest'})
+  }}>
+    <summary>{heading}</summary>
     <section className={styles.chart} aria-label={heading}>
-      <strong>{heading}</strong>
       <div className={styles.plot}>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <path d="M0 50H100" stroke="#76543175" strokeDasharray="3 3" vectorEffect="non-scaling-stroke"/>
@@ -188,17 +156,16 @@ function Review({report,close,initialHand=0}:{report:Report;close:()=>void;initi
       <button type="button" aria-label={t('next')} disabled={index===hands.length-1} onClick={()=>select(index+1)}>→</button>
     </div>}
     <div aria-live="polite" className={styles.detail}>
-      <div className={styles.holding}>
-        <span>{hand.score.join(' × ')} &nbsp; {log('vira')} {hand.vira}</span>
-        <strong>{handRanks(hand.spot).join(' ')}</strong>
-      </div>
       <div className={styles.sequence}>
         {(['before','dealt','after'] as const).map(k=><span key={k}>{t(k)} <b>{pct(hand[k],locale)}</b></span>)}
       </div>
-      <div>{t('adjusted')} <b data-tone={tone(hand.after-hand.dealt)}>{pp(hand.after-hand.dealt,locale)}</b></div>
-      <div>{t('luck')} <b>{pp(hand.dealt-hand.before,locale)}</b></div>
-      <details className={styles.breakdown}>
+      <details className={styles.breakdown} onToggle={e=>{
+        if(e.currentTarget.open) e.currentTarget.scrollIntoView({block:'nearest'})
+      }}>
         <summary>{t('decisions')}</summary>
+        <div>{hand.score.join(' × ')}<b>{log('vira')} {hand.vira}</b></div>
+        <div>{t('adjusted')} <b data-tone={tone(hand.after-hand.dealt)}>{pp(hand.after-hand.dealt,locale)}</b></div>
+        <div>{t('luck')} <b>{pp(hand.dealt-hand.before,locale)}</b></div>
         {hands.length>1 && <>
           <div>{t('totalCost')} <b>{report.graded?pp(-report.cost,locale):'—'}</b></div>
           <Coverage sample={report}/>
@@ -206,7 +173,7 @@ function Review({report,close,initialHand=0}:{report:Report;close:()=>void;initi
         </>}
         <div>{t('cost')} <b>{hand.graded?pp(-hand.cost,locale):'—'}</b></div>
         <div>{t('other')} <b>{pp(hand.after-hand.dealt+hand.cost,locale)}</b></div>
-        <Coverage sample={{graded:hand.graded,decisions:hand.decisions,conditional:hand.conditional?.length??0}}/>
+        <Coverage sample={{graded:hand.graded,decisions:hand.decisions}}/>
         {hand.conditional?.map(item=><p key={item.number} className={styles.reason}>
           <b>{t('move',{n:item.number})}{item.card && ' ('+item.card+')'}</b>{' '}
           {t('conditional',{cost:pp(-item.loss,locale)})}{' '}
@@ -217,28 +184,26 @@ function Review({report,close,initialHand=0}:{report:Report;close:()=>void;initi
           <b>{t('move',{n:item.number})}{item.card && ' ('+item.card+')'}</b> {item.priorCard ? t('afterCard',{card:item.priorCard}) : t(item.reason)}
           {item.tied && ' '+t('comparison')}
         </p>)}
+        <p>{t('explain')}</p>
         <p>{t('caveat')}</p>
-        {report.conditional>0 && <p>{t('conditionalKey')}</p>}
+        {!!hand.conditional?.length && <p>{t('conditionalKey')}</p>}
       </details>
-      {link && (online?<a href={'/'+locale+'/lab/study?'+query} target="_blank" rel="noreferrer">{t('lab')} ↗</a>:<p>{log('offline')}</p>)}
     </div>
-    <details><summary>{t('detail')}</summary><p>{t('explain')}</p></details>
-  </dialog>
+  </details>
 }
 
 export function MatchReview({id,archive,replayHand}:{id:string;archive?:MatchAnalysis;replayHand?:number}) {
   const t=useTranslations('Live.analysis')
-  const [opened,open]=useState(false)
   const [rank,setRank]=useState<LuckRank>()
   const [attempt,retry]=useState(0)
   const [state,set]=useState<MatchAnalysis|'loading'|'failed'|undefined>(!archive && localVega?'loading':undefined)
   useEffect(()=>{
     const saved=archive && !attempt
-    if(saved ? replayHand===undefined : !localVega) return
+    if(!saved && !localVega) return
     let active=true
     // Load the aggregate table only for a completed match. A missing chunk
     // must never prevent review of the original analysis.
-    const table=archive && replayHand===undefined?undefined:import('../../lib/vega/deal-counts').catch(()=>undefined)
+    const table=import('../../lib/vega/deal-counts').catch(()=>undefined)
     Promise.all([saved ? archive : finishAnalysis(id),table]).then(([result,data])=>{
       if(!active) return
       const report=totals(result)
@@ -246,15 +211,14 @@ export function MatchReview({id,archive,replayHand}:{id:string;archive?:MatchAna
       set(result)
     }).catch(()=>{if(active)set('failed')})
     return ()=>{active=false}
-  },[archive,id,attempt,replayHand])
+  },[archive,id,attempt])
   const current=attempt?state:archive??state
   if(!current) return null
   if(current==='loading') return <small className={styles.wait}>{t('waiting')}</small>
   const report=current==='failed'?undefined:totals(current)
   if(!report) return <button type="button" className={styles.open} onClick={()=>{set('loading');retry(attempt+1)}}>{t('retry')}</button>
   return <div className={styles.summary}>
-    {(!archive || replayHand!==undefined) && <Result report={report} rank={rank}/>}
-    <button type="button" className={styles.open} onClick={()=>open(true)}>{t('review')} →</button>
-    {opened && <Review initialHand={replayHand} report={report} close={()=>open(false)}/>}
+    <Result report={report} rank={rank}/>
+    {replayHand!==undefined && <Review initialHand={replayHand} report={report}/>}
   </div>
 }

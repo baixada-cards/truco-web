@@ -10,6 +10,10 @@ import type { Copy } from './LocalHistory'
 import { cardLabel } from './lib/live-card-utils'
 import { readLiveGamePreferences } from './lib/live-game-preferences'
 import { readLiveSoundSettings } from './lib/live-sound-settings'
+import { handHref } from './lib/hand-history'
+import { replaySpot } from './lib/replay-spot'
+import { STUDY_LAB_LINKS_ENABLED } from './lib/study-enabled'
+import { localVega } from './lib/vega/assets'
 import { readFrames } from './lib/offline-store'
 import { ledger, playbackFrames, replayStats, scoreChange, type ReplayFrame } from './lib/replay'
 import type { ScorebookMatch } from './lib/scorebook'
@@ -118,6 +122,7 @@ function MatchPicker({ rows, label, match, t, locale, switchMatch, active, close
 
 const labels = {
   en: {
+    lab: 'Lab', practice: 'Practice', lastMove: 'Before last move',
     stats: 'Match stats', won: 'Hands won', folds: 'Folds', offer: 'Offered',
     prevHand: 'Previous hand', nextHand: 'Next hand', tie: 'Tied trick', third: 'Third trick', all: 'All hands', book: 'Match record', record: 'Hand record', points: 'Points won', rivalFold: 'folded', sweep: 'You won both tricks', swept: 'won both tricks', rivalPlay: 'played', rivalAccept: 'accepted', deal: 'Deal', last: 'Match point',
     play: 'Play', pause: 'Pause', speed: 'Speed', mute: 'Mute', sound: 'Turn on sound', hand: 'Hand', hands: 'Hands',
@@ -126,6 +131,7 @@ const labels = {
     atDeal: 'Opening score', noTable: 'No cards recorded for this step', noEvents: 'None recorded', space: 'Space', back: 'Face down', fold: 'Your folds',
   },
   'pt-BR': {
+    lab: 'Lab', practice: 'Treino', lastMove: 'Antes da última jogada',
     stats: 'Estatísticas', won: 'Mãos ganhas', folds: 'Desistências', offer: 'Proposta',
     prevHand: 'Mão anterior', nextHand: 'Próxima mão', tie: 'Rodada empatada', third: 'Terceira rodada', all: 'Todas as mãos', book: 'Partida', record: 'Jogadas', points: 'Pontos ganhos', rivalFold: 'correu', sweep: 'Você ganhou as duas', swept: 'ganhou as duas', rivalPlay: 'jogou', rivalAccept: 'aceitou', deal: 'Distribuição', last: 'Ponto final',
     play: 'Reproduzir', pause: 'Pausar', speed: 'Velocidade', mute: 'Silenciar', sound: 'Ativar som', hand: 'Mão', hands: 'Mãos',
@@ -134,6 +140,7 @@ const labels = {
     atDeal: 'Placar inicial', noTable: 'Sem cartas registradas nesta etapa', noEvents: 'Nenhum registro', space: 'Espaço', back: 'Coberta', fold: 'Suas desistências',
   },
   es: {
+    lab: 'Lab', practice: 'Práctica', lastMove: 'Antes de la última jugada',
     stats: 'Estadísticas', won: 'Manos ganadas', folds: 'Retiros', offer: 'Oferta',
     prevHand: 'Mano anterior', nextHand: 'Mano siguiente', tie: 'Baza empatada', third: 'Tercera baza', all: 'Todas las manos', book: 'Partida', record: 'Jugadas', points: 'Puntos ganados', rivalFold: 'se retiró', sweep: 'Ganaste ambas bazas', swept: 'ganó ambas bazas', rivalPlay: 'jugó', rivalAccept: 'aceptó', deal: 'Reparto', last: 'Punto final',
     play: 'Reproducir', pause: 'Pausa', speed: 'Velocidad', mute: 'Silenciar', sound: 'Activar sonido', hand: 'Mano', hands: 'Manos',
@@ -182,6 +189,7 @@ function Playback(props: Props & { frames: ReplayFrame[] }) {
   const previous = frames[index - 1]
   const last = frames.length - 1
   const hero = match.humanPlayer
+  const spot = useMemo(() => replaySpot(frames, hand.start, index, hero), [frames, hand.start, index, hero])
   const rival = hero === 0 ? 1 : 0
   const name = (player: number) => player === hero ? t.hero : opponent
   const award = scoreChange(frame, previous)
@@ -459,6 +467,13 @@ function Playback(props: Props & { frames: ReplayFrame[] }) {
           {(['hands', 'decisions', 'raises', 'fold'] as const).map(k => <option key={k} value={k}>{l[k]}</option>)}
         </select>
       </label>}
+      {spot && (STUDY_LAB_LINKS_ENABLED || localVega) && <nav className={styles.study}>
+        {frame.inProgress === false && <small>{l.lastMove}</small>}
+        {STUDY_LAB_LINKS_ENABLED && <a href={handHref(locale, spot)} target="_blank" rel="noreferrer"
+          onClick={() => setRunning(false)}>{l.lab} ↗</a>}
+        {localVega && <a href={`/${locale}/#practice=${encodeURIComponent(spot.text)}&role=${hero === spot.dealer ? 'pe' : 'mao'}`}
+          target="_blank" rel="noreferrer" onClick={() => setRunning(false)}>{l.practice} ↗</a>}
+      </nav>}
     </aside>
     <div className={styles.controls}>
       <div className={styles.progress}>
