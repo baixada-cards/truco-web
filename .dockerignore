@@ -17,3 +17,4 @@ __pycache__
 !.env.development
 public/practice/
 practice-grid/
+.cache/

@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import { notFound } from 'next/navigation'
 
+import { openingEnabled } from '../../../../src/server/opening-release'
 import StudyLab from '../../../../src/StudyLab'
 import {
   studyLabRouteEnabled,
@@ -16,7 +17,7 @@ export default function StudyPage() {
 
   return (
     <Suspense fallback={null}>
-      <StudyLab manifestUrl={studyManifestUrl()} />
+      <StudyLab openingLocks={openingEnabled()} manifestUrl={studyManifestUrl()} />
     </Suspense>
   )
 }

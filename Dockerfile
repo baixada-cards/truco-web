@@ -29,6 +29,18 @@ ARG NEXT_PUBLIC_STUDY_MANIFEST_URL
 RUN mkdir -p out/practice out/practice-grid && if [ -n "$NEXT_PUBLIC_STUDY_MANIFEST_URL" ]; then \
     node scripts/pack-practice.mjs "$NEXT_PUBLIC_STUDY_MANIFEST_URL" out; fi
 
+# Optional, content-addressed Study release. Keep it outside public/ and
+# the Next build context. An unconfigured build needs no solver download.
+FROM node:24.12.0-bookworm-slim AS locks
+WORKDIR /stage
+COPY package.json ./
+COPY scripts/stage-opening.mjs scripts/
+COPY src/lib/opening-locks.ts src/lib/
+ARG STUDY_OPENING_LOCKS_URL
+ARG STUDY_OPENING_LOCKS_SHA256
+RUN mkdir /release && if [ -n "$STUDY_OPENING_LOCKS_URL$STUDY_OPENING_LOCKS_SHA256" ]; then \
+    node scripts/stage-opening.mjs "$STUDY_OPENING_LOCKS_URL" "$STUDY_OPENING_LOCKS_SHA256" /release; fi
+
 FROM dependencies AS build
 ARG NEXT_PUBLIC_SHOW_DEV_CONTROLS=false
 ARG NEXT_PUBLIC_STUDY_LAB_LINKS=false
@@ -60,6 +72,11 @@ COPY --from=practice --chown=node:node /pack/out/practice ./public/practice
 COPY --from=practice --chown=node:node /pack/out/practice-grid ./practice-grid
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
+
+COPY --from=locks /release /app/locks
+ARG STUDY_OPENING_LOCKS_SHA256
+ENV STUDY_OPENING_LOCKS_DIR=/app/locks
+ENV STUDY_OPENING_LOCKS_SHA256=${STUDY_OPENING_LOCKS_SHA256}
 
 USER node
 EXPOSE 8080

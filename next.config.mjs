@@ -58,6 +58,19 @@ const nextConfig = {
   },
   async headers() {
     return [
+      {
+        source: '/:locale/lab/study/locks',
+        headers: [
+          { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+          { key: 'Cross-Origin-Embedder-Policy', value: 'require-corp' },
+        ],
+      },
+      // App Router removes Content-Encoding from handler responses. Only
+      // these hash-addressed files contain precompressed Brotli streams.
+      {
+        source: '/api/study/opening/:hash([a-f0-9]{64}).br',
+        headers: [{ key: 'Content-Encoding', value: 'br' }],
+      },
       ...['/sw.js', '/offline/shell-manifest.js'].map((source) => ({
         source,
         headers: [{ key: 'Cache-Control', value: 'no-store' }],

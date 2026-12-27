@@ -295,7 +295,8 @@ interface DraftEntry {
   locked: boolean
 }
 
-export default function StudyLab({ manifestUrl, review }: {
+export default function StudyLab({ manifestUrl, review, openingLocks }: {
+  openingLocks?: boolean
   manifestUrl: string
   review?: { spot: string; file?: string; code: number; reset: () => void }
 }) {
@@ -303,6 +304,7 @@ export default function StudyLab({ manifestUrl, review }: {
   const practice = useTranslations('Live.drill')
   const coach = useTranslations('Live.coach')
   const tMatch = useTranslations('Live.newMatch')
+  const lockText = useTranslations('OpeningLocks')
   const t = useTranslations('Study.lab')
   const tt = useTranslations('Study.terms')
   // First-visit tour: the quick four-card tour auto-opens once (localStorage-
@@ -2482,6 +2484,11 @@ export default function StudyLab({ manifestUrl, review }: {
         <header className={styles.masthead}>
           <span className={styles.kicker}>{t('mastheadKicker')}</span>
           <h1>{t('mastheadTitle')}</h1>
+          {openingLocks && (
+            <a className={styles.openingLink} href={`/${locale}/lab/study/locks`}>
+              {lockText('link')}
+            </a>
+          )}
           <div className={styles.studyLanguage}>
             <LanguagePicker variant="guide" />
           </div>
