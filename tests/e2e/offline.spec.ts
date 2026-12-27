@@ -1607,3 +1607,48 @@ test('Play opens previous and current hands in the Lab from a local match', asyn
   await expect(dialog.getByRole('link')).toHaveCount(0)
   await expect(dialog).toContainText('Reconnect')
 })
+
+test('Scorebook estimates Truco Elo from saved full games offline', async ({ page, context }, info) => {
+  await install(page, 'simple')
+  await page.goto('/en/history')
+  const stats = page.getByRole('button', { name: 'Statistics' })
+  const elo = page.getByRole('region', { name: 'Your Truco Elo' })
+  await stats.click()
+  await expect(elo).toContainText('Finish a full match')
+  // Seed the same summaries the offline engine saves. No replay frames are required.
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const db = indexedDB.open('truco-local')
+    db.onerror = () => reject(db.error)
+    db.onsuccess = () => {
+      const tx = db.result.transaction('scorebook', 'readwrite')
+      const book = tx.objectStore('scorebook')
+      for (let i = 0; i < 12; i++) {
+        const win = i % 3 !== 0
+        book.put({
+          version: 1, id: String(i), opponent: 'simple', botKind: 'simple', opponentVersion: '1',
+          source: 'local', botProfile: null, humanPlayer: 0, frameCount: 0, updatedAt: Date.now() + i,
+          score: win ? [12, 8] : [7, 12], outcome: win ? 'win' : 'loss',
+          behavior: { actions: 0, trucoCalls: 0, raises: 0, accepted: 0, folded: 0, hiddenPlays: 0, cardsPlayed: 0 },
+        }, String(i))
+      }
+      tx.oncomplete = () => { db.result.close(); resolve() }
+      tx.onabort = () => reject(tx.error)
+    }
+  }))
+  await context.setOffline(true)
+  await page.reload()
+  await stats.click()
+  await expect(elo).toContainText('12 rated matches')
+  const rating = await elo.locator('strong').innerText()
+  await expect(elo.locator('strong')).toHaveText("1568")
+  await elo.locator('summary').click()
+  await expect(elo).toContainText('Vega2400')
+  await page.screenshot({ path: info.outputPath('elo.png') })
+  await page.getByRole('combobox').selectOption('simple')
+  await expect(elo).toHaveCount(0)
+  await page.getByRole('combobox').selectOption('all')
+  await expect(elo.locator('strong')).toHaveText(rating)
+  await page.setViewportSize({ width: 360, height: 780 })
+  await expect(elo).toBeInViewport()
+  await page.screenshot({ path: info.outputPath('elo-phone.png') })
+})
