@@ -242,7 +242,7 @@ dependencies = [
 [[package]]
 name = "truco-bot-core"
 version = "0.1.0"
-source = "git+https://github.com/baixada-cards/truco-bots?rev=a42fc68b2f0a63c04830b246c870e7064824dc1c#a42fc68b2f0a63c04830b246c870e7064824dc1c"
+source = "git+https://github.com/baixada-cards/truco-bots?rev=35ae24e0884c91f5f99c29e7eff5d482c12ec191#35ae24e0884c91f5f99c29e7eff5d482c12ec191"
 dependencies = [
  "rand",
  "serde",
