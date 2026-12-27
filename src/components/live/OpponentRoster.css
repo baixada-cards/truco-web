@@ -52,6 +52,7 @@
 .roster-players button[aria-pressed="true"] { color: #882d1c; border-color: currentColor; }
 .roster-players button[aria-pressed="false"]:not(:hover) img { opacity: .76; }
 .roster button:focus-visible { outline: 2px solid #854115; outline-offset: 1px; }
+.roster .rival-hero:focus-visible { outline: none; }
 .roster-solution { display: grid; justify-items: center; align-content: center; min-height: 145px; color: #72411b; }
 .roster-solution span { font: 500 72px/1 var(--ts-font-serif); font-variant-numeric: lining-nums; }
 .roster-solution em { font-size: 26px; }
