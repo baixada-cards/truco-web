@@ -336,8 +336,16 @@ test('pinned variations stay fixed and use inline measurements without the full 
   expect(requested).toEqual(['manifest.json', 'selected.json'])
 })
 
-test('desktop node locks adapt both seats and refine offline', async ({ page, context }, testInfo) => {
-  test.skip(process.env.TEST_OPENING_LOCKS !== '1', 'Requires the separately staged 0–0 release')
+if (process.env.TEST_OPENING_LOCKS !== '1') {
+  test('desktop node locks stay unavailable without a release', async ({ page, request }) => {
+    await mockStudyFixture(page)
+    await page.goto(STUDY_LAB_TEST_URL)
+    await expect(page.getByRole('dialog', { name: 'Study lab tour' })).toBeVisible()
+    await expect(page.locator('a[href$="/lab/study/locks"]')).toHaveCount(0)
+    expect((await request.get('/en/lab/study/locks')).status()).toBe(404)
+    expect((await request.get('/api/study/opening/release.json')).status()).toBe(404)
+  })
+} else test('desktop node locks adapt both seats and refine offline', async ({ page, context }, testInfo) => {
   test.setTimeout(180_000)
   const errors: Error[] = []
   page.on('pageerror', error => errors.push(error))

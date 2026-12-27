@@ -113,6 +113,12 @@ Enable the Study Lab and configure both runtime values to opt in.
 - `STUDY_OPENING_LOCKS_SHA256` pins the exact bytes of its `release.json`.
   Remove either value to disable the page, link and asset endpoint.
 
+For a container build, supply the HTTPS directory (without a trailing slash)
+as the `STUDY_OPENING_LOCKS_URL` build argument and the manifest digest as
+`STUDY_OPENING_LOCKS_SHA256`. The image verifies every file and serves only
+the pinned inventory from a read-only directory. Omit both arguments for
+a disabled build. An empty runtime digest also disables an enabled image.
+
 Treat the worker and WASM as executable code. Enabling this on a reachable
 server exposes the entire listed bundle to visitors, including in stealth
 mode. Never point the route at private training data. Keep generated releases
@@ -129,7 +135,8 @@ one growable memory. The page snapshots the returned strategy pair (about 32 MiB
 memory. Times shown start at Solve and exclude the initial download and setup.
 Locks and results live in the tab. Leaving the page discards edits.
 
-With a local release configured, run
+The default Playwright suite checks that the link is hidden and the page
+and manifest return 404. With a local release configured, run
 `TEST_OPENING_LOCKS=1 pnpm test:e2e study-lab.spec.ts -g 'desktop node'`.
 The chart that opens the lab is a test fixture. The solver and its game data
 are real. The test interrupts the first load, retries and goes offline for
