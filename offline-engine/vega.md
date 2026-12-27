@@ -73,3 +73,106 @@ On a private direct object-storage connection, 18 successful samples after catal
 With the opening already loaded, the Lab line `0x0 v4 mao![mh md 6] : r r6 r9 a 6 4` dropped from 29 reads and 27,773,470 bytes in 32.34 s to 3 reads and 218,034 bytes in 1.68 s. This is one before-and-after observation. The release has no original range after an immediate reraise. Only complete selected hands need comparison pages there. Earlier ranges and ordinary deep charts still use full data.
 
 Chrome on the Android 14 emulator took 148 and 231 ms from touch to the Practice slip crossing 45% opacity, with no additional strategy fetches. Start to playable took about 1.4 s with a warm cache and 5 s in the earlier run. The emulator used a local fixture server. These are individual observations with animation and test overhead, separate from the network measurements.
+
+## Match equity review
+
+New local Play and unlocked Practice matches record a post-match analysis if the
+catalog digest matches the generated equity table. A drill that later unlocks
+still has a conditioned initial deal and stays excluded. Hosted sessions and
+older saves have no complete deal record. Play never waits for analysis. A
+missing pack leaves a retry in results and the Scorebook. The pending holding
+pair stays in the local engine save until priced. Its analysis copy is then
+discarded. Never include that pair in frames, review links or the Scorebook.
+
+The table contains opener win probability before each deal, followed by the
+opener's fixed continuation prices for each stake and winner. Regenerate with
+the release's private equity.py exporter together with the catalog. The ten
+physical vira ranks are equally likely. The highest two share class 8. At
+eleven use the exact band values with the next dealer after settlement.
+Evaluate the complete deal by following both reference policies from the
+root and averaging their choices. This uses the actual pair for luck only.
+
+For the viewer, let B be pre-deal equity, D be equity after seeing the deal
+in the reference simulation, and E be equity at the actual next score or
+the terminal result. Card luck sums D − B. Adjusted gain is final result
+minus starting equity minus accumulated luck. These differences are measured
+in percentage points. They are unbounded across hands. Adjusted win rate
+subtracts mean luck from the raw win rate on the same complete sample.
+The chart starts at B and plots E once per hand. The selected hand shows
+B, D and E below the chart. For a single hand the plot includes D between
+the start and finish. Both summary values expand in place. Their signs
+describe the direction of the change. The Full games filter includes
+local Vega matches. Practice, drills and legacy hosted Vega challenges stay
+separate from that sample. The Statistics detail divides total estimated
+cost by the number of graded moves across analyzed matches. A match with
+zero graded moves still counts toward card luck. Neither adjustment is a
+measure of individual skill.
+
+A decision's cost uses the player's pre-action observation and Practice
+grading. A player who left the reference strategy can still get a conditional
+grade. Require zero own realization, positive opposing reach and a complete,
+finite set of original action values. Compare the chosen value with the
+maximum using the reference continuation. Never treat sampling fallback
+weights as frequencies. Missing values, reconstructed policies and zero or
+unknown opposing reach remain ungraded. The off-path tab still identifies
+the first observable departure. The residual after graded costs includes opponent
+actions, ungraded choices, mixed play and differences between information
+available to the player and the full deal. It is not an opponent grade.
+
+### Result card
+
+Play quality is the fraction of available match equity retained across
+graded decisions. For each choice use the best estimated win chance B at
+that observation and Practice loss L, both in probability units. The score
+is 100 × (1 − sum(L) / sum(B)). A supported mix receives full credit.
+A loss of 0.20 counts ten times as much as 0.02 in the same sample.
+The denominator weights choices by available equity. It can count equity
+more than once across successive choices. The score describes this sample
+of moves and does not predict the probability of winning a match.
+
+Persist only the sum of best values and the viewer's dealer flag alongside
+the existing per-hand aggregates. Do not impute missing values. Keep 100%
+for zero measured loss. For a complete sample, green starts at 90% as a
+display convention. A partial sample gets neutral ink, an asterisk and
+coverage on tap. A missing or zero denominator gets no grade.
+
+Card luck compares the sum of D − B against independent random redeals of
+both players' cards and the vira, holding the observed sequence of scores
+and positions fixed. Here B is the pre-deal baseline described above, so
+it cancels from the comparison. It would be incorrect to also condition
+the redeals on the observed winners. The benchmark measures the luck of
+these deals, without simulating a new match path or predicting player skill.
+
+To regenerate the aggregate table, use the trusted release environment
+with the matching catalog, receipts, solver checkout and access to the
+verified source archives. The exporter uses the solver's existing reader
+and storage configuration. It reads roughly 4 GB for a cold run, retains
+one group at a time in temporary storage, and never uploads anything.
+
+```sh
+python3 -B offline-engine/deal-counts.py "$VEGA_RELEASE_DIR" "$SOLVER_DIR" > deal-counts.tmp &&
+  mv deal-counts.tmp src/lib/vega/deal-counts.ts
+```
+
+The exporter checks each ordinary policy's source digest, topology,
+adjusted realization plans, per-deal probability mass and unrounded mean.
+It also checks the exact eleven-point means across turn-ups. Each score
+has 652,524,600 weighted deals, including both physical ranks represented
+by the last turn-up class. Only the binned distributions and catalog digest
+enter the web build. The browser rounds each opener equity to the nearest
+half percentage point, reflects the bin for the dealer, then convolves the
+distributions. Both tails include ties. Round the smaller tail up to a
+whole percent, with a minimum of 1%. Show Typical for a tie across the
+median. Counts per thousand are approximate. No individual holding pair
+or opponent observation appears in the benchmark.
+
+### Browser verification
+
+Run node offline-engine/check-match.mjs /path/to/qa with the local public
+UI on port 3002, dev controls off, public Lab links enabled, the generated
+catalog digest and the preview origin from above. The directory must contain
+release.json, 10-10-0.bin and eleven.bin from that release. Playwright serves
+the corresponding ranges and writes private traces and screenshots there.
+The cases start from a fixed deal at 10–10, control the reference draws,
+play the accept and fold branches and verify the result, decision link,
+navigation and saved review. No production service or provider is required.

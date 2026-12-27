@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { SessionPayload } from './session-api.ts'
-import { decisionKind, ledger, replayHands, replaySummary, scoreChange } from './replay.ts'
+import { decisionKind, ledger, playbackFrames, replayHands, replaySummary, scoreChange } from './replay.ts'
 import { countAction, emptyBehavior, localFrame, type Frame, makeScorebookMatch, scorebookOpponent, summarizeScorebook, visibleFrame, type Outcome, type ScorebookMatch, type ScorebookOpponent } from './scorebook.ts'
 
 function match(opponent: ScorebookOpponent | null, outcome: Outcome | null, index: number): ScorebookMatch {
@@ -172,4 +172,57 @@ test('a drill ending at match point stays out of match results', () => {
   assert.equal(scores.practice.winRate, null)
   assert.equal(scores.overall.winRate, null)
   assert.equal(scores.opponents.solver.winRate, null)
+})
+
+test('raw and adjusted rates compare the same complete sample and keep drills separate',()=>{
+  const hand={before:.5,dealt:.75,after:1,graded:0,cost:0,decisions:1,spot:'',score:[0,0] as [number,number],dealer:1 as const,vira:'4'}
+  const played={...match('zeca','win',1),analysis:{release:'v',hands:[hand]}}
+  const summary=summarizeScorebook([played,match('zeca','loss',2),
+    {...played,id:'3',analysis:{release:'v',hands:[null]}},
+    {...played,id:'4',practice:true,drill:{dealer:1,vira:'4',range:'? ? ?',complete:true}},
+    {...played,id:'5',outcome:null}])
+  assert.deepEqual(summary.overall.adjusted,{count:1,raw:1,rate:.75,luck:.25,cost:0,graded:0,decisions:1,conditional:0})
+  assert.equal(summary.practice.adjusted,undefined)
+})
+
+test('an old checkpoint with a response and the next lead plays one card at a time', () => {
+  const deal: Frame = { score: {0:6,1:1}, turnup: {rank:'7',suit:'HEARTS'}, dealer:1,
+    inProgress:true, currentPlayer:0, rounds:[], winners:[], remaining:[{rank:'Q',suit:'DIAMONDS'}] }
+  const next: Frame = { ...deal, action:'play_face_up', remaining:[], winners:[1], rounds:[
+    [{player:0,visibility:'up',card:deal.remaining![0]}, {player:1,visibility:'up',card:{rank:'K',suit:'HEARTS'}}],
+    [{player:1,visibility:'up',card:{rank:'A',suit:'SPADES'}}],
+  ] }
+  const replay=playbackFrames([deal,next],0)
+  assert.deepEqual(replay.map(f=>f.rounds.flat().length),[0,1,2,3])
+  assert.deepEqual(replay.map(f=>f.currentPlayer),[0,1,1,0])
+  assert.deepEqual(replay.map(f=>f.checkpoint),[0,undefined,undefined,1])
+  assert.deepEqual(replay[1].winners,[])
+  assert.deepEqual(replay[2].winners,[1])
+  assert.deepEqual(replay[1].remaining,[])
+  assert.deepEqual(ledger(replay,0)[0].decisions,[0])
+  assert.equal(next.rounds.flat().length,3)
+})
+
+test('replay separates opening lead, acceptance, raise and fold without awarding early', () => {
+  const f:Frame={score:{0:1,1:1},stake:1,inProgress:true,dealer:1,turnup:{rank:'4',suit:'CLUBS'},
+    currentPlayer:1,rounds:[[{player:0,visibility:'up',card:{rank:'A',suit:'SPADES'}}]]}
+  const frames=playbackFrames([f,{...f,action:'raise',raiseTo:3,stake:3},
+    {...f,action:'raise',raiseTo:6,stake:3,inProgress:false,score:{0:1,1:4}}],1)
+  assert.deepEqual(frames.map(f=>f.action??f.reply),[undefined,undefined,'raise','accept','raise','fold'])
+  assert.deepEqual(frames.map(f=>f.stake),[1,1,1,3,3,3])
+  assert.deepEqual(frames.map(f=>f.score[1]),[1,1,1,1,1,4])
+  assert.deepEqual(ledger(frames,1)[0].decisions,[1,3])
+  assert.equal(ledger(frames,1)[0].rivalFold,true)
+})
+
+test('full games include local Vega and pool costs by graded move across analyzed games', () => {
+  const hand = {before:.5,dealt:.75,after:1,graded:1,cost:.125,decisions:2,spot:'',score:[0,0] as [number,number],dealer:1 as const,vira:'4'}
+  const vega = {...match('solver','win',1),source:'local' as const,analysis:{release:'v',hands:[hand]}}
+  const other = {...match('zeca','loss',2),analysis:{release:'v',hands:[{...hand,dealt:.25,after:0,
+    cost:.25,graded:3,decisions:3,conditional:[{number:2,loss:.125}]}]}}
+  const summary = summarizeScorebook([vega,other,match('bento','win',3),match('solver','loss',4),
+    {...vega,id:'5',practice:true}])
+  assert.equal(summary.overall.winRate,2/3)
+  assert.deepEqual(summary.overall.adjusted,{count:2,raw:.5,rate:.5,luck:0,cost:.375,graded:4,decisions:5,conditional:1})
+  assert.equal(summary.practice.adjusted?.count,1)
 })

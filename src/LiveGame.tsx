@@ -119,7 +119,7 @@ import './components/live/LiveArena.css'
 import { EditPractice } from './components/live/PracticeSetup'
 import { fromLab, type Setup } from './lib/vega/setup'
 import { localVega } from './lib/vega/assets'
-import { OffPath, LearnFeedback, LearnReview, LastDecision, PracticeSlip } from './components/live/LearnFeedback'
+import { OffPath, LearnFeedback, LearnReview, PracticeSlip } from './components/live/LearnFeedback'
 import coachStyles from './components/live/LearnFeedback.module.css'
 import type { Drill } from './lib/practice-drill'
 import { useLearn } from './lib/use-learn.ts'
@@ -5367,9 +5367,9 @@ export default function LiveGame() {
             botKind={session?.botKind ?? null}
             showStudyLabLink={STUDY_LAB_LINKS_ENABLED}
             studySpotHref={studyHref}
-            reviewHand={handGraded && lastDecision ? (
+            reviewHand={handGraded ? (
               <button type="button" onClick={() => setReviewing(true)}>
-                {coach('review')} <LastDecision item={lastDecision} />
+                {coach('review')}
               </button>
             ) : null}
             visibleMatchWinner={displayedMatchCompleteWinner}

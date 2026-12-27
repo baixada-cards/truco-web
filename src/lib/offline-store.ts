@@ -1,3 +1,6 @@
+import { capture, choice, evaluateDeal, type DealRecord, type MatchAnalysis } from './vega/match.ts'
+import { equityRelease } from './vega/equity.ts'
+import { release } from './vega/assets.ts'
 import { handEntry } from './hand-history.ts'
 import type { PracticeHand } from './practice-review.ts'
 import type { SessionAction, SessionPayload } from './session-api.ts'
@@ -7,7 +10,10 @@ import { localFrame, makeScorebookMatch, visibleFrame, type Frame, type Scoreboo
 export type { Frame } from './scorebook.ts'
 
 export type LocalRecord = { vega?: import('./vega/table.ts').Deal; session: SessionPayload; streams: unknown }
-export type Save = { record: LocalRecord; revision: number; updatedAt: number }
+type Pending = {
+  score: [number,number]; choices: DealRecord['choices']; deals: (DealRecord|null)[]
+}
+export type Save = { pending?:Pending; record: LocalRecord; revision: number; updatedAt: number }
 
 function storageFailure(error: unknown): never {
   if (error instanceof SessionRequestError || (error instanceof Error && error.name === 'AbortError')) throw error
@@ -96,6 +102,7 @@ export async function commitSave(id: string, revision: number, record?: LocalRec
   start?: import('./session-api.ts').CreateBotSessionOptions) {
   const db = await open()
   signal?.throwIfAborted()
+  let completed = -1
   return new Promise<void>((resolve, reject) => {
     const tx = db.transaction(['matches', 'frames', 'scorebook'], 'readwrite')
     const matches = tx.objectStore('matches')
@@ -110,7 +117,7 @@ export async function commitSave(id: string, revision: number, record?: LocalRec
         existing.onsuccess = () => {
           if (signal?.aborted) { tx.abort(); return }
           const updatedAt = Date.now()
-          matches.put({ record, revision: revision + 1, updatedAt }, id)
+          const saved:Save = { record, revision: revision + 1, updatedAt }
           frames.put({ ...localFrame(record.session, action), study: handEntry(record.session) }, [id, revision + 1])
           const match = makeScorebookMatch(record.session, 'local', updatedAt, revision + 1, existing.result, action)
           if (record.vega?.version) match.opponentVersion = record.vega.version
@@ -123,6 +130,36 @@ export async function commitSave(id: string, revision: number, record?: LocalRec
               match.previousDeal = start?.previousDeal ?? existing.result?.previousDeal
             } else delete match.drill
           }
+          // Keep constrained starts excluded even after an unlock. Older
+          // saves lack the opening deals, so never report a partial match.
+          if (release === equityRelease && !match.drill && !start?.drill && (!revision || request.result?.pending)) {
+            try {
+              const prior:Save|undefined = request.result
+              const opening=record.session.publicView
+              const pending:Pending = prior?.pending ?? {
+                score: opening.hand_in_progress ? [opening.score[0],opening.score[1]] : start?.learn ? (start.practiceOpening ?? '10x10').split('x').map(Number) as [number,number] : [0,0],
+                choices: [], deals: [],
+              }
+              if (!prior && !opening.hand_in_progress && record.session.humanPlayer === 1) pending.score.reverse()
+              if (action && prior) pending.choices.push(choice(prior.record.session,action,pending.choices.at(-1)))
+              const report:MatchAnalysis = existing.result?.analysis ?? {release:equityRelease,hands:[]}
+              if (report.release !== equityRelease) throw Error('Different reference release')
+              const view=record.session.publicView
+              if (!view.hand_in_progress) {
+                const deal=capture(record.session,pending.score,pending.choices)
+                pending.deals.push(deal)
+                pending.score=[view.score[0],view.score[1]]
+                pending.choices=[]
+                completed=report.hands.push(null)-1
+              }
+              match.analysis=report
+              saved.pending=pending
+            } catch {
+              // An incomplete record must never block the engine transaction.
+              completed=-1
+            }
+          }
+          matches.put(saved,id)
           history.put(match, id)
         }
       } else {
@@ -131,7 +168,10 @@ export async function commitSave(id: string, revision: number, record?: LocalRec
         history.delete(id)
       }
     }
-    tx.oncomplete = () => resolve()
+    tx.oncomplete = () => {
+      resolve()
+      if (completed>=0) void processHand(id,completed).catch(()=>{})
+    }
     tx.onabort = () => reject(signal?.reason ?? tx.error ?? changed())
   }).catch(storageFailure)
 }
@@ -225,4 +265,54 @@ export async function savePracticeHand(matchId: string, hand: PracticeHand) {
     tx.oncomplete = () => resolve()
     tx.onabort = () => reject(tx.error)
   })
+}
+
+
+// The background evaluator never holds a transaction during a fetch or
+// changes a save revision. Read both latest objects before patching one hand.
+const running = new Map<string,Promise<void>>()
+export const analysisEvent = 'truco-match-analysis'
+function processHand(id:string,index:number) {
+  const key=id+'/'+index
+  const task=running.get(key)
+  if(task) return task
+  const job=(async()=>{
+    const deal=(await readSave(id))?.pending?.deals[index]
+    if(!deal || release!==equityRelease) return
+    const result=await evaluateDeal(deal)
+    const db=await open()
+    await new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction(['matches','scorebook'],'readwrite')
+      const matches=tx.objectStore('matches'), book=tx.objectStore('scorebook')
+      const slot=matches.get(id), row=book.get(id)
+      row.onsuccess=()=>{
+        const save:Save|undefined=slot.result
+        const match:ScorebookMatch|undefined=row.result
+        if(!save?.pending?.deals[index] || match?.analysis?.release!==equityRelease ||
+            match.analysis.hands[index]!==null) return
+        match.analysis.hands[index]=result
+        save.pending.deals[index]=null
+        matches.put(save,id)
+        book.put(match,id)
+      }
+      tx.oncomplete=()=>resolve()
+      tx.onabort=()=>reject(tx.error)
+    })
+    window.dispatchEvent(new CustomEvent(analysisEvent,{detail:id}))
+  })().finally(()=>running.delete(key))
+  running.set(key,job)
+  return job
+}
+
+export async function finishAnalysis(id:string) {
+  const lookup=()=>read<ScorebookMatch|undefined>('scorebook',s=>s.get(id))
+  const match=await lookup()
+  const report=match?.analysis
+  if(!match?.outcome || !report || match.drill) return
+  if(report.hands.includes(null)) {
+    if(report.release!==release || release!==equityRelease) throw Error('Unavailable reference release')
+    for(const [index,hand] of report.hands.entries()) if(!hand) await processHand(id,index)
+    return (await lookup())?.analysis
+  }
+  return report
 }

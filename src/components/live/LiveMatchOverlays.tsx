@@ -20,6 +20,7 @@ import { isRival } from '../../lib/live-bot-selection'
 import { LanguagePicker } from './LanguagePicker'
 import { OpponentPortrait } from '../farol/OpponentPortrait'
 
+import { MatchReview } from './MatchReview'
 import './LiveMatchOverlays.css'
 
 // ---------------------------------------------------------------------------
@@ -524,7 +525,7 @@ export function LiveMatchCompleteOverlay({
     const rematch = rematchRef.current!
     // A blocked rematch must never turn Space into a change of opponent.
     if (rematch.disabled) dialog.focus()
-    else if (document.activeElement === dialog) rematch.focus()
+    else rematch.focus({preventScroll:true})
   }, [matchEndActionsDisabled, matchStartBlocked])
 
   function navigateResult(event: KeyboardEvent<HTMLDialogElement>) {
@@ -601,6 +602,7 @@ export function LiveMatchCompleteOverlay({
         </div>
 
         <div className="ts-atlas-rule" aria-hidden="true" />
+        {matchId?.startsWith('local-') && <MatchReview key={matchId} id={matchId}/>}
         <div className="result-actions">
           <button
             ref={rematchRef}

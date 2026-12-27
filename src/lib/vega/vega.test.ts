@@ -1,3 +1,9 @@
+import { choice, gradeChoices, pricesFor, totals, type DealRecord } from './match.ts'
+import { equity, equityRelease } from './equity.ts'
+import { playQuality, luckRank, bins, deals } from './ratings.ts'
+import { counts, release } from './deal-counts.ts'
+
+const pure=(move:string):Menu=>({...menu,actions:[{move,weight:1,win:null}],total:1})
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import { assessment,chartRow,departure } from './analysis.ts'
@@ -6,9 +12,9 @@ import { startDeal,observe,move,moveCode } from './table.ts'
 import { checkedSetup,fromLab } from './setup.ts'
 import { buildStudySpotString } from '../study-link.ts'
 import { localFrame } from '../scorebook.ts'
-import { Page,attachOffers,comparison,decision,sample,type Menu } from './reader.mjs'
+import { Page,dealValue,attachOffers,comparison,decision,sample,type Menu } from './reader.mjs'
 import type {SessionPayload} from '../session-api.ts'
-import type {Decision} from '../practice-review.ts'
+import {decisionCost,focusDecision,type Decision} from '../practice-review.ts'
 import {turnups} from '../practice-drill.ts'
 
 test('condition on sets of physical cards once, including repeated range patterns',()=>{
@@ -204,4 +210,177 @@ test('three deferred counters require every turn and positive support on both si
   for(const change of [{opponentZero:true},{ownZero:true},{opponentZero:null}]) {
     assert.equal(comparison(read({...supported,...change}),actual.map(move)),null)
   }
+})
+
+test('a deal averages the full reference mix, settles folds at the prior stake and masks down cards',()=>{
+  const hands=[[0,1,2],[3,4,5]]
+  const first=(h:string[])=>h.length===0?{...menu,actions:[
+    {move:'raise',weight:25,win:null},{move:'up:0',weight:75,win:null}]}:
+    pure(h.length===3?'up:1':'up:2')
+  const second=(h:string[])=>pure(h[0]==='raise'?'fold':h.length===1?'up:3':h.length===2?'down:4':'up:5')
+  const observed:string[][]=[]
+  const value=dealValue(hands,[0,0],[h=>{observed.push([...h]);return first(h)},second],[.6,.3])
+  assert.ok(Math.abs(value-.375)<1e-12)
+  assert.ok(observed.some(h=>h.includes('down')))
+  assert.ok(!observed.flat().includes('down:4'))
+  assert.throws(()=>dealValue(hands,[0,0],[()=>({...menu,translation:'counter'}),second],[.6,.3]))
+})
+test('eleven pass rotates seats, accept settles at three and iron has no gate',()=>{
+  assert.equal(equity.length,144)
+  assert.ok(Math.abs(equity[0][0]-.49060999573)<1e-10)
+  const cards=[[0,1,2],[3,4,5]]
+  const pass=()=>pure('pass')
+  for(const score of [[10,11],[11,10]] as [number,number][]) {
+    const value=dealValue(cards,score,[pass,pass],pricesFor(score))
+    assert.ok(Math.abs(value-.55314886724)<1e-10)
+  }
+  assert.equal(dealValue(cards,[11,10],[h=>pure(h.length?'up:1':'accept'),()=>pure('up:4')],pricesFor([11,10])),0)
+  assert.equal(dealValue(cards,[11,11],[()=>pure('up:0'),()=>pure('up:4')],pricesFor([11,11])),0)
+})
+test('realized opposing cards cannot affect cost, graded count or Lab spot',()=>{
+  const hand:DealRecord={dealer:1,hero:0,score:[0,0],after:.6,vira:'4',tc:0,
+    cards:[[0,1,2],[5,6,7]],choices:[{history:[],code:27,action:'raise'}]}
+  const first=gradeChoices(hand,()=>menu)
+  assert.ok(Math.abs(first.cost-.1)<1e-10)
+  assert.equal(first.graded,1)
+  assert.equal(first.available,.5)
+  hand.cards[1]=[10,11,12]
+  assert.deepEqual(gradeChoices(hand,()=>menu),first)
+  assert.equal(gradeChoices(hand,()=>({...menu,translation:'counter'})).graded,0)
+  assert.equal(gradeChoices(hand,()=>({...menu,opponentZero:true})).graded,0)
+  hand.choices[0].code=0
+  const mixed=gradeChoices(hand,()=>menu)
+  assert.equal(mixed.cost,0)
+  assert.equal(mixed.available,.5)
+})
+test('persona decisions preserve pending offers and hide opposing discards',()=>{
+  const st={turnup:{rank:'4'},score:{0:0,1:1},completed_rounds:[],current_round:{plays:[
+    {player:0,visibility:'up'},{player:1,visibility:'up',card:{rank:'3'}},{player:1,visibility:'down',card:{rank:'5',suit:'CLUBS'}}]},
+    pending_raise:{to:6,previous_value:3}}
+  const session={humanPlayer:0,state:{current_hand:{state:st}}} as unknown as SessionPayload
+  const c=choice(session,{type:'fold'},{history:[],code:0,action:'play_face_up'})
+  assert.deepEqual(c.history,[0,8,26,28])
+})
+test('unpriced hands suppress totals and adjusted gains can be negative even in a win',()=>{
+  const h={before:.47,dealt:.99,after:.36,graded:1,decisions:2,cost:.44,spot:'',dealer:1 as const,score:[10,10] as [number,number],vira:'4'}
+  assert.equal(totals({hands:[h,null],release:'v'}),undefined)
+  const r=totals({hands:[h,{...h,before:.36,dealt:1,after:1,cost:0}],release:'v'})!
+  assert.ok(Math.abs(r.adjusted+.63)<1e-12)
+  assert.equal(r.cost,.44)
+  assert.equal(r.graded,2)
+})
+
+test('eleven grades a later choice after a tied deviation without inventing a frequency',()=>{
+  const hand:DealRecord={dealer:0,hero:0,score:[10,11],after:1,vira:'4',tc:0,
+    cards:[[0,1,8],[6,9,10]],choices:[
+      {history:[33,8],code:10,action:'play_face_up'},
+      {history:[33,8,10],code:9,action:'play_face_up'}]}
+  const opening:Menu={...menu,total:1,actions:[{move:'up:9',win:.913,weight:1},{move:'up:10',win:.913,weight:0}]}
+  const last:Menu={...opening,ownZero:true,own:0,actions:[{move:'up:6',win:.91,weight:0},{move:'up:9',win:.913,weight:1}]}
+  const result=gradeChoices(hand,events=>events.length===2?opening:last)
+  assert.equal(result.graded,2)
+  assert.equal(result.cost,0)
+  assert.deepEqual(result.excluded,[])
+  assert.deepEqual(result.conditional,[{number:2,card:'5♦',priorCard:'5♠',loss:0}])
+  const h={...result,before:.4,dealt:1,after:1,score:hand.score,dealer:hand.dealer,vira:hand.vira}
+  const report=totals({release:'v',hands:[h]})!
+  assert.equal(report.conditional,1)
+  assert.equal(report.graded,2)
+  assert.equal(report.adjusted,0)
+  for(const blocked of [{opponentZero:true},{reach:0},{opponentZero:null},{reach:undefined},
+    {reach:NaN},{ownZero:null},{own:undefined},{own:1},{translation:'counter' as const},
+    {actions:last.actions.slice(0,1)},{actions:[...last.actions,last.actions[1]]},
+    ...[null,NaN,Infinity,1.1,-.01].map(win=>({actions:[{...last.actions[0],win},last.actions[1]]}))]) {
+    const comparison=gradeChoices(hand,events=>events.length===2?opening:{...last,...blocked})
+    assert.equal(comparison.graded,1)
+    assert.equal(comparison.excluded.length,1)
+    assert.equal(comparison.conditional.length,0)
+  }
+})
+
+test('ordinary conditional costs use the original decision values, never the sampling fallback',()=>{
+  const hand:DealRecord={dealer:1,hero:0,score:[10,10],after:1,vira:'4',tc:0,
+    cards:[[4,8,12],[5,6,6]],choices:[
+      {history:[12,27],code:31,action:'accept_raise'}]}
+  const opening:Menu={...menu,total:1,actions:[{move:'up:4',weight:1,win:.76},{move:'up:12',weight:0,win:.6}]}
+  const response:Menu={ownZero:true,own:0,opponentZero:false,reach:.00001867,total:2,
+    actions:[{move:'fold',weight:1,win:.36632967},{move:'call',weight:1,win:.27891314}]}
+  const point={...item.point!,hand:[12,8,4],history:[12,27]}
+  const call:Decision={...item,point,code:31,action:'accept_raise'}
+  const exit={at:0,code:12,by:'player' as const}
+  const priced=assessment(call,response,'v',exit)
+  assert.ok(typeof priced.analysis==='object' && priced.analysis.kind==='conditional')
+  assert.ok(Math.abs(priced.analysis.loss-8.741653)<1e-8)
+  assert.equal('frequency' in priced.analysis,false)
+  assert.deepEqual(priced.evidence?.row.actions.map(a=>a.p),[0,0])
+  assert.deepEqual(response.actions.map(a=>a.weight),[1,1])
+  const free=assessment({...call,code:32,action:'fold'},response,'v',exit)
+  assert.equal(decisionCost(free.analysis),0)
+  assert.equal(focusDecision([free,priced]),1)
+  for(const by of ['opponent','player'] as const) {
+    const blocked=assessment(call,response,'v',{...exit,by,counter:by==='player'})
+    assert.equal(decisionCost(blocked.analysis),undefined)
+  }
+  const read=(events:string[])=>events.length?response:opening
+  const graded=gradeChoices(hand,read)
+  assert.equal(graded.graded,1)
+  assert.equal(graded.conditional.length,1)
+  assert.ok(Math.abs(graded.cost*100-priced.analysis.loss)<1e-10)
+  hand.cards[1]=[0,0,1]
+  assert.deepEqual(gradeChoices(hand,read),graded)
+})
+
+
+const rated={
+  score:[10,10] as [number,number],viewerIsDealer:false,dealer:1 as const,vira:'4',spot:'',
+  before:.472,dealt:.997,after:.366,graded:1,decisions:1,available:.8,cost:.4,
+}
+
+test('quality normalizes the sum of losses by available win chance, never by outcome',()=>{
+  const small={...rated,available:.2,cost:.01}
+  assert.equal(playQuality([rated]),.5)
+  assert.equal(playQuality([small]),.95)
+  assert.equal(playQuality([rated,small]),.59)
+  assert.equal(playQuality([{...rated,after:1,dealt:0},small]),.59)
+  assert.equal(playQuality([{...rated,cost:0}]),1)
+  assert.equal(playQuality([{...rated,cost:.8}]),0)
+  const missing={...rated,graded:0,available:0,cost:0}
+  assert.equal(playQuality([missing,rated]),.5)
+  assert.equal(playQuality([missing]),undefined)
+  assert.equal(playQuality([{...rated,available:0,cost:0}]),undefined)
+  assert.equal(playQuality([rated,{...rated,available:undefined}]),undefined)
+  assert.equal(playQuality([{...rated,available:NaN}]),undefined)
+})
+
+test('luck ranks independent redeals at the same scores, including ties and swapping dealer equity',()=>{
+  const row=new Array(bins+1).fill(0)
+  row[0]=deals*.7
+  row[bins]=deals*.3
+  const opener={...rated,score:[2,8] as [number,number],dealt:1}
+  const dealer={...opener,score:[8,2] as [number,number],dealt:0,viewerIsDealer:true}
+  const table:number[][]=[]
+  table[2*12+8]=row
+  assert.deepEqual(luckRank([opener],table),{side:'top',percent:30,perThousand:300})
+  assert.deepEqual(luckRank([dealer],table),{side:'bottom',percent:30,perThousand:300})
+  assert.deepEqual(luckRank([opener,opener],table),{side:'top',percent:9,perThousand:90})
+  assert.deepEqual(luckRank([opener,{...dealer,dealt:1}],table),{side:'top',percent:21,perThousand:210})
+  assert.deepEqual(luckRank([opener,dealer],table),{side:'typical'})
+  assert.equal(luckRank([{...dealer,viewerIsDealer:undefined}],table),undefined)
+  assert.equal(luckRank([opener,rated],table),undefined)
+  assert.equal(luckRank([],table),undefined)
+})
+
+test('every score has a release-matched physical deal distribution with the correct expected equity',()=>{
+  assert.equal(release,equityRelease)
+  assert.equal(counts.length,144)
+  for(const [i,row] of counts.entries()){
+    assert.equal(row.length,bins+1)
+    assert.ok(row.every(v=>Number.isSafeInteger(v) && v>=0))
+    assert.equal(row.reduce((a,b)=>a+b),deals)
+    const mean=row.reduce((sum,n,j)=>sum+n*j,0)/(bins*deals)
+    assert.ok(Math.abs(mean-equity[i][0])<=.5/bins,'score '+i)
+  }
+  assert.deepEqual(luckRank([rated],counts),{side:'top',percent:3,perThousand:27})
+  assert.deepEqual(luckRank([rated,{...rated,score:[10,11],viewerIsDealer:true,dealt:1}],counts),
+    {side:'top',percent:1,perThousand:2})
 })

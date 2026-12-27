@@ -17,3 +17,4 @@ export const comparison: typeof decision
 export function attachOffers(page: Page, buffer: ArrayBuffer): Page
 export function eleven(doc: unknown, seat: number, cards: number[], events: string[]): Menu
 export function sample(menu: Menu): string
+export function dealValue(cards: number[][], score: number[], policies: ((events:string[])=>Menu|null)[], prices: number[]): number
