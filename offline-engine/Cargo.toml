@@ -13,7 +13,7 @@ rand_chacha = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 truco-engine = { git = "https://github.com/baixada-cards/truco-engine", rev = "648bee2e25b6e02c1638ced890fe7a74af28cd78" }
-truco-bot-core = { git = "https://github.com/baixada-cards/truco-bots", rev = "4662682eddafa46e5b6849946f47a1827d5dedb9" }
+truco-bot-core = { git = "https://github.com/baixada-cards/truco-bots", rev = "35ae24e0884c91f5f99c29e7eff5d482c12ec191" }
 
 [profile.release]
 lto = true
