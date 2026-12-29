@@ -1,62 +1,83 @@
 import { useMemo } from 'react'
 import type { AppLocale } from './i18n/locales'
 import type { ScorebookMatch } from './lib/scorebook'
-import { eloRivals, estimateElo, maxElo } from './lib/truco-elo'
+import { estimateElo } from './lib/truco-elo'
 import { useRivalName } from './lib/use-rival-name'
+import { localVega } from './lib/vega/assets'
 import styles from './LocalHistory.module.css'
 
 const labels = {
   en: {
-    title: 'Your Truco Elo', range: '95% estimate range', details: 'How Elo works',
+    title: 'Your Truco Elo', range: '95% range', details: 'How Elo works',
     start: 'Finish a full match against a rated rival to see your estimate.',
-    method: 'Your estimate starts near 1500. Beating stronger rivals counts more. Only completed full matches against these five rivals count. The range shows how uncertain your rating is.',
-    scale: 'This scale uses 68,000 simulated matches. Each rating is specific to Baixada Truco. A 400-point gap here predicts about a 58% win rate.',
+    method: 'Your rating follows wins and losses in full matches. A win against a stronger rival usually earns more. Playing different rivals helps separate your overall level from how well you handle one opponent.',
+    scale: 'A wide range means your level is still uncertain. We suggest the rival whose next result could narrow that range the most.',
+    record: 'Wins / losses', rival: 'Rival', next: 'Try', first: 'First match', unchanged: 'No change', win: 'after beating', loss: 'after losing to',
     sample: (n: number) => n === 1 ? '1 rated match' : n + ' rated matches',
+    only: (name: string) => 'All against ' + name,
+    mostly: (name: string) => 'Mostly against ' + name,
   },
   'pt-BR': {
-    title: 'Seu Elo no truco', range: 'Intervalo estimado de 95%', details: 'Como funciona o Elo',
+    title: 'Seu Elo no truco', range: 'Faixa de 95%', details: 'Como funciona o Elo',
     start: 'Termine uma partida completa contra um adversário com Elo para ver sua estimativa.',
-    method: 'Sua estimativa começa perto de 1500. Vencer adversários mais fortes vale mais. Só entram as partidas completas que você terminou contra estes cinco adversários. O intervalo mostra a incerteza da estimativa.',
-    scale: 'A escala do Baixada Truco usa 68.000 partidas simuladas. Uma vantagem de 400 pontos aqui indica cerca de 58% de chance de vitória.',
+    method: 'Seu Elo depende das vitórias e derrotas em partidas completas. Vencer alguém mais forte costuma valer mais. Variar os adversários ajuda a separar seu nível geral da sua facilidade em enfrentar um deles.',
+    scale: 'Uma faixa ampla indica que seu nível ainda é incerto. Sugerimos o adversário que mais pode ajudar a reduzir essa incerteza.',
+    record: 'Vitórias / derrotas', rival: 'Adversário', next: 'Jogar contra', first: 'Primeira partida', unchanged: 'Sem mudança', win: 'por vencer', loss: 'por perder para',
     sample: (n: number) => n === 1 ? '1 partida válida' : n + ' partidas válidas',
+    only: (name: string) => 'Todas contra ' + name,
+    mostly: (name: string) => 'Maioria contra ' + name,
   },
   es: {
-    title: 'Tu Elo de truco', range: 'Intervalo estimado del 95%', details: 'Cómo funciona el Elo',
+    title: 'Tu Elo de truco', range: 'Rango del 95%', details: 'Cómo funciona el Elo',
     start: 'Termina una partida completa contra un rival con Elo para ver tu estimación.',
-    method: 'Tu estimación empieza cerca de 1500. Ganar a rivales más fuertes vale más. Solo cuentan las partidas completas que termines contra estos cinco rivales. El intervalo indica la incertidumbre de tu puntuación.',
-    scale: 'La escala de Baixada Truco se basa en 68.000 partidas simuladas. Una ventaja de 400 puntos aquí indica alrededor de un 58% de probabilidad de ganar.',
+    method: 'Tu Elo depende de las victorias y derrotas en partidas completas. Ganar a un rival más fuerte suele valer más. Variar los rivales ayuda a distinguir tu nivel general de tu habilidad contra un rival concreto.',
+    scale: 'Un rango amplio indica que tu nivel aún es incierto. Te sugerimos el rival que más puede ayudar a reducir esa incertidumbre.',
+    record: 'Victorias / derrotas', rival: 'Rival', next: 'Jugar contra', first: 'Primera partida', unchanged: 'Sin cambios', win: 'al ganar a', loss: 'por perder para',
     sample: (n: number) => n === 1 ? '1 partida válida' : n + ' partidas válidas',
+    only: (name: string) => 'Todas contra ' + name,
+    mostly: (name: string) => 'Mayoría contra ' + name,
   },
 }
 
-const position = (rating: number) => 100 * rating / maxElo + '%'
-
-export function ScorebookElo({ locale, matches }: { locale: AppLocale; matches: readonly ScorebookMatch[] }) {
+export function ScorebookElo({ locale, matches }: { locale: AppLocale; matches: ScorebookMatch[] }) {
   const t = labels[locale]
   const rivalName = useRivalName()
   const elo = useMemo(() => estimateElo(matches), [matches])
+  const majority = elo?.games.find(g => (g.wins + g.losses) * 2 > elo.count)
+  const next = elo?.suggestions.find(id => id !== 'solver' || localVega)
   return <section className={styles.elo} aria-label={t.title}>
     <div className={styles.eloHeading}>
       <h2>{t.title}</h2>
       {elo && <span>{t.sample(elo.count)}</span>}
     </div>
-    {elo ? <div className={styles.eloEstimate}>
-      <strong>{elo.rating}</strong>
-      <div>
-        <span>{t.range} <b>{elo.low}–{elo.high}</b></span>
-        <div className={styles.eloScale} aria-hidden="true">
-          <span style={{ left: position(elo.low), width: position(elo.high - elo.low) }} />
-          <i style={{ left: position(elo.rating) }} />
+    {!elo ? <p>{t.start}</p> : <>
+      <div className={styles.eloEstimate}>
+        <strong>{elo.rating}</strong>
+        <div>
+          {elo.change === null ? t.first : elo.change === 0 ? t.unchanged : <>
+            <b data-sign={Math.sign(elo.change)}>{elo.change > 0 ? '+' : ''}{String(elo.change).replace('-', '−')}</b>
+            {' '}{t[elo.lastOutcome]} {rivalName(elo.lastOpponent)}
+          </>}
+          <span>{t.range} {elo.low}–{elo.high}</span>
+        </div>
+        <div className={styles.eloNext}>
+          {majority && elo.count > 1 && <span>
+            {(majority.wins + majority.losses === elo.count ? t.only : t.mostly)(rivalName(majority.opponent))}
+          </span>}
+          {next && <a href={`/${locale}#rival=${next}&mode=play`}>{t.next} {rivalName(next)} →</a>}
         </div>
       </div>
-    </div> : <p>{t.start}</p>}
-    <details>
-      <summary>{t.details}</summary>
-      <p>{t.method}</p>
-      <dl>{eloRivals.map(({ opponent, rating }) => <div key={opponent}>
-        <dt>{rivalName(opponent)}</dt><dd>{rating}</dd>
-      </div>)}</dl>
-      <p>{t.scale}</p>
-    </details>
+      <details>
+        <summary>{t.details}</summary>
+        <p>{t.method}</p>
+        <table>
+          <thead><tr><th>{t.rival}</th><th>Elo</th><th>{t.record}</th></tr></thead>
+          <tbody>{elo.games.map(({ opponent, rating, wins, losses }) => <tr key={opponent}>
+            <th scope="row">{rivalName(opponent)}</th><td>{rating}</td><td>{wins + losses ? wins + '–' + losses : '—'}</td>
+          </tr>)}</tbody>
+        </table>
+        <p>{t.scale}</p>
+      </details>
+    </>}
   </section>
 }

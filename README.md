@@ -232,6 +232,20 @@ another tab fails. The history page lets players resume the current match and re
 delete recorded games. Local matches have no hosted quotas or idle timeout. Clearing site
 data or browser eviction can remove them, and they do not sync across devices.
 
+Scorebook computes Truco Elo locally from completed full matches against
+the five rated rivals. Practice, drills and hosted short challenges do not
+count. A common strength estimate sets the expected win rate against each
+rival. The beta-binomial model in `src/lib/truco-elo.ts` allows each matchup
+to vary around that expectation. This limits how much confidence a long
+run against a single rival can provide. The suggested next opponent maximizes
+the expected reduction in variance of the underlying strength estimate.
+
+The five anchors still range from Nico at 800 to Vega at 2400. Beyond
+the anchors the displayed scale tapers toward 0 or 3200. Use the underlying
+median for forecasts. The 95% range is a model interval assuming stable
+ability and fixed rival versions. The last change compares the saved rated
+games with and without the most recent one. Deletions recompute both.
+
 Replay opens at the first saved step. A step may include a
 bot reply. Use the hand index to jump to a deal, raise, fold or the position
 before your decision. On a phone, tap the hand number to open the index.

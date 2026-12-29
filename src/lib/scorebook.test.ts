@@ -327,16 +327,53 @@ test('Elo accounts for schedule, stays finite on sweeps and narrows with more ga
   const loss = match('simple', 'loss', 2)
   const strong = match('bento', 'win', 3)
   const early = estimateElo([win, loss])!
-  assert.equal(estimateElo([win])!.rating, 1601)
+  assert.equal(estimateElo([win])!.rating, 1760)
   assert.ok(estimateElo([strong])!.rating > estimateElo([win])!.rating)
   assert.ok(estimateElo([loss])!.rating < early.rating)
   assert.deepEqual(early, estimateElo([loss, win]))
   const many = Array.from({ length: 500 }, (_, i) => match('simple', i % 2 ? 'win' : 'loss', i))
   const later = estimateElo(many)!
-  assert.ok(Math.abs(later.rating - 800) < 40)
+  // A 50% record against Nico alone still leaves substantial uncertainty.
+  assert.equal(later.rating, 884)
+  assert.ok(later.low < 800 && later.high > 800)
   assert.ok(later.high - later.low < early.high - early.low)
   for (const outcome of ['win', 'loss'] as const) {
     const result = estimateElo(many.map(m => ({ ...m, outcome })))!
     assert.ok(result.low >= 0 && result.low <= result.rating && result.rating <= result.high && result.high <= 3200)
+  }
+})
+
+test('repeat play cannot make one matchup a precise measure of overall strength', () => {
+  const games = (rival: ScorebookOpponent, wins: number) =>
+    Array.from({ length: 1000 }, (_, i) => match(rival, i < wins ? 'win' : 'loss', i))
+  // Same fixed tactical policy on the held-out schedule comparison.
+  const nico = estimateElo(games('simple', 680))!
+  const augusto = estimateElo(games('bento', 319))!
+  assert.ok(nico.rating > augusto.rating)
+  assert.ok(nico.low < augusto.rating && augusto.high > nico.rating)
+  assert.notEqual(nico.suggestions[0], 'simple')
+  const varied = estimateElo([...games('simple', 680).slice(340, 840),
+    ...games('bento', 319).slice(159, 659)])!
+  assert.ok(varied.high - varied.low < nico.high - nico.low)
+})
+
+test('display bounds preserve ordering for players who seldom beat Nico', () => {
+  const score = (wins: number) => estimateElo(
+    Array.from({ length: 1000 }, (_, i) => match('simple', i < wins ? 'win' : 'loss', i)))!.rating
+  assert.ok(score(10) < score(100) && score(100) < score(250))
+})
+
+test('the last change compares the same model before and after only the latest rated game', () => {
+  const games = Array.from({ length: 50 }, (_, i) => match(i % 3 ? 'simple' : 'lucia', i % 5 ? 'win' : 'loss', i))
+  const previous = estimateElo(games)!
+  assert.equal(estimateElo(games.slice(0, 1))!.change, null)
+  for (const outcome of ['win', 'loss'] as const) {
+    const full = [match('zeca', outcome, 52), ...games, match('simple', null, 53), match('solver', 'win', 54)]
+    const result = estimateElo(full)!
+    assert.deepEqual(result, estimateElo(full.reverse()))
+    assert.equal(result.lastOpponent, 'zeca')
+    assert.equal(result.lastOutcome, outcome)
+    assert.equal(result.change, result.rating - previous.rating)
+    assert.ok(outcome === 'win' ? result.change! > 0 : result.change! < 0)
   }
 })
