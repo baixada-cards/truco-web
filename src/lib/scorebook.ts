@@ -1,3 +1,4 @@
+import { reviewedArchive } from './vega/performance.ts'
 import { totals } from './vega/match.ts'
 import type { Drill } from './practice-drill.ts'
 import { decisionCost, type PracticeHand } from './practice-review.ts'
@@ -16,6 +17,7 @@ export type ScorebookMatch = {
   drill?: Drill & { complete: boolean }
   previousDeal?: string
   reviews?: PracticeHand[]
+  report?: import('./vega/performance.ts').MatchReport
   analysis?: import('./vega/match.ts').MatchAnalysis
   opponentVersion: string | null
   botKind: SessionPayload['botKind']
@@ -153,7 +155,7 @@ export function summarizeMatches(matches: readonly ScorebookMatch[]): OpponentSu
   const ordered = [...matches].sort((a, b) => a.updatedAt - b.updatedAt || a.id.localeCompare(b.id))
   const outcomes = ordered.flatMap(match => match.outcome ? [match.outcome] : [])
   const analyzed = ordered.flatMap(match => {
-    const report = match.outcome && !match.drill && totals(match.analysis)
+    const report = match.outcome && !match.drill && totals(reviewedArchive(match.analysis, match.report))
     return report ? [{ won: Number(match.outcome === 'win'), ...report }] : []
   })
   const count = analyzed.length

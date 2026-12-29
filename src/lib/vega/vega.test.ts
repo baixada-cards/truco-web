@@ -63,14 +63,14 @@ test('the observation, Lab link and scorebook never name a concealed opponent ca
   assert.ok(spot.ok && spot.text.endsWith('?*') && !spot.text.includes('5c'))
   assert.equal(localFrame(session).rounds[0][0].card,undefined)
 })
-const menu:Menu={own:1,reach:.012,actions:[{move:'up:0',win:.48,weight:25},
+const menu:Menu={own:1,reach:.0001,actions:[{move:'up:0',win:.5,weight:25},
   {move:'up:1',win:.5,weight:75},{move:'raise',win:.4,weight:0}],
   total:100,ownZero:false,opponentZero:false}
 const item:Decision={id:1,code:0,trick:1,action:'play_face_up',analysis:'pending',point:{
   hand:[2,1,0],band:{tc:0,score:[0,0],dealer:1},history:[],dealer:false,vira:'4',playCount:0}}
 test('grade the pre-action viewer policy, never charge a supported mix or invent an EV',()=>{
   const result=assessment(item,menu,'v')
-  assert.deepEqual(result.analysis,{kind:'mix',frequency:.25,win:48})
+  assert.deepEqual(result.analysis,{kind:'mix',frequency:.25,win:50})
   const loss=assessment({...item,code:27},menu,'v').analysis
   assert.ok(typeof loss==='object' && loss.kind==='loss' && Math.abs(loss.loss-10)<1e-12)
   assert.equal(assessment(item,null,'v').analysis,'missing')
@@ -78,7 +78,13 @@ test('grade the pre-action viewer policy, never charge a supported mix or invent
   assert.equal(assessment(item,{...menu,ownZero:true,own:0},'v').analysis,'offPath')
   assert.equal(chartRow([0,1,2],0,[],menu)?.own_reach,48/9139)
   const rare={...menu,actions:[{move:'up:0',win:.48,weight:1},{move:'up:1',win:.5,weight:999}],total:1000}
-  assert.equal(assessment(item,rare,'v').analysis,'rare')
+  assert.ok(Math.abs(decisionCost(assessment(item,rare,'v').analysis)!-2)<1e-10)
+  const conflict={...menu,actions:rare.actions.map((a,i)=>({...a,weight:i?75:25}))}
+  for(const code of [0,1,27,35]) {
+    const choice:Decision={...item,code,action:code===35?'concede_hand':code===27?'raise':'play_face_up'}
+    assert.equal(assessment(choice,conflict,'v').analysis,'conflict')
+    assert.equal(assessment(choice,{...menu,reach:1e-12},'v').analysis,'tinyReach')
+  }
 })
 test('first observable deviation survives later replies, null coverage stays distinct',()=>{
   const o={score:[0,0],tc:0,seat:0,cards:[0,1,2],line:[27,31]}
@@ -154,11 +160,14 @@ test('0–0 vira 6, dealer A 7♥ 7♣: preserve the fold frequency with no endo
     const exit=departure({cards,seat,score,tc:2,line},read)!
     assert.equal(exit.at,line.length-1)
     assert.equal(exit.by,'opponent')
-    const result=assessment({...item,code:32},row,'v',exit)
+    const point={...item.point!,hand:cards,band:{...item.point!.band,tc:2},
+      history:line,dealer:true,vira:'6',playCount:line.filter(c=>c<27).length}
+    const result=assessment({...item,point,action:'fold',code:32},row,'v',exit)
     assert.equal(result.analysis,'offPath')
     assert.equal(result.evidence,undefined)
     assert.equal(result.referenceFrequency,line===immediate?3446587/10928424:undefined)
     assert.equal(result.translation,line===immediate?'counter':undefined)
+    assert.equal(decisionCost(assessment({...item,point,code:31,action:'accept_raise'},row,'v',exit).analysis),undefined)
   }
 })
 
@@ -384,4 +393,92 @@ test('every score has a release-matched physical deal distribution with the corr
   assert.deepEqual(luckRank([rated],counts),{side:'top',percent:3,perThousand:27})
   assert.deepEqual(luckRank([rated,{...rated,score:[10,11],viewerIsDealer:true,dealt:1}],counts),
     {side:'top',percent:1,perThousand:2})
+})
+
+test('conceding is priced identically in Practice and Scorebook, with both Nico raises screened',()=>{
+  const point={...item.point!,hand:[3,2,2],history:[4],dealer:true,vira:'7',
+    band:{dealer:1,tc:3,score:[4,0] as [number,number]}}
+  const offer={...menu,total:1,actions:[
+    {move:'raise',weight:1,win:.24246},{move:'up:2',weight:0,win:.23}]}
+  const decision=assessment({...item,point,action:'concede_hand',code:35},offer,'v')
+  const deal:DealRecord={score:point.band.score,dealer:1,hero:1,tc:3,vira:'7',cards:[[],[2,2,3]],after:0,
+    choices:[{action:'concede_hand',code:35,history:[4]}]}
+  const graded=gradeChoices(deal,()=>offer)
+  assert.equal(graded.graded,1)
+  assert.equal(graded.available,.24246)
+  assert.ok(Math.abs(graded.cost*100-2.097)<.001)
+  assert.equal(graded.cost,decisionCost(decision.analysis)!/100)
+  assert.equal(decision.recovered?.release,'v')
+  for(const [tc,cards,score,weight,reach] of [
+    [6,[0,1,4],[0,0],13,1.445e-7*64/9139],
+    [2,[0,3,11],[5,1],54567246,3.878e-7*16/9139],
+  ] as const) {
+    const response={...menu,total:1e8,reach,actions:[
+      {move:'fold',weight:1e8-weight,win:.44},{move:'call',weight,win:.38}]}
+    for(const code of [31,32]){
+      const result=gradeChoices({...deal,tc,vira:tc===6?'K':'6',score:[...score],cards:[[],[...cards]],
+        choices:[{action:code===31?'accept_raise':'fold',code,history:[27]}]},()=>response)
+      assert.equal(result.graded,0)
+      assert.equal(result.available,0)
+      assert.equal(result.excluded[0].reason,'tinyReach')
+    }
+  }
+})
+
+test('a frequency rounded up to 0.25% does not excuse a lower-value play',()=>{
+  const total=BigInt('400000000000000000000')
+  const weight=total/BigInt(400)-BigInt(1)
+  const below={...menu,total,actions:[
+    {move:'up:0',weight,win:.48},{move:'up:1',weight:total-weight,win:.5}]}
+  const result=assessment(item,below,'v')
+  assert.ok(typeof result.analysis==='object' && result.analysis.kind==='loss')
+  assert.ok(Math.abs(result.analysis.loss-2)<1e-10)
+  assert.equal(assessment({...item,code:35},below,'v').analysis,'missing')
+})
+
+test('8–11 at eleven, K♦ 3♠ 6♠ with vira 5♠ has a certain last reply on a zero-reach line',()=>{
+  const history=[33,0,10,5,8,2]
+  const point={...item.point!,band:{score:[11,8] as [number,number],dealer:1,tc:1},
+    hand:[10,8,5],dealer:true,history,vira:'5',playCount:5}
+  const zero:Menu={...menu,ownZero:true,own:0,opponentZero:true,reach:0,actions:[
+    {move:'up:8',weight:1,win:null},{move:'down:8',weight:1,win:null}],total:2}
+  const choice:Decision={...item,point,code:8,card:'3♠'}
+  const result=assessment(choice,zero,'v')
+  const best=equity[11*12+11][0]
+  assert.deepEqual(result.proof,{offPath:true})
+  assert.deepEqual(result.analysis,{kind:'recovered',win:best*100,loss:0})
+  assert.equal(result.evidence,undefined)
+  for(const [code,action] of [[21,'play_face_down'],[35,'concede_hand']] as const){
+    const skipped=assessment({...choice,code,action},zero,'v')
+    assert.deepEqual(skipped.analysis,{kind:'recovered',win:0,loss:best*100})
+  }
+  const deal:DealRecord={score:point.band.score,dealer:1,hero:1,tc:1,vira:'5',
+    cards:[[0,2,8],[5,8,10]],after:best,choices:[{history,code:8,action:'play_face_up'}]}
+  const graded=gradeChoices(deal,events=>events.length===history.length?zero:null)
+  assert.equal(graded.graded,1)
+  assert.equal(graded.cost,0)
+  assert.equal(graded.available,best)
+  deal.choices[0]={history,code:35,action:'concede_hand'}
+  assert.equal(gradeChoices(deal,events=>events.length===history.length?zero:null).cost,best)
+})
+
+test('a proof uses neither translated tickets nor a guessed range and never overrides unreliable prices',()=>{
+  const point={...item.point!,hand:[7,5,3],dealer:true,history:[33,0,3,5,8,6],
+    band:{dealer:1,tc:0,score:[11,8] as [number,number]}}
+  const choice={...item,point,code:7}
+  const actions=[{move:'up:7',weight:1,win:null},{move:'down:7',weight:0,win:null}]
+  for(const weight of [0,1]){
+    const translated:Menu={...menu,translation:'cardOrder',total:1,actions:[
+      {...actions[0],weight},{...actions[1],weight:1-weight}],opponentZero:null,ownZero:null,reach:undefined}
+    const result=assessment(choice,translated,'v')
+    assert.equal(result.referenceFrequency,weight)
+    assert.deepEqual(result.proof,{offPath:false})
+    assert.equal(decisionCost(result.analysis),0)
+    assert.equal(result.evidence,undefined)
+    const exit={at:3,by:'opponent' as const,code:5}
+    assert.deepEqual(assessment(choice,translated,'v',exit).proof,{offPath:true})
+  }
+  assert.equal(assessment(choice,{...menu,reach:1e-12,actions,total:1},'v').analysis,'tinyReach')
+  const conflict={...menu,total:2,actions:[{...actions[0],win:1},{...actions[1],weight:1,win:0}]}
+  assert.equal(assessment(choice,conflict,'v').analysis,'conflict')
 })

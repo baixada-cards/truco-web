@@ -1,6 +1,8 @@
 'use client'
 
 import { useLayoutEffect, useRef, type Dispatch, type KeyboardEvent, type ReactNode, type SetStateAction } from 'react'
+import { localVega, release } from '../../lib/vega/assets'
+import { equityRelease } from '../../lib/vega/equity'
 import { menuDirection } from '../../lib/game-navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import type { BotKind, BotProfile, LlmProviderCatalog } from '../../lib/session-api'
@@ -498,6 +500,7 @@ export function LiveMatchCompleteOverlay({
 }) {
   const t = useTranslations('Live.result')
   const analysis = useTranslations('Live.analysis')
+  const reviewable = !!matchId && localVega && release === equityRelease
   const tBot = useTranslations('Bot')
   const tCommon = useTranslations('Common')
   const locale = useLocale()
@@ -599,7 +602,7 @@ export function LiveMatchCompleteOverlay({
         </div>
 
         <div className="ts-atlas-rule" aria-hidden="true" />
-        {matchId?.startsWith('local-') && <MatchReview key={matchId} id={matchId}/>}
+        {reviewable && matchId && <MatchReview key={matchId} id={matchId}/>}
         <div className="result-actions">
           <button
             ref={rematchRef}
@@ -625,10 +628,10 @@ export function LiveMatchCompleteOverlay({
 
         <nav className="paper-links">
           <button type="button" onClick={mainMenu}>← {menu('mainMenu')}</button>
-          <a href={`/${locale}/history${matchId ? '#match=' + encodeURIComponent(matchId) : ''}`}>
+          <a href={`/${locale}/history${matchId ? '#match=' + encodeURIComponent(matchId) + (reviewable ? '&review=1' : '') : ''}`}>
             {matchId ? analysis('review') : menu('book')}
           </a>
-          {reviewHand}
+          {(!reviewable || !matchId?.startsWith('local-')) && reviewHand}
         </nav>
       </div>
     </dialog>

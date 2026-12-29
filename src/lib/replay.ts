@@ -117,10 +117,16 @@ export function playbackFrames(saved: readonly Frame[], hero: 0 | 1) {
           currentPlayer: gate ? (opening[0] === 11 ? 0 : 1) :
             plays[0]?.player ?? f.raisedBy ?? f.currentPlayer,
         })
-        if (gate && opening[rival] === 11 && (plays.length || f.inProgress === false || f.currentPlayer === hero)) {
-          batch.push({ ...batch[0], reply: f.inProgress === false && !plays.length ? 'fold_eleven' : 'accept_eleven',
-            currentPlayer: plays[0]?.player ?? f.currentPlayer })
-        }
+      }
+      // The engine can pause at eleven before the rival decides. In that
+      // case the gate and the first card arrive in a later checkpoint.
+      const deferred = i === hand.start + 1 && before?.currentPlayer === rival &&
+        before.stake !== 3 && from === 0 && !f.action
+      if (gate && opening[rival] === 11 && (batch.length || deferred) &&
+          (plays.length || f.inProgress === false || f.currentPlayer === hero || f.stake === 3)) {
+        const passed = f.inProgress === false && !plays.length
+        batch.push({ ...(batch[0] ?? before!), reply: passed ? 'fold_eleven' : 'accept_eleven',
+          stake: passed ? 1 : 3, currentPlayer: plays[0]?.player ?? f.currentPlayer })
       }
       const base = batch.at(-1) ?? before ?? f
       const table: ReplayFrame = {

@@ -2,9 +2,11 @@ import dynamic from 'next/dynamic'
 import { useLocale, useTranslations } from 'next-intl'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { focusDecision, type Decision } from '../../lib/practice-review'
+import { winningCall } from '../../lib/vega/recovery'
 import { classLabels } from '../../lib/study-data'
 import { practiceRelease } from '../../lib/practice-source'
 import styles from './LearnFeedback.module.css'
+import { useMoveName } from './useMoveName'
 
 const StudyLab = dynamic(() => import('../../StudyLab'))
 
@@ -16,6 +18,11 @@ function useDecisionText({ action, card, analysis }: Decision) {
   if (typeof analysis === 'string') return { name, title: t(analysis), detail: t(analysis + 'Detail') }
 
   const fmt = (value: number, digits = 1) => value.toLocaleString(locale, { maximumFractionDigits: digits })
+  if (analysis.kind === 'recovered') return {
+    name, title: analysis.loss ? '−' + fmt(analysis.loss, 2) + ' pp' : t('even'),
+    detail: analysis.loss ? t('compare', { win: fmt(analysis.win, 2), best: fmt(analysis.win + analysis.loss, 2) })
+      : t('conditionalEven', { win: fmt(analysis.win, 2) }),
+  }
   if (analysis.kind === 'conditional') {
     const value = analysis.loss ? '−' + fmt(analysis.loss, 2) : '0'
     return {
@@ -37,7 +44,7 @@ function useDecisionText({ action, card, analysis }: Decision) {
 
 function ink(item: Decision) {
   if (typeof item.analysis !== 'object') return 'neutral'
-  if (item.analysis.kind === 'conditional') return item.analysis.loss ? 'loss' : 'neutral'
+  if (item.analysis.kind === 'conditional' || item.analysis.kind === 'recovered') return item.analysis.loss ? 'loss' : 'neutral'
   return item.analysis.kind
 }
 
@@ -180,24 +187,25 @@ function Comparison({ item }: { item: Decision }) {
   const locale = useLocale()
   const { point, evidence } = item
   const conditional = typeof item.analysis === 'object' && item.analysis.kind === 'conditional'
+  const name = useMoveName(point ? classLabels(point.band.tc, point.vira) : [])
   if (!point) return null
-  const labels = classLabels(point.band.tc, point.vira)
   const pct = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: conditional ? 2 : 1 })
-  function name(c: number) {
-    if (c < 13) return labels[c]
-    if (c < 26) return t('hidden', { card: labels[c - 13] })
-    if (c === 26) return '↓'
-    if (c === 31) return t('accept_raise')
-    if (c === 32) return t('fold')
-    if (c === 33) return t('accept_eleven')
-    if (c === 34) return t('fold_eleven')
-    return t('raise')+' '+[3,6,9,12][c-27]
-  }
   return <>
     <div className={styles.context}>
       <span>{t('turnup')} <b>{point.vira}</b></span>
       {point.history.length > 0 && <span>{t('line')} <b>{point.history.map(name).join(' → ')}</b></span>}
     </div>
+    {item.recovered && <>
+      <table className={styles.comparison}>
+        <thead><tr><th>{t('choice')}</th><th>{t('winHead')}</th></tr></thead>
+        <tbody>{[...item.recovered.actions].sort((a, b) => b.win - a.win).map(a =>
+          <tr key={a.c} aria-current={item.code === a.c ? 'true' : undefined}>
+            <th scope="row">{name(a.c)} {item.code === a.c && <small>{t('you')}</small>}</th>
+            <td>{pct.format(a.win)}</td>
+          </tr>)}</tbody>
+      </table>
+      {conditional && <p className={styles.legend}>{t('conditionalKey')}</p>}
+    </>}
     {evidence && (typeof item.analysis === 'object' || ['rare','even','outside','offPath'].includes(item.analysis)) && <>
       <table className={styles.comparison}>
         <thead><tr><th>{t('choice')}</th>{!conditional && <th>{t('frequencyHead')}</th>}<th>{t('winHead')}</th></tr></thead>
@@ -235,6 +243,7 @@ function DecisionView({ item, manifestUrl, retry }: {
     }
   }, [])
   const t = useTranslations('Live.coach')
+  const analysis = useTranslations('Live.analysis')
   if (explore && item.spot && item.code !== undefined) return <>
     <button type="button" className={styles.restore} onClick={() => setExplore(false)}>← {t('returnReview')}</button>
     <StudyLab key={revision} manifestUrl={manifestUrl}
@@ -242,6 +251,9 @@ function DecisionView({ item, manifestUrl, retry }: {
   </>
   const point = item.point
   const cards = point && classLabels(point.band.tc, point.vira)
+  const plan = point && typeof item.analysis === 'string' &&
+    ['offPath', 'tinyReach', 'translated', 'conflict', 'missing'].includes(item.analysis)
+    ? winningCall(point) : undefined
   const hero = point && (point.dealer ? point.band.dealer : 1 - point.band.dealer)
   return <section className={styles.sheet} data-ink={ink(item)}>
     <div className={styles.headline}>
@@ -255,7 +267,11 @@ function DecisionView({ item, manifestUrl, retry }: {
         {point.hand.map((c, i) => <span key={i}>{cards[c]}</span>)}
       </span>}
     </div>
+    {plan && cards && <p><strong>{t(plan.cards.length ? 'winningCall' : 'winningLead', {
+      cards: plan.cards.map(rank => cards[rank]).join(' → '), points: plan.points, fold: plan.fold,
+    })}</strong></p>}
     <p>{text.detail}</p>
+    {item.proof && <p>{item.proof.offPath && t('offPathDetail') + ' '}{analysis('proof')}</p>}
     {item.referenceFrequency !== undefined && <p>
       <strong>{t('reference')}</strong>{' '}{text.name}{' '}
       {item.referenceFrequency>0 && item.referenceFrequency<.0001 ? '<0.01%' :

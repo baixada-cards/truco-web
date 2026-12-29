@@ -161,6 +161,7 @@ function ScoreRail({
   active,
   opponentName,
   onMainMenu,
+  returnLink,
   connectionStatus,
   heroScore,
   villainScore,
@@ -180,6 +181,7 @@ function ScoreRail({
   active: boolean
   opponentName?: string
   onMainMenu?: () => void
+  returnLink?: ReactNode
   connectionStatus?: string | null
   heroScore: number
   villainScore: number
@@ -206,7 +208,7 @@ function ScoreRail({
       aria-hidden={!active}
     >
       <div className="ft-score-rail-left">
-        {active && <TableMenu onClick={onMainMenu} />}
+        {active && (returnLink ?? <TableMenu onClick={onMainMenu} />)}
         {canUnroll && (
           <button
             type="button"
@@ -357,6 +359,7 @@ export function FarolTable({
   settingsAlert,
   opponentName,
   onMainMenu,
+  returnLink,
   faceDownMode,
   playOnHide,
   opponent,
@@ -428,6 +431,7 @@ export function FarolTable({
   settingsAlert: boolean
   opponentName?: string
   onMainMenu?: () => void
+  returnLink?: ReactNode
   faceDownMode: boolean
   playOnHide: boolean
   opponent?: Persona | 'solver' | null
@@ -875,6 +879,7 @@ export function FarolTable({
         active={scorepadRailVisible}
         opponentName={opponentName}
         onMainMenu={onMainMenu}
+        returnLink={returnLink}
         connectionStatus={connectionStatus}
         heroScore={heroScore}
         villainScore={villainScore}
@@ -895,7 +900,7 @@ export function FarolTable({
       {!scorepadRailVisible && (
         <div className="ft-table-tools">
           {connectionStatus && <span className="ft-connection-status" role="status" data-testid="live-connection-status">{connectionStatus}</span>}
-          <TableMenu onClick={onMainMenu} />
+          {returnLink ?? <TableMenu onClick={onMainMenu} />}
           {studyButton && <FarolStudyButton {...studyButton} />}
           <FarolSettingsButton isOpen={settingsOpen} hasAlert={settingsAlert} onClick={onSettingsClick} />
         </div>

@@ -117,6 +117,8 @@ import { useRouter } from './i18n/navigation'
 
 import './components/live/LiveArena.css'
 import { EditPractice } from './components/live/PracticeSetup'
+import { NextMistake } from './components/live/PracticeMistakes'
+import { ReplayBack } from './ReplayBack'
 import { fromLab, type Setup } from './lib/vega/setup'
 import { STUDY_LAB_LINKS_ENABLED } from './lib/study-enabled'
 import { localVega } from './lib/vega/assets'
@@ -4826,7 +4828,7 @@ export default function LiveGame() {
       drill:drill??{dealer:1 as const,vira:'4',range:'? ? ?'}}
     if (before!==undefined && setup.drill.history) {
       setup.drill.history=setup.drill.history.split(' ').filter(a=>a!=='/').slice(0,before).join(' ')
-    } else if (drill) setup.drill={...drill}
+    } else if (drill) setup.drill={...drill, mistakes: undefined}
     setHandsOpen(false)
     setEditingSpot(setup)
   }
@@ -4854,6 +4856,10 @@ export default function LiveGame() {
                 <button type="button" disabled={remoteMatchOffline} onClick={() => void continueMatch()}>
                   {coach('next')} →
                 </button>}
+              {drill && session && <NextMistake score={practiceOpeningRef.current} drill={drill}
+                disabled={!isBrowserOnline || !solverAvailable}
+                start={({ score, drill: next }) => void startNewGame(next.dealer,
+                  matchWinner == null ? session.matchId : undefined, true, score, next)} />}
             </div>
           )}
         {editingSpot && <EditPractice initial={editingSpot} close={()=>setEditingSpot(undefined)}
@@ -5048,6 +5054,7 @@ export default function LiveGame() {
                   scoreCelebration={scoreCelebration}
                   onSettingsClick={toggleSettingsDrawer}
                   onMainMenu={isPending || isAutoStartingHand ? undefined : mainMenu}
+                  returnLink={learning && searchParams.has('review') ? <ReplayBack className="ft-return-menu ft-replay-back" /> : undefined}
                   settingsOpen={settingsDrawerOpen}
                   faceDownMode={faceDownMode}
                   playOnHide={gamePreferences.hideCardPlaysImmediately}
@@ -5359,7 +5366,7 @@ export default function LiveGame() {
         {displayedMatchCompleteWinner != null && !(reviewing && handGraded) && (
           <LiveMatchCompleteOverlay
             practice={learning}
-            matchId={!isDevMatchCompleteScreen && session && (isLocalMatch(session.matchId) || session.botKind === 'solver')
+            matchId={!drill && !isDevMatchCompleteScreen && session && (isLocalMatch(session.matchId) || session.botKind === 'solver')
               ? session.matchId : undefined}
             botKind={session?.botKind ?? null}
             reviewHand={handGraded ? (

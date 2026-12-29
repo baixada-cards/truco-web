@@ -2,11 +2,11 @@
 
 import { type ReactNode, useEffect, useId, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { finishAnalysis } from '../../lib/offline-store'
-import { totals, type MatchAnalysis } from '../../lib/vega/match'
+import { useMatchReport } from './useMatchReport'
+import type { MatchReport } from '../../lib/vega/performance'
+import { totals } from '../../lib/vega/match'
 import type { OpponentSummary } from '../../lib/scorebook'
-import { luckRank, playQuality, type LuckRank } from '../../lib/vega/ratings'
-import { localVega } from '../../lib/vega/assets'
+import { luckRank, type LuckRank } from '../../lib/vega/ratings'
 import styles from './MatchReview.module.css'
 
 type Report = NonNullable<ReturnType<typeof totals>>
@@ -80,28 +80,29 @@ function Metrics({left,right}:{left:Metric;right:Metric}) {
   </div>
 }
 
-function Result({report,rank}:{report:Report;rank?:LuckRank}) {
+function Result({report,rank}:{report:MatchReport;rank?:LuckRank}) {
   const t=useTranslations('Live.analysis')
   const locale=useLocale()
-  const quality=playQuality(report.hands)
-  const partial=report.graded<report.decisions
-  // Reserve 100% for a match without a measured loss. The color boundary
-  // is a display convention, never an input to the score or to grading.
-  const points=quality===undefined?undefined:quality===1?100:Math.min(99,Math.round(quality*100))
-  const value=points===undefined?'—':pct(points/100,locale)
-  const gradeTone=points===undefined?undefined:points>=90?'gain':'loss'
-  const coverage=t('partial',{n:report.graded,total:report.decisions})
+  const {performance, compared, graded, decisions}=report
+  const points=performance===undefined?undefined:performance===100?100:Math.min(99,Math.round(performance))
+  const value=points===undefined?'—':points.toLocaleString(locale).replace('-', '−')
+  const gradeTone=points===undefined?undefined:points>=70?'gain':points<50?'loss':undefined
+  const coverage=t('partial',{n:graded,total:decisions})
+  const costly=report.moves.filter(move=>move.cost>=1).length
   const luck=!rank?'—':rank.side==='typical'?t('typical'):t(rank.side,{pct:pct(rank.percent/100,locale)})
   const context=!rank?t('noRank'):rank.side==='typical'?t('typicalNote'):
     t(rank.side==='top'?'topNote':'bottomNote',{pct:pct(rank.percent/100,locale)})
-  return <Metrics left={partial?{
-    label:t('graded'),value:t('count',{n:report.graded,total:report.decisions}),
-    explanation:<>{report.graded>0 && report.cost===0 && t('noLoss')+' '}{t('incomplete',{n:report.decisions-report.graded})}</>,
-  }:{
-    label:t('quality'),value,description:coverage,tone:gradeTone,
+  return <Metrics left={{
+    label:t('quality'),value:points===undefined && graded?t('costly',{n:costly}):value,description:coverage,tone:gradeTone,
     explanation:<>
-      {points===undefined?t('noQuality'):points===100?t('noLoss'):t('qualityNote',{pct:value})}
-      {report.decisions>0 && <div className={styles.coverage}><Coverage sample={report}/></div>}
+      {points===undefined?t('noQuality'):t('scale')}
+      {points===undefined && graded>0 && <div>{t('costlyNote')}</div>}
+      {report.gaps?.length ? <details>
+        <summary>{coverage}</summary>
+        {report.gaps.map(({reason,count})=><div key={reason}><b>{count}</b> {t(reason)}</div>)}
+      </details> : <div className={styles.coverage}><Coverage sample={report}/></div>}
+      {compared!==graded && <div>{t('compared',{n:compared})}</div>}
+      {points!==undefined && <details><summary>{t('formula')}</summary>{t('qualityNote')}</details>}
     </>,
   }} right={{label:t('luck'),value:luck,explanation:context}}/>
 }
@@ -192,33 +193,27 @@ function Review({report,initialHand}:{report:Report;initialHand:number}) {
   </details>
 }
 
-export function MatchReview({id,archive,replayHand}:{id:string;archive?:MatchAnalysis;replayHand?:number}) {
+export function MatchReview({id}:{id:string}) {
+  return <MatchStats {...useMatchReport(id)}/>
+}
+
+export function MatchStats({report,failed,retry,replayHand}:ReturnType<typeof useMatchReport> & {replayHand?:number}) {
   const t=useTranslations('Live.analysis')
   const [rank,setRank]=useState<LuckRank>()
-  const [attempt,retry]=useState(0)
-  const [state,set]=useState<MatchAnalysis|'loading'|'failed'|undefined>(!archive && localVega?'loading':undefined)
   useEffect(()=>{
-    const saved=archive && !attempt
-    if(!saved && !localVega) return
+    const archive=totals(report?.archive)
+    if(!archive) return
     let active=true
-    // Load the aggregate table only for a completed match. A missing chunk
-    // must never prevent review of the original analysis.
-    const table=import('../../lib/vega/deal-counts').catch(()=>undefined)
-    Promise.all([saved ? archive : finishAnalysis(id),table]).then(([result,data])=>{
-      if(!active) return
-      const report=totals(result)
-      setRank(report && data && data.release===result?.release?luckRank(report.hands,data.counts):undefined)
-      set(result)
-    }).catch(()=>{if(active)set('failed')})
+    void import('../../lib/vega/deal-counts').then(data=>{
+      if(active && data.release===report?.archive?.release) setRank(luckRank(archive.hands,data.counts))
+    }).catch(()=>undefined)
     return ()=>{active=false}
-  },[archive,id,attempt])
-  const current=attempt?state:archive??state
-  if(!current) return null
-  if(current==='loading') return <small className={styles.wait}>{t('waiting')}</small>
-  const report=current==='failed'?undefined:totals(current)
-  if(!report) return <button type="button" className={styles.open} onClick={()=>{set('loading');retry(attempt+1)}}>{t('retry')}</button>
+  },[report])
+  if(failed) return <button type="button" className={styles.open} onClick={retry}>{t('retry')}</button>
+  if(!report) return <small role="status" className={styles.wait}>{t('waiting')}</small>
+  const archive=totals(report.archive)
   return <div className={styles.summary}>
     <Result report={report} rank={rank}/>
-    {replayHand!==undefined && <Review initialHand={replayHand} report={report}/>}
+    {replayHand!==undefined && archive && <Review initialHand={replayHand} report={archive}/>}
   </div>
 }

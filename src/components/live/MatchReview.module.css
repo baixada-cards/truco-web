@@ -143,3 +143,10 @@ p.absent { text-align: center; font-size: 13px; }
 .chart + .detail { border-top: 1px solid #78432055; padding-top: 10px; margin-top: 10px; }
 
 .reason { text-align: left; margin: 8px 0; font-size: 13px; color: #654020; }
+
+.note summary {
+  cursor: pointer;
+  color: #842e1e;
+  font-weight: 600;
+  padding: 6px 0 2px;
+}

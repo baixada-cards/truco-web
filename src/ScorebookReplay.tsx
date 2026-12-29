@@ -1,6 +1,9 @@
 import { useTranslations } from 'next-intl'
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { MatchReview } from './components/live/MatchReview'
+import { MatchStats } from './components/live/MatchReview'
+import { useMatchReport } from './components/live/useMatchReport'
+import { useMoveName } from './components/live/useMoveName'
+import { recording } from './lib/hand-history'
 import { DeckCard } from './components/farol/DeckCard'
 import { OpponentPortrait } from './components/farol/OpponentPortrait'
 import { Peg } from './components/farol/Peg'
@@ -10,10 +13,10 @@ import type { Copy } from './LocalHistory'
 import { cardLabel } from './lib/live-card-utils'
 import { readLiveGamePreferences } from './lib/live-game-preferences'
 import { readLiveSoundSettings } from './lib/live-sound-settings'
-import { handHref } from './lib/hand-history'
+import { canReview, hasSavedGrades } from './lib/match-report'
+import type { ReviewedMove } from './lib/vega/performance'
+import { studyLinks } from './lib/replay-links'
 import { replaySpot } from './lib/replay-spot'
-import { STUDY_LAB_LINKS_ENABLED } from './lib/study-enabled'
-import { localVega } from './lib/vega/assets'
 import { readFrames } from './lib/offline-store'
 import { ledger, playbackFrames, replayStats, scoreChange, type ReplayFrame } from './lib/replay'
 import type { ScorebookMatch } from './lib/scorebook'
@@ -31,6 +34,9 @@ type Props = {
   label: (match: ScorebookMatch) => string
   switchMatch: (id: string) => void
   initialIndex?: number
+  initialFrame?: number
+  initialReview?: boolean
+  initialMove?: string
   onClose: () => void
 }
 
@@ -49,7 +55,10 @@ export function ScorebookReplay(props: Props) {
     return () => { current = false; dialog.close() }
   }, [match.id, match.humanPlayer])
   return <dialog data-replay="" ref={modal} className={styles.viewer} aria-label={t.replay}
-    onCancel={event => { event.preventDefault(); onClose() }}>
+    onCancel={event => {
+      event.preventDefault()
+      onClose()
+    }}>
     <article>
       {frames?.length ? <Playback {...props} frames={frames} /> : <>
         <header className={styles.bar}>
@@ -62,7 +71,9 @@ export function ScorebookReplay(props: Props) {
   </dialog>
 }
 
-function Paper({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+function Paper({ title, close, children }: {
+  title: string; close: () => void; children: ReactNode
+}) {
   const common = useTranslations('Common')
   const ref = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
@@ -152,9 +163,40 @@ const labels = {
 
 type Jump = 'hands' | 'raises' | 'decisions' | 'fold'
 
+function lossLabel(move: ReviewedMove, locale: string) {
+  return '−' + move.cost.toLocaleString(locale, { maximumFractionDigits: 2 }) + ' pp'
+}
+
+function useMoveLabels(move?: ReviewedMove) {
+  const name = useMoveName(move ? recording(move.spot.text)?.labels ?? [] : [])
+  return move && { chosen: name(move.code), better: move.alternatives.map(name).join(', ') }
+}
+
+function Comparison({ move, locale }: { move: ReviewedMove; locale: string }) {
+  const t = useTranslations('Live.analysis')
+  const coach = useTranslations('Live.coach')
+  const labels = useMoveLabels(move)!
+  const win = (value: number) => value.toLocaleString(locale, {
+    style: 'percent', maximumFractionDigits: move.cost < 0.1 ? 2 : 1,
+  })
+  return <span className={styles.comparison}>
+    <span>{t('alternatives')} <strong>{labels.better}</strong></span>
+    {move.bestWin === undefined ? <small>{t('costNote')}</small> : <span>{t('winChance')}
+      <span>{win(Math.max(0, move.bestWin - move.cost / 100))} → {win(move.bestWin)}</span>
+    </span>}
+    {move.conditional && <small>{t('conditionalLoss')}</small>}
+    {move.proof && <small>{move.proof.offPath && coach('offPathDetail') + ' '}{t('proof')}</small>}
+  </span>
+}
+
 function Playback(props: Props & { frames: ReplayFrame[] }) {
   const { match, locale, opponent, t, frames, initialIndex, active, onClose } = props
   const tTable = useTranslations('Live.table')
+  const analysis = useTranslations('Live.analysis')
+  const reviewable = canReview(match)
+  const [requested, request] = useState(() => !!props.initialReview || hasSavedGrades(match))
+  const review = useMatchReport(match.id, reviewable && requested)
+  const [selection, select] = useState(props.initialReview && reviewable ? props.initialMove ?? 'first' : undefined)
   const resumable = !match.outcome && active.includes(match.id)
   const [panel, setPanel] = useState<'matches' | 'stats'>()
   const rows = useMemo(() => props.matches.filter(m => m.frameCount || m.id === match.id), [props.matches, match.id])
@@ -165,7 +207,8 @@ function Playback(props: Props & { frames: ReplayFrame[] }) {
   const { playSound, primeSound } = useTableSoundFx({
     enabled: audible, volume: audio.soundVolume || audio.soundLastAudibleVolume, themeId: audio.soundTheme,
   })
-  const [index, setIndex] = useState(() => {
+  const [cursor, setCursor] = useState(() => {
+    if (props.initialFrame != null) return Math.min(props.initialFrame, frames.length - 1)
     if (initialIndex == null) return 0
     const at = frames.findIndex(f => f.checkpoint === initialIndex)
     return at < 0 ? frames.length - 1 : at
@@ -173,15 +216,26 @@ function Playback(props: Props & { frames: ReplayFrame[] }) {
   const [speed, setSpeed] = useState(1)
   const [running, setRunning] = useState(false)
   function show(panel: 'matches' | 'stats') {
+    if (panel === 'stats') request(true)
     setRunning(false)
     setDrawer(false)
     setPanel(panel)
   }
   const [drawer, setDrawer] = useState(false)
   const [jump, setJump] = useState<Jump>('hands')
-  const [record, setRecord] = useState(initialIndex != null)
+  const [record, setRecord] = useState(initialIndex != null || props.initialFrame != null || !!props.initialReview)
   const [animate, setAnimate] = useState(false)
   const hands = useMemo(() => ledger(frames, match.humanPlayer), [frames, match.humanPlayer])
+  // The record names the action at before + 1. Study the position just
+  // before it, while the player still has the cards and the choice.
+  const mistakes = useMemo(() => review.report?.moves.flatMap(move => {
+    const before = hands[move.hand - 1]?.decisions[move.number - 1]
+    return before == null ? [] : [{ before, move, key: move.hand + '/' + move.number }]
+  }) ?? [], [hands, review.report])
+  const rank = selection === 'first' ? 0 : mistakes.findIndex(m => m.key === selection)
+  const focus = mistakes[rank]
+  const labelsForMove = useMoveLabels(focus?.move)
+  const index = focus?.before ?? cursor
   const handIndex = hands.findIndex(hand => hand.end >= index)
   const hand = hands[handIndex]
   const frame = frames[index]
@@ -191,6 +245,8 @@ function Playback(props: Props & { frames: ReplayFrame[] }) {
   const last = frames.length - 1
   const hero = match.humanPlayer
   const spot = useMemo(() => replaySpot(frames, hand.start, index, hero), [frames, hand.start, index, hero])
+  const links = focus ? studyLinks(locale, focus.move.spot, hero, match.id, focus.move)
+    : spot && studyLinks(locale, spot, hero, match.id, index)
   const rival = hero === 0 ? 1 : 0
   const name = (player: number) => player === hero ? t.hero : opponent
   const award = scoreChange(frame, previous)
@@ -212,11 +268,13 @@ function Playback(props: Props & { frames: ReplayFrame[] }) {
 
   const current = useRef<HTMLButtonElement>(null)
   const scrub = useRef<HTMLInputElement>(null)
-  useEffect(() => { scrub.current?.focus({ preventScroll: true }) }, [])
+  useEffect(() => {
+    scrub.current?.focus({ preventScroll: true })
+  }, [])
   useEffect(() => {
     const target = current.current
     if (target && target.offsetParent) target.scrollIntoView({ block: 'nearest' })
-  }, [handIndex, drawer, jump, index, record])
+  }, [handIndex, drawer, jump, index, record, focus])
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 841px) and (min-height: 556px)')
     const close = () => setDrawer(false)
@@ -228,24 +286,26 @@ function Playback(props: Props & { frames: ReplayFrame[] }) {
   }, [animate, cue, frame, playSound])
   const duration = 1450 + (award ? 500 : 0)
   useEffect(() => {
-    if (!running) return
+    if (!running || panel) return
     const timer = window.setTimeout(() => {
       setAnimate(true)
-      setIndex(index + 1)
+      setCursor(index + 1)
       if (index + 1 === last) setRunning(false)
     }, duration / speed)
     return () => window.clearTimeout(timer)
-  }, [running, index, speed, last, duration])
+  }, [running, index, speed, last, duration, panel])
 
   function seek(to: number, forward = false) {
+    select(undefined)
     setRunning(false)
     setAnimate(forward && to === index + 1)
     if (forward) primeSound()
-    setIndex(Math.min(last, Math.max(0, to)))
+    setCursor(Math.min(last, Math.max(0, to)))
   }
   function toggle() {
     if (!last) return
     primeSound()
+    if (selection) seek(index)
     if (index === last) seek(hand.start === last ? 0 : hand.start)
     setRunning(!running)
   }
@@ -260,6 +320,14 @@ function Playback(props: Props & { frames: ReplayFrame[] }) {
       switch (event.key) {
         case 'a': case 'A': case 'ArrowLeft': seek(event.shiftKey ? hands[Math.max(0, handIndex - 1)].start : index - 1); break
         case 'd': case 'D': case 'ArrowRight': seek(event.shiftKey ? hands[handIndex + 1]?.start ?? last : index + 1, !event.shiftKey && index < last); break
+        case '[':
+          if (rank <= 0) return
+          inspect(rank - 1)
+          break
+        case ']':
+          if (rank + 1 >= mistakes.length) return
+          inspect(rank + 1)
+          break
         case 'Home': seek(hand.start); break
         case 'End': seek(hand.end); break
         case 'Enter':
@@ -335,12 +403,25 @@ function Playback(props: Props & { frames: ReplayFrame[] }) {
     }
     return end.inProgress === false ? l.complete : l.deal
   }
+  function inspect(position: number) {
+    setRunning(false)
+    setAnimate(false)
+    request(true)
+    select(mistakes[position]?.key ?? 'first')
+    setRecord(true)
+    if (!drawer) scrub.current?.focus({ preventScroll: true })
+  }
+  const reviewStatus = !review.report ? 'waiting' : review.report.moves.length ? 'incompleteHistory' :
+    review.report.graded ? 'noLoss' : 'noQuality'
+  const mistakeLabel = analysis('mistake', { n: rank + 1, total: mistakes.length })
   const header = <>
     <header className={styles.bar}>
       <button aria-label={t.closeReplay} onClick={onClose}>← {t.title}</button>
       <h1>{rows.length < 2 ? t.replay : <button className={styles.picker} aria-haspopup="dialog"
         aria-label={t.history} onClick={() => show('matches')}>{t.total}<span aria-hidden="true" /></button>}</h1>
       <div>
+        {reviewable && !selection && (!review.report || mistakes.length > 0) &&
+          <button onClick={() => inspect(0)}>{analysis(review.report ? 'biggest' : 'review')}</button>}
         <button aria-haspopup="dialog" onClick={() => show('stats')}>{l.stats}</button>
         {resumable && <a href={`/${locale}?match=${encodeURIComponent(match.id)}`}>{t.resume} <span aria-hidden="true">→</span></a>}
       </div>
@@ -357,7 +438,7 @@ function Playback(props: Props & { frames: ReplayFrame[] }) {
           </tr>)}
         </tbody>
       </table>
-      {match.outcome && !match.drill && match.analysis && <MatchReview id={match.id} archive={match.analysis} replayHand={handIndex}/>}
+      {reviewable && <MatchStats {...review} replayHand={handIndex}/>}
     </Paper>}
   </>
   const table = <section className={styles.playback} aria-label={t.replay}>
@@ -409,33 +490,53 @@ function Playback(props: Props & { frames: ReplayFrame[] }) {
       </div>
     </div>
     <div className={styles.caption} aria-live={running ? 'off' : 'polite'}>
-      <button className={styles.open} aria-expanded={drawer} onClick={() => { setRunning(false); setDrawer(!drawer) }}>
-        {l.book} ▴
-      </button>
-      <div>
-        {(!turned || (!!played.length && !announcement)) && <strong>{message}</strong>}
-        {!!played.length && <span>{context || (!announcement && status)}</span>}
-      </div>
+      {focus && labelsForMove ? <nav className={styles.mistakes} aria-label={mistakeLabel}>
+        <button aria-label={analysis('previousMistake')} aria-keyshortcuts="[" disabled={!rank} onClick={() => inspect(rank - 1)}>‹</button>
+        <span>{mistakeLabel}</span>
+        <button className={styles.open} aria-expanded={drawer} onClick={() => setDrawer(!drawer)}>
+          <small>{mistakeLabel} ▴</small>
+          {labelsForMove.chosen} → {labelsForMove.better}
+        </button>
+        <button aria-label={analysis('nextMistake')} aria-keyshortcuts="]" disabled={rank === mistakes.length - 1} onClick={() => inspect(rank + 1)}>›</button>
+      </nav> : <>
+        <button className={styles.open} aria-expanded={drawer} onClick={() => { setRunning(false); setDrawer(!drawer) }}>
+          {l.book} ▴
+        </button>
+        {selection ? review.failed ? <button onClick={review.retry}>{analysis('retry')}</button> :
+          <span>{analysis(reviewStatus)}</span> :
+          <div>
+            {(!turned || (!!played.length && !announcement)) && <strong>{message}</strong>}
+            {!!played.length && <span>{context || (!announcement && status)}</span>}
+          </div>}
+      </>}
     </div>
     {drawer && <div className={styles.dismiss} onClick={() => setDrawer(false)} />}
     <aside className={styles.sheet} data-open={drawer}>
       <button className={styles.close} aria-label={l.close} onClick={() => setDrawer(false)}>×</button>
       <div className={styles.heading}>
-        {record ? <button onClick={() => { setJump('hands'); setRecord(false) }}>‹ {l.all}</button> : l.book}
+        {record ? <button onClick={() => { seek(index); setJump('hands'); setRecord(false) }}>‹ {l.all}</button> : l.book}
         <span>{l.hand} {hand.number} / {hands.length}</span>
       </div>
       <div className={styles.tally}>{t.hero} {frame.score[hero]} – {frame.score[rival]} {opponent}</div>
       {frame.dealer != null && <div className={styles.dealer}>{l.dealer} <b>{name(frame.dealer)}</b></div>}
       <div className={styles.heading}>
         {record ? l.record : l[jump]}
+        {record && mistakes.some(m => m.move.hand === hand.number) && <span title={analysis('costNote')}>{analysis('lossLabel')}</span>}
         {!record && jump === 'hands' && <span>{l.points}</span>}
       </div>
       <div className={styles.list + ' paper-menu'}>
         {record ? frames.slice(hand.start, hand.end + 1).map((_, i) => {
           const at = hand.start + i
-          return <button key={at} ref={index === at ? current : undefined} aria-current={index === at || undefined}
-            onClick={() => go(at)}>
+          const position = mistakes.findIndex(m => m.before + 1 === at)
+          const move = mistakes[position]?.move
+          const expanded = !!move && move === focus?.move
+          const selected = focus ? expanded : at === index
+          return <button key={at} ref={selected ? current : undefined} aria-current={selected || undefined}
+            aria-expanded={move ? expanded : undefined} className={move ? styles.graded : undefined}
+            onClick={() => move && !expanded ? inspect(position) : go(at)}>
             <span>{narration(at)}</span>
+            {move && <b title={analysis('costNote')} data-costly={move.cost >= 1}>{lossLabel(move, locale)}</b>}
+            {expanded && <Comparison move={move} locale={locale}/>}
           </button>
         }) : jumps.map(({ at, h }) => {
           const overview = jump === 'hands'
@@ -468,12 +569,12 @@ function Playback(props: Props & { frames: ReplayFrame[] }) {
           {(['hands', 'decisions', 'raises', 'fold'] as const).map(k => <option key={k} value={k}>{l[k]}</option>)}
         </select>
       </label>}
-      {spot && (STUDY_LAB_LINKS_ENABLED || localVega) && <nav className={styles.study}>
+      {links && (links.lab || links.practice) && <nav className={styles.study}>
         {frame.inProgress === false && <small>{l.lastMove}</small>}
-        {STUDY_LAB_LINKS_ENABLED && <a href={handHref(locale, spot)} target="_blank" rel="noreferrer"
-          onClick={() => setRunning(false)}>{l.lab} ↗</a>}
-        {localVega && <a href={`/${locale}/#practice=${encodeURIComponent(spot.text)}&role=${hero === spot.dealer ? 'pe' : 'mao'}`}
-          target="_blank" rel="noreferrer" onClick={() => setRunning(false)}>{l.practice} ↗</a>}
+        {links.lab && <a href={links.lab}
+          onClick={() => setRunning(false)}>{l.lab}</a>}
+        {links.practice && <a href={links.practice}
+          onClick={() => setRunning(false)}>{l.practice}</a>}
       </nav>}
     </aside>
     <div className={styles.controls}>

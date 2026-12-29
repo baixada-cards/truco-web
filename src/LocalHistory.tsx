@@ -10,6 +10,7 @@ import { useTranslations } from 'next-intl'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AppLocale } from './i18n/locales'
 import { decisionKind, ledger, replaySummary, type Decision } from './lib/replay'
+import { canReview } from './lib/match-report'
 import { ScorebookReplay } from './ScorebookReplay'
 import { clearStoredLastHandReview } from './lib/live-hand-review'
 import { clearRecentLiveMatch, readRecentLiveMatch } from './lib/live-recent-match'
@@ -238,6 +239,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
   const roster = useTranslations('Live.roster')
   const drill = useTranslations('Live.drill')
   const coach = useTranslations('Live.coach')
+  const analysis = useTranslations('Live.analysis')
   const [opened, setOpened] = useState<{ match: string; hand: string }>()
   const [deleting, setDeleting] = useState<string>()
   const [active, setActive] = useState<(string | undefined)[]>([])
@@ -248,7 +250,9 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
   const [section, setSection] = useState<Section>('matches')
   const [kind, setKind] = useState<Decision>()
   const [limit, setLimit] = useState(8)
-  const [initialIndex, setInitialIndex] = useState<number>()
+  const [start, setStart] = useState<{
+    initialIndex?: number; initialFrame?: number; initialReview?: boolean; initialMove?: string
+  }>({})
   const [replayId, setReplayId] = useState<string>()
   // A fragment opens a local replay without changing the cached offline route.
   useEffect(() => {
@@ -262,9 +266,18 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
       setFilter(drills ? 'drills' : source === 'learn' ? 'practice' : rival)
     }
     const syncReplay = () => {
-      const id = new URLSearchParams(window.location.hash.slice(1)).get('match')
-      const step = Number(new URLSearchParams(window.location.hash.slice(1)).get('step'))
-      setInitialIndex(Number.isSafeInteger(step) && step > 0 ? step - 1 : undefined)
+      const params = new URLSearchParams(window.location.hash.slice(1))
+      const id = params.get('match')
+      const step = Number(params.get('step'))
+      const frame = Number(params.get('frame'))
+      const hand = Number(params.get('hand'))
+      const move = Number(params.get('move'))
+      setStart({
+        initialIndex: Number.isSafeInteger(step) && step > 0 ? step - 1 : undefined,
+        initialFrame: Number.isSafeInteger(frame) && frame >= 0 && params.has('frame') ? frame : undefined,
+        initialReview: params.get('review') === '1',
+        initialMove: hand > 0 && move > 0 ? hand + '/' + move : undefined,
+      })
       setReplayId(id || undefined)
     }
     syncReplay()
@@ -272,10 +285,11 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
     return () => window.removeEventListener('hashchange', syncReplay)
   }, [])
 
-  function openReplay(id?: string, at?: number) {
-    setInitialIndex(at)
+  function openReplay(id?: string, at?: number, review = false) {
+    setStart({ initialIndex: at, initialReview: review })
     if (id) {
-      window.history.pushState({ fromScorebook: true }, '', '#match=' + encodeURIComponent(id) + (at == null ? '' : '&step=' + (at + 1)))
+      const hash = '#match=' + encodeURIComponent(id) + (at == null ? '' : '&step=' + (at + 1)) + (review ? '&review=1' : '')
+      window.history.pushState({ fromScorebook: true }, '', hash)
     } else if (window.history.state?.fromScorebook) {
       window.history.back()
       return
@@ -331,6 +345,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
     void savePracticeHand(matchId, hand).catch(() => undefined)
   }
   const replay = matches?.find(match => match.id === replayId)
+  const replayKey = [replayId, start.initialIndex, start.initialFrame, start.initialReview, start.initialMove].join('/')
   const dates = new Intl.DateTimeFormat(locale, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
   const times = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' })
   const behavior = selected.behavior
@@ -452,6 +467,9 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
                   <MatchTrace match={match} t={t} opponent={label(match)} open={at => openReplay(match.id, at)} />}
                 <div className={styles.matchActions}>
                   {!match.outcome && active.includes(match.id) && <a href={`/${locale}?match=${encodeURIComponent(match.id)}`}>{t.resume}</a>}
+                  {canReview(match) && <button className={styles.review} onClick={() => openReplay(match.id, undefined, true)}>
+                    {analysis('review')}
+                  </button>}
                   <button className={styles.watch} onClick={() => openReplay(match.id)} aria-label={t.replay}>
                     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M3 1.5 14 8 3 14.5Z"/></svg>
                     <span>{t.replay}</span>
@@ -477,10 +495,10 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
       retry={item => void retryComparison(item, next => {
         changeReview(opened.match, { ...saved, decisions: saved.decisions.map(d => d.id === next.id ? next : d) })
       })} />}
-    {replay && <ScorebookReplay initialIndex={initialIndex} key={replay.id} match={replay} locale={locale} opponent={label(replay)} t={t}
+    {replay && <ScorebookReplay {...start} key={replayKey} match={replay} locale={locale} opponent={label(replay)} t={t}
       matches={matches ?? []} label={label} switchMatch={id => {
         window.history.replaceState(window.history.state, '', '#match=' + encodeURIComponent(id))
-        setInitialIndex(undefined)
+        setStart({})
         setReplayId(id)
       }}
       active={active} onClose={() => openReplay()} />}

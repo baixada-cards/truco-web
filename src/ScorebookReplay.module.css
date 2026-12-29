@@ -385,6 +385,7 @@
   font: 600 13px/1.2 var(--font-sans);
 }
 .paper .paperTitle button { font-size: 24px; }
+.paper .paperTitle button:focus-visible:not(:hover) { background: none; color: #802e1c; outline: 1px dotted currentColor; outline-offset: -7px; }
 .filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; border-bottom: 1px solid #83522855; }
 .filters button[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 5px; }
 .matches { overflow: auto; scrollbar-width: thin; scrollbar-color: #92673566 transparent; overscroll-behavior: contain; }
@@ -453,6 +454,7 @@
 }
 @media (max-width: 630px) {
   .bar > div { gap: 0; flex-direction: column; align-items: flex-end; }
+  .bar > div:has(button + button) button { min-height: 32px; }
   .bar > div:has(a) { flex-direction: row; gap: 10px; }
   .bar:has(a) { grid-template-columns: auto 1fr auto; gap: 6px; }
   .bar:has(a) h1 { justify-self: center; font-size: 20px; }
@@ -484,3 +486,39 @@
 .study small { width: 100%; margin-top: 7px; color: #69492c; text-align: center; font-weight: 500; }
 .study a { display: grid; place-items: center; flex: 1; }
 .study a:is(:hover, :focus-visible) { background: #882f20; color: #fff3dd; outline: none; }
+
+.sheet .list .graded {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.graded b[data-costly] {
+  max-width: none;
+  color: #69492c;
+  font: 500 12px/1.2 var(--font-sans);
+  white-space: nowrap;
+}
+.graded b[data-costly="true"] { color: #942e19; font-size: 14px; font-weight: 650; }
+.comparison {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+  color: #604025;
+  font: 500 13px/1.35 var(--font-sans);
+}
+.comparison > span { display: flex; align-items: baseline; justify-content: space-between; gap: 5px; }
+.comparison strong { font: 650 20px/1.1 var(--font-serif); color: #24533e; text-align: right; }
+.comparison span span { font-weight: 600; text-align: right; }
+.mistakes { display: flex; align-items: center; justify-content: center; gap: 8px; margin: auto; }
+.mistakes button:not(.open) { flex: 0 0 44px; font: 600 28px/1 var(--font-serif); }
+.mistakes button:enabled:hover { background: #882f20; color: #fff3dd; }
+@media (max-width: 840px), (max-height: 555px) {
+  .mistakes > span { display: none; }
+  .viewer .mistakes button.open {
+    white-space: normal;
+    line-height: 1.15;
+    min-width: min(136px, 36vw);
+    overflow-wrap: anywhere;
+    font-size: 15px;
+  }
+  .mistakes small { display: block; color: #784322; font-size: 11px; margin-bottom: 2px; }
+}

@@ -753,6 +753,12 @@
 .ft-return-menu:hover { color: #fff5d9; }
 .ft-return-menu:disabled { opacity: .55; cursor: default; }
 .ft-return-menu span { font: 400 17px/1 var(--font-sans); }
+.ft-replay-back { text-decoration: none; }
+.ft-replay-back:hover { text-decoration: underline; }
+@media (width <= 540px) {
+  .ft-return-menu.ft-replay-back { max-width: 94px; font-size: 15px; line-height: 1.15; }
+  .ft-score-rail:has(.ft-replay-back) .ft-score-rail-name { display: none; }
+}
 .ft-score-rail-score { position: relative; min-height: 44px; }
 .ft-scorebook-link {
   position: absolute;

@@ -139,7 +139,7 @@ export function useLearn(session: SessionPayload | null, manifestUrl: string) {
     const suits: Record<string, string> = { HEARTS: '♥', DIAMONDS: '♦', CLUBS: '♣', SPADES: '♠' }
     const trick = session.state.current_hand?.state.completed_rounds.length ?? 0
     const move = { id, trick, action: action.type, card: card ? card.rank + suits[card.suit] : undefined }
-    const code = actionCode(session, action)
+    const code = session.observation && action.type === 'concede_hand' ? 35 : actionCode(session, action)
     const entry = lookup(session)
     if (entry && (code === 27 || code === 31)) {
       raise.current = { key: entry.key, at: entry.point.playCount }
@@ -147,6 +147,7 @@ export function useLearn(session: SessionPayload | null, manifestUrl: string) {
     const forced = session.legalActions.length === 1 && action.type !== 'concede_hand'
     const score = session.publicView.score
     hand.current ??= { closed: false, record: {
+      gradeVersion: session.observation ? 1 : undefined,
       version: 1, id: crypto.randomUUID(), decisions: [], score: [score[session.humanPlayer], score[session.botPlayer]],
     } }
     const group = hand.current
@@ -168,14 +169,14 @@ export function useLearn(session: SessionPayload | null, manifestUrl: string) {
       if (ready.current?.observation === observation) {
         const { policy, exit } = ready.current
         try {
-          publish(assessment(item, policy(observation.line.map(policyMove), true), release!, exit))
+          publish(assessment(item, policy(observation.line.map(policyMove), true), release!, exit, policy))
         } catch { publish({ ...item, analysis: 'unavailable' }) }
         return
       }
       publish(item)
       void loadPolicy(observation).then(policy => {
         const exit = departure(observation, policy)
-        publish(assessment(item, policy(observation.line.map(policyMove), true), release!, exit))
+        publish(assessment(item, policy(observation.line.map(policyMove), true), release!, exit, policy))
       })
         .catch(() => publish({ ...item, analysis: 'unavailable' }))
       return

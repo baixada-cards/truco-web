@@ -25,6 +25,14 @@
   color: var(--brass-2, #d4b36a);
 }
 
+.backLink {
+  width: fit-content;
+  color: var(--brass-hi, #ecd999);
+  padding: 8px 0;
+  font-weight: 600;
+  text-underline-offset: 4px;
+}
+
 .masthead {
   display: flex;
   align-items: baseline;
