@@ -6,9 +6,11 @@ import assert from 'node:assert/strict'
 
 const dir=process.argv[2]
 const packs=new Map(await Promise.all(['release.json','10-10-0.bin','eleven.bin'].map(async file=>[file,await readFile(dir+'/'+file)])))
-const {openings}=JSON.parse(packs.get('release.json'))
+const {openings,format}=JSON.parse(packs.get('release.json'))
 const [offset,size]=openings.entries['10-10-0']
 const opening=await readFile(dir+'/10-10-0.opening')
+// The numerical snapshots below belong to the original format 2 fixture.
+assert.equal(format,2)
 const browser=await chromium.launch({channel:'chrome'})
 try {
   for(const name of ['desktop','phone','conditional','costly']) {

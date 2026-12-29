@@ -12,22 +12,78 @@ export function handCode(cards) {
   return a + 16*b + 256*c;
 }
 
+const unit=100000000000000n, marker=1n<<63n
+const mainMagic=0x33414756, lateMagic=0x334c4756
+
+function header(buffer,magic,seat,cards,score,{tc,strategy}) {
+  const a=new Uint32Array(buffer)
+  const hash=new Uint8Array(buffer,20,32)
+  if(a[0]!==magic || (seat!==0 && seat!==1) || a[1]!==seat || a[2]!==handCode(cards) ||
+     a[4]!== (score[0]|score[1]<<8|tc<<16) ||
+     Array.from(hash,x=>x.toString(16).padStart(2,'0')).join('')!==strategy)
+    throw Error('invalid format 3 identity')
+  return a
+}
+
+// Lab opening subsets concatenate self-delimiting main pages.
+export function pageSize(words,format) {
+  const rows=words[3]
+  const base=(format===3?14:5)+3*rows
+  const actions=words[base-1]
+  return format===3 ? 56+20*(rows+actions) : 4*(base+2*actions+rows)
+}
+
+function value(v,reach) {
+  if(v===-1) return null
+  if(!(v>=0 && v<=1) || !reach) throw Error('invalid action value')
+  return v
+}
+
+function menu(actions,total,ownZero,reach) {
+  if(!Number.isFinite(reach) || reach<0) throw Error('invalid reach')
+  return {actions,total,ownZero,opponentZero:reach===0,reach,own:ownZero?0:Number(total)/Number(unit)}
+}
+
 export class Page {
-  constructor(buffer, seat, cards, score) {
+  constructor(buffer, seat, cards, score, binding) {
+    this.cards = [...cards]
+    this.seat = seat
+    this.caps = score.map(points=>[1,3,6,9,12].findIndex(n=>points+n>=12))
+    this.start = binding ? 13 : 4
+    if(binding) {
+      this.binding={...binding}
+      this.score=[...score]
+      this.words=header(buffer,mainMagic,seat,cards,score,binding)
+      this.count=this.words[3]
+      this.base=14+3*this.count
+      this.view=new DataView(buffer)
+      this.actionCount=this.words[this.base-1]
+      if(!this.count || pageSize(this.words,3)!==buffer.byteLength) throw Error('invalid format 3 page')
+      let offset=0,previous=0n
+      for(let i=0;i<this.count;i++) {
+        const at=this.start+3*i
+        const key=this.view.getBigUint64(4*at,true)
+        const packed=this.words[at+2], n=packed&7
+        if(key<=previous || key>=1n<<61n || packed>>>3!==offset || n<2 || n>6)
+          throw Error('invalid format 3 history')
+        previous=key
+        offset+=n
+        this.read(i)
+      }
+      if(offset!==this.actionCount) throw Error('invalid format 3 action count')
+      return
+    }
     const a = new Uint32Array(buffer);
     const count = a[3];
     const base = 5 + 3*count;
     if (a[0] !== 0x32414756 || (seat!==0 && seat!==1) || a[1] !== seat ||
         a[2] !== handCode(cards) || !count || base + count + 2*a[base-1] !== a.length)
       throw Error('invalid page or mismatched observation');
-    this.caps = score.map(points=>[1,3,6,9,12].findIndex(n=>points+n>=12));
     this.words = a;
     this.reach = new Float32Array(buffer,4*(a.length-count));
     this.count = count;
     this.base = base;
     this.values = new Float32Array(buffer, 4*(base + a[base-1]),a[base-1]);
-    this.cards = [...cards];
-    this.seat = seat;
   }
 
   // Paired uint32s preserve all 61 history bits, even after four raises.
@@ -44,7 +100,7 @@ export class Page {
     let l=0, r=this.count;
     while (l<r) {
       const mid = (l+r) >>> 1;
-      const i = 4+3*mid;
+      const i = this.start+3*mid;
       const diff = a[i+1]-hi || a[i]-lo;
       if (diff<0) l=mid+1;
       else if (diff>0) r=mid;
@@ -54,7 +110,28 @@ export class Page {
   }
 
   read(index) {
-    const packed=this.words[6+3*index];
+    const packed=this.words[this.start+2+3*index];
+    if(this.binding) {
+      const start=packed>>>3, n=packed&7
+      const weights=4*(this.base+this.actionCount)
+      const reach=this.view.getFloat64(weights+16*this.actionCount+8*index,true)
+      const actions=[]
+      let total=0n,selected=0
+      for(let k=start;k<start+n;k++) {
+        const move=labels[this.words[this.base+k]]
+        const raw=this.view.getBigUint64(weights+8*k,true)
+        if(!move || move==='down' || actions.some(a=>a.move===move) || (raw>unit && raw!==marker))
+          throw Error('invalid format 3 action')
+        const weight=raw===marker?1n:raw
+        if(raw===marker) selected++
+        total+=weight
+        const win=value(this.view.getFloat64(weights+8*(this.actionCount+k),true),reach)
+        actions.push({move,weight,win})
+      }
+      if(!total || total>unit || (selected && (total!==BigInt(selected) || (selected!==1 && selected!==n))))
+        throw Error('invalid format 3 tickets')
+      return menu(actions,total,!!selected,reach)
+    }
     const start=packed>>>3, n=packed&7;
     if (n<2 || n>6 || start+n>this.values.length) throw Error('bad menu');
     const actions=[];
@@ -94,6 +171,23 @@ export function sample(menu) {
 }
 
 export function attachOffers(page, buffer) {
+  if(page.binding) {
+    const a=header(buffer,lateMagic,page.seat,page.cards,page.score,page.binding)
+    const n=a[3]
+    if(52+48*n!==buffer.byteLength) throw Error('invalid format 3 offers')
+    const table=a.subarray(13)
+    let key=0n
+    for(let i=0;i<n;i++) {
+      const delta=BigInt(table[i])+(BigInt(table[n+i])<<32n)
+      key+=delta
+      if(!delta || key>=1n<<61n) throw Error('invalid format 3 offer history')
+      table[i]=Number(key&0xffffffffn)
+      table[n+i]=Number(key>>32n)
+    }
+    page.offers={table,n,view:new DataView(buffer,52+8*n)}
+    for(let i=0;i<n;i++) readOffer(page.offers,i,0)
+    return page
+  }
   const table=new Uint32Array(buffer), n=table.length/7;
   if (!Number.isInteger(n)) throw Error('invalid late offers');
   let lo=0,hi=0;
@@ -106,6 +200,19 @@ export function attachOffers(page, buffer) {
   }
   page.offers={table,n,values:new Float32Array(buffer)};
   return page;
+}
+
+export function readOffer({view,n},i,rank) {
+  const parent=view.getBigUint64(8*i,true)
+  const raw=view.getBigUint64(8*(n+i),true)
+  if(parent>unit || (raw>parent && (parent!==0n || raw!==marker))) throw Error('invalid format 3 bet')
+  const total=parent||1n, bet=raw===marker?1n:raw
+  const reach=view.getFloat64(8*(4*n+i),true)
+  const actions=[
+    {move:'raise',weight:bet,win:value(view.getFloat64(8*(2*n+i),true),reach)},
+    {move:'up:'+rank,weight:total-bet,win:value(view.getFloat64(8*(3*n+i),true),reach)}
+  ]
+  return menu(actions,total,!parent,reach)
 }
 
 function late(page,events,remaining) {
@@ -123,6 +230,7 @@ function late(page,events,remaining) {
     if(diff<0) l=i+1;
     else if(diff>0) r=i;
     else {
+      if(page.binding) return readOffer(page.offers,i,remaining[0])
       const ownZero=!table[2*n+i],total=table[2*n+i]||1,bet=table[3*n+i];
       const opponentZero=values[4*n+i]===-1;
       const actions=[

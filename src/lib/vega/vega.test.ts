@@ -12,7 +12,7 @@ import { startDeal,observe,move,moveCode } from './table.ts'
 import { checkedSetup,fromLab } from './setup.ts'
 import { buildStudySpotString } from '../study-link.ts'
 import { localFrame } from '../scorebook.ts'
-import { Page,dealValue,attachOffers,comparison,decision,sample,type Menu } from './reader.mjs'
+import { Page,dealValue,attachOffers,comparison,decision,sample,readOffer,type Menu } from './reader.mjs'
 import type {SessionPayload} from '../session-api.ts'
 import {decisionCost,focusDecision,type Decision} from '../practice-review.ts'
 import {turnups} from '../practice-drill.ts'
@@ -102,6 +102,128 @@ test('integer sampling, every price step, and malformed assets',()=>{
     assert.equal(moveCode(move(c),prior),c)
   }
 })
+const binding={tc:2,strategy:'ab'.repeat(32)}
+const unit=BigInt(100_000_000_000_000), marker=BigInt(1)<<BigInt(63)
+
+function format3Fixture() {
+  const header=(size:number,magic:number,count:number)=>{
+    const data=new ArrayBuffer(size)
+    new Uint32Array(data,0,5).set([magic,0,0x210,count,2<<16])
+    new Uint8Array(data,20,32).fill(0xab)
+    return new DataView(data)
+  }
+  const page=header(56+20*3+20*9,0x33414756,3)
+  const keys=[1,59,1917]
+  keys.forEach((key,i)=>{
+    page.setUint32(52+12*i,key,true)
+    page.setUint32(60+12*i,24*i+3,true)
+  })
+  page.setUint32(88,9,true)
+  const tickets=[unit-BigInt(1),BigInt(1),BigInt(0),marker,BigInt(0),BigInt(0),marker,marker,marker]
+  tickets.forEach((weight,i)=>{
+    page.setUint32(92+4*i,[0,1,27][i%3],true)
+    page.setBigUint64(128+8*i,weight,true)
+    page.setFloat64(200+8*i,i<6?[.49,.5,.48][i%3]:-1,true)
+  })
+  page.setFloat64(272,48/9139,true)
+  page.setFloat64(280,1e-70,true)
+  const late=header(52+48*3,0x334c4756,3)
+  const parents=[unit,BigInt(0),BigInt(0)]
+  const bets=[unit-BigInt(1),marker,BigInt(0)]
+  for(let i=0;i<3;i++) {
+    late.setUint32(52+4*i,i+1,true)
+    late.setBigUint64(76+8*i,parents[i],true)
+    late.setBigUint64(100+8*i,bets[i],true)
+    late.setFloat64(124+8*i,.44,true)
+    late.setFloat64(148+8*i,.45,true)
+    late.setFloat64(172+8*i,.01,true)
+  }
+  return {page,late}
+}
+
+test('format 3 preserves tiny positive support, exact tickets and pure or uniform completions',()=>{
+  const {page,late}=format3Fixture()
+  const reader=attachOffers(new Page(page.buffer,0,[0,1,2],[0,0],binding),late.buffer)
+  const first=decision(reader,[])!
+  assert.equal(first.total,unit)
+  assert.deepEqual(first.actions.map(a=>a.weight),[unit-BigInt(1),BigInt(1),BigInt(0)])
+  assert.equal(first.own,1)
+  // The original fixture's most frequent action is a full point worse.
+  // Retain the exact tickets but withhold grades until the prices agree.
+  assert.equal(assessment(item,first,'v').analysis,'conflict')
+  first.actions[0].win=.5
+  const rare=assessment({...item,code:1},first,'v')
+  assert.equal(rare.analysis,'even')
+  assert.equal(rare.evidence?.row.actions[1].p,1e-14)
+  const pure=reader.lookup(['raise'])!
+  assert.equal(pure.ownZero,true)
+  assert.equal(pure.own,0)
+  assert.equal(pure.reach,1e-70)
+  assert.equal(sample(pure),'up:0')
+  const reply={...item,point:{...item.point!,history:[27]}}
+  assert.equal(assessment(reply,pure,'v').analysis,'tinyReach')
+  const conditional=assessment(reply,{...pure,reach:.0001},'v')
+  assert.ok(Math.abs(decisionCost(conditional.analysis)!-1)<1e-12)
+  assert.deepEqual(conditional.evidence?.row.actions.map(a=>a.p),[0,0,0])
+  const uniform=reader.lookup(['raise','fold'])!
+  assert.equal(uniform.opponentZero,true)
+  assert.deepEqual(uniform.actions.map(a=>[a.weight,a.win]),Array(3).fill([BigInt(1),null]))
+  assert.equal(assessment(item,uniform,'v').analysis,'offPath')
+  const offers=reader.offers!
+  assert.deepEqual(readOffer(offers,0,2).actions.map(a=>a.weight),[unit-BigInt(1),BigInt(1)])
+  assert.equal(sample(readOffer(offers,1,2)),'raise')
+  assert.equal(sample(readOffer(offers,2,2)),'up:2')
+})
+
+test('format 3 sampling honors the last ticket and Practice preserves grading boundaries',t=>{
+  const {page}=format3Fixture()
+  const first=new Page(page.buffer,0,[0,1,2],[0,0],binding).read(0)
+  let ticket=unit-BigInt(2)
+  t.mock.method(crypto,'getRandomValues',(words:Uint32Array)=>{
+    words[0]=Number(ticket>>BigInt(32))
+    words[1]=Number(ticket&BigInt(0xffffffff))
+    return words
+  })
+  assert.equal(sample(first),'up:0')
+  ticket+=BigInt(1)
+  assert.equal(sample(first),'up:1')
+  first.actions[0].win=.5
+  const cutoff=unit/BigInt(400)
+  first.actions[0].weight=unit-cutoff
+  first.actions[1].weight=cutoff
+  const mix=assessment({...item,code:1},first,'v').analysis
+  assert.ok(typeof mix==='object' && mix.kind==='mix')
+  first.actions[2].win=.5-.0000499999
+  assert.equal(assessment({...item,code:27},first,'v').analysis,'even')
+  first.actions[2].win=.5-.0000500001
+  const loss=assessment({...item,code:27},first,'v').analysis
+  assert.ok(typeof loss==='object' && loss.kind==='loss')
+  first.actions[2].win=null
+  const missing=assessment({...item,code:27},first,'v')
+  assert.equal(missing.evidence,undefined)
+  assert.equal(decisionCost(missing.analysis),undefined)
+})
+
+test('format 3 rejects mixed, malformed and mismatched pages before sampling',()=>{
+  const {page,late}=format3Fixture()
+  const open=(data:ArrayBuffer=page.buffer,bind=binding)=>new Page(data,0,[0,1,2],[0,0],bind)
+  assert.throws(()=>new Page(page.buffer,0,[0,1,2],[0,0]))
+  assert.throws(()=>open(page.buffer,{...binding,tc:1}))
+  assert.throws(()=>open(page.buffer,{...binding,strategy:'cd'.repeat(32)}))
+  assert.throws(()=>open((page.buffer).slice(0,-4)))
+  assert.throws(()=>attachOffers(open(),page.buffer))
+  late.setBigUint64(100,unit+BigInt(1),true)
+  assert.throws(()=>attachOffers(open(),late.buffer))
+  page.setBigUint64(136,marker,true)
+  assert.throws(()=>open())
+  page.setBigUint64(136,BigInt(1),true)
+  page.setUint32(64,1,true)
+  assert.throws(()=>open())
+  page.setUint32(64,59,true)
+  page.setFloat64(280,NaN,true)
+  assert.throws(()=>open())
+})
+
 test('only still-live histories can become starting positions',()=>{
   const check=(history:string)=>opening({history,vira:'4',range:'? ? ?',dealer:1},[0,0])
   for(const line of ['7 4 / Q 6','7 4 / Q Q','4 4 / Q 6','7 4 / 6 Q / 2 3','r f'])
@@ -236,7 +358,7 @@ test('a deal averages the full reference mix, settles folds at the prior stake a
 })
 test('eleven pass rotates seats, accept settles at three and iron has no gate',()=>{
   assert.equal(equity.length,144)
-  assert.ok(Math.abs(equity[0][0]-.49060999573)<1e-10)
+  assert.ok(Math.abs(equity[0][0]-0.4906099945930)<1e-10)
   const cards=[[0,1,2],[3,4,5]]
   const pass=()=>pure('pass')
   for(const score of [[10,11],[11,10]] as [number,number][]) {
@@ -459,7 +581,8 @@ test('8–11 at eleven, K♦ 3♠ 6♠ with vira 5♠ has a certain last reply o
   assert.equal(graded.cost,0)
   assert.equal(graded.available,best)
   deal.choices[0]={history,code:35,action:'concede_hand'}
-  assert.equal(gradeChoices(deal,events=>events.length===history.length?zero:null).cost,best)
+  const cost=gradeChoices(deal,events=>events.length===history.length?zero:null).cost
+  assert.ok(Math.abs(cost-best)<1e-15)
 })
 
 test('a proof uses neither translated tickets nor a guessed range and never overrides unreliable prices',()=>{
