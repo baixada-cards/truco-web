@@ -5,6 +5,8 @@ import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 
 const dir=process.argv[2]
+// The numerical snapshots below belong to the original format 2 fixture.
+assert.equal(JSON.parse(await readFile(dir+'/release.json','utf8')).format,2)
 const browser=await chromium.launch({channel:'chrome'})
 try {
   for(const name of ['costly','conditional','phone','desktop']) {

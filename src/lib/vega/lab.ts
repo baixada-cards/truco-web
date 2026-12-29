@@ -2,7 +2,7 @@ import { finished } from './opening.ts'
 import { holdings } from '../practice-drill.ts'
 import { draftFitsLine, observedLine, walkLine, type ChartNode, type ChartDoc } from '../study-data.ts'
 import { chartRow, departure } from './analysis.ts'
-import { openingPages, loadPolicy, mainPages, warmVega } from './assets.ts'
+import { openingPages, loadPolicy, mainPages, warmVega, release } from './assets.ts'
 import { comparison, handCode } from './reader.mjs'
 import { move, moveCode } from './table.ts'
 
@@ -13,7 +13,7 @@ export async function labManifest() {
     const [mao,pe,tc]=file.split('-').map(Number)
     return {score:[mao,pe] as [number,number],dealer:1,tc,file}
   })
-  return {spots}
+  return {spots,release:{id:release!}}
 }
 
 type Spot={score:[number,number];dealer:number;tc:number}
@@ -22,6 +22,7 @@ export function counterIndex(line:number[]) {
 }
 
 export async function labChart(spot:Spot,line:number[],signal:AbortSignal,focus?:number[][]):Promise<ChartDoc> {
+  const {format}=await warmVega()
   const counter=counterIndex(line)
   const {score,tc}=spot
   const hands=holdings(tc).map(h=>h.hand)
@@ -70,5 +71,5 @@ export async function labChart(spot:Spot,line:number[],signal:AbortSignal,focus?
     }
     if(node.rows.length) nodes.push(node)
   }
-  return {...spot,nodes,translations,unpriced,format:'vega/v2',max_depth:16}
+  return {...spot,nodes,translations,unpriced,format:'vega/v'+format,max_depth:16}
 }
