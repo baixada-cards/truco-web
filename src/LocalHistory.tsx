@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AppLocale } from './i18n/locales'
 import { decisionKind, ledger, replaySummary, type Decision } from './lib/replay'
 import { canReview } from './lib/match-report'
+import { ScorebookElo } from './ScorebookElo'
 import { ScorebookReplay } from './ScorebookReplay'
 import { clearStoredLastHandReview } from './lib/live-hand-review'
 import { clearRecentLiveMatch, readRecentLiveMatch } from './lib/live-recent-match'
@@ -419,6 +420,7 @@ export default function LocalHistory({ locale }: { locale: AppLocale }) {
               <div><strong>{selected.wins}–{selected.losses}</strong><span>{t.wins} / {t.losses}</span></div>
               <div><strong>{percent(selected.winRate, locale)}</strong><span>{t.winRate}</span></div>
             </div>
+            {matches && filter === 'all' && <ScorebookElo locale={locale} matches={matches} />}
             {selected.rolling.length > 0 && <AdjustedRate sample={selected.adjusted} total={selected.rolling.length}/>}
             {matches && !selected.rolling.length && <p className={styles.empty}>{t.noResults}</p>}
             {behavior.actions > 0 && <section className={styles.behavior} aria-label={t.behavior}>

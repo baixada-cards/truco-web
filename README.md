@@ -81,6 +81,70 @@ Provider keys are server-side configuration. A player-supplied key is held in
 memory for the match and transits the BFF to the server; it is not persisted.
 Dev-only mutation and private-view routes are always disabled in production.
 
+## Desktop node locking
+
+The optional `/[locale]/lab/study/locks` page runs locally for the reduced 0–0
+heads-up hand with a six turned up and deferred re-raises. Use Next decision
+to explore public actions. A position with no choice can still lead to later
+decisions. Select a hand, enter a complete mix totalling 100% and save it.
+Combine locks at multiple positions for either seat. Select a saved hand to
+review or remove that lock. The model combines some late plays and treats
+the final informed offer using an indifference threshold.
+
+The global gap measures the combined best-response gains in match-win
+percentage points from the start of the hand. Each local gap conditions on
+the final ranges reaching an edited public position and keeps earlier play
+fixed for that check. Both responses respect all locks. Target met requires
+the global gap and every local gap to be at most 0.1 pp. An unreachable
+position cannot be verified. The page distinguishes this from a zero gap.
+
+For a verified miss the page keeps the best strategy visible and requests
+up to six additional worker passes. No new pass starts once 30 seconds have
+elapsed. A running pass can finish later. Stop prevents later updates and
+keeps the current result. Editing a lock stops refinement. Saving or clearing
+invalidates the old result. A worker finishes its current pass before starting
+another solve. Time is measured from Solve through the latest checked pass.
+Leaving the page terminates all workers and discards the session.
+
+Enable the Study Lab and configure both runtime values to opt in.
+
+- `STUDY_OPENING_LOCKS_DIR` is the absolute path to a separately approved,
+  read-only browser release outside the public tree.
+- `STUDY_OPENING_LOCKS_SHA256` pins the exact bytes of its `release.json`.
+  Remove either value to disable the page, link and asset endpoint.
+
+For a container build, supply the HTTPS directory (without a trailing slash)
+as the `STUDY_OPENING_LOCKS_URL` build argument and the manifest digest as
+`STUDY_OPENING_LOCKS_SHA256`. The image verifies every file and serves only
+the pinned inventory from a read-only directory. Omit both arguments for
+a disabled build. An empty runtime digest also disables an enabled image.
+
+Treat the worker and WASM as executable code. Enabling this on a reachable
+server exposes the entire listed bundle to visitors, including in stealth
+mode. Never point the route at private training data. Keep generated releases
+and local environment files out of Git. The ordinary chart manifest remains
+independent.
+
+The `locks-0-0-six-v2` contract in `src/lib/opening-locks.ts` lists a worker, module, catalog
+of 403 hands, public decision index, warm strategy and ordered Brotli chunks by SHA-256 filename. The server checks
+the release digest and each requested file. Serve the same-origin API unchanged,
+including the Brotli encoding on chunk URLs. Use HTTPS or localhost. Enter
+through a full document navigation so shared memory is isolated to this page.
+Only eligible desktops fetch the game (about 76 MB). Seven workers share
+one growable memory. The page snapshots the returned strategy pair (about 32 MiB) for browsing during refinement. Wide locks can exceed 1 GiB and the tab needs additional
+memory. Times shown start at Solve and exclude the initial download and setup.
+Locks and results live in the tab. Leaving the page discards edits.
+
+The default Playwright suite checks that the link is hidden and the page
+and manifest return 404. With a local release configured, run
+`TEST_OPENING_LOCKS=1 pnpm test:e2e study-lab.spec.ts -g 'desktop node'`.
+The chart that opens the lab is a test fixture. The solver and its game data
+are real. The test interrupts the first load, retries and goes offline for
+the solves. It verifies both seats, nested positions, second-trick play,
+quality reporting, a real background improvement, cancellation and the
+narrow-screen gate. The v1 opening-only release is incompatible. Stage
+the v2 bundle and update both settings together.
+
 ## Match recovery
 
 The localized home and study pages establish the signed browser cookie before

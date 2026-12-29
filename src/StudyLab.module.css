@@ -2215,3 +2215,12 @@
     z-index: 1;
   }
 }
+
+.openingLink {
+  color: var(--brass-hi, #ecd999);
+  text-underline-offset: 4px;
+  font-size: 14px;
+}
+@media (max-width: 899px), (pointer: coarse) {
+  .openingLink { display: none; }
+}

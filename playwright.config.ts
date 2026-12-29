@@ -50,6 +50,8 @@ export default defineConfig({
       cwd: configDir,
       env: {
         ...process.env,
+        // Keep an opt-in release from .env.local out of the default suite.
+        ...(process.env.TEST_OPENING_LOCKS === '1' ? {} : { STUDY_OPENING_LOCKS_DIR: '' }),
         TRUCO_ANON_COOKIE_SECRET:
           process.env.TRUCO_ANON_COOKIE_SECRET ?? playwrightCookieSecret,
       },

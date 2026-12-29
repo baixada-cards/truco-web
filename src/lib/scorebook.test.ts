@@ -2,6 +2,7 @@ import { replaySpot } from './replay-spot.ts'
 import { checkedSetup, fromLab } from './vega/setup.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { eloRivals, estimateElo } from './truco-elo.ts'
 import type { SessionPayload } from './session-api.ts'
 import { decisionKind, ledger, playbackFrames, replayStats, replayHands, replaySummary, scoreChange } from './replay.ts'
 import { countAction, emptyBehavior, localFrame, type Frame, makeScorebookMatch, scorebookOpponent, summarizeScorebook, visibleFrame, type Outcome, type ScorebookMatch, type ScorebookOpponent } from './scorebook.ts'
@@ -306,4 +307,36 @@ test('at eleven, the opening choice and the first lead are separate study positi
     study:{...frame.study!,text:'9x11 v4 pe![a j 4] : a'}}],0)
   assert.equal(replaySpot(frames,0,0,0)?.text,'9x11 v4 pe![a j 4]')
   assert.equal(replaySpot(frames,0,1,0)?.text,'9x11 v4 pe![a j 4] : a')
+})
+
+test('Truco Elo rates completed full matches against calibrated rivals only', () => {
+  const unrated = [
+    match('solver', 'win', 1), match('simple', null, 2), match('helena', 'loss', 3),
+    match(null, 'win', 4), { ...match('solver', 'loss', 5), source: 'local' as const, practice: true },
+    { ...match('simple', 'win', 6), drill: { complete: true } as ScorebookMatch['drill'] },
+  ]
+  assert.equal(estimateElo(unrated), null)
+  const full: ScorebookMatch = { ...match('solver', 'win', 7), source: 'local' }
+  assert.deepEqual(estimateElo([...unrated, full]), estimateElo([full]))
+  assert.equal(estimateElo([full])?.count, 1)
+  assert.deepEqual(eloRivals.map(r => r.rating), [800, 1550, 2081, 2102, 2400])
+})
+
+test('Elo accounts for schedule, stays finite on sweeps and narrows with more games', () => {
+  const win = match('simple', 'win', 1)
+  const loss = match('simple', 'loss', 2)
+  const strong = match('bento', 'win', 3)
+  const early = estimateElo([win, loss])!
+  assert.equal(estimateElo([win])!.rating, 1601)
+  assert.ok(estimateElo([strong])!.rating > estimateElo([win])!.rating)
+  assert.ok(estimateElo([loss])!.rating < early.rating)
+  assert.deepEqual(early, estimateElo([loss, win]))
+  const many = Array.from({ length: 500 }, (_, i) => match('simple', i % 2 ? 'win' : 'loss', i))
+  const later = estimateElo(many)!
+  assert.ok(Math.abs(later.rating - 800) < 40)
+  assert.ok(later.high - later.low < early.high - early.low)
+  for (const outcome of ['win', 'loss'] as const) {
+    const result = estimateElo(many.map(m => ({ ...m, outcome })))!
+    assert.ok(result.low >= 0 && result.low <= result.rating && result.rating <= result.high && result.high <= 3200)
+  }
 })
