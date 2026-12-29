@@ -240,11 +240,24 @@ to vary around that expectation. This limits how much confidence a long
 run against a single rival can provide. The suggested next opponent maximizes
 the expected reduction in variance of the underlying strength estimate.
 
-The five anchors still range from Nico at 800 to Vega at 2400. Beyond
-the anchors the displayed scale tapers toward 0 or 3200. Use the underlying
-median for forecasts. The 95% range is a model interval assuming stable
-ability and fixed rival versions. The last change compares the saved rated
-games with and without the most recent one. Deletions recompute both.
+Each result has half the relative weight of a new result after 80 more
+rated games. The weights are scaled to their effective sample size,
+(sum w)² / sum(w²). Scorebook retains the actual win and loss counts.
+It recalculates the prior rating and the rating 20 matches ago from the
+corresponding prefixes, ordered by completion timestamp and then ID.
+Time away, decision grades, and card luck have no effect on Elo.
+
+The anchors use an equal-pair Bradley–Terry fit. For bot core 35ae24e,
+the six non-Vega pairs retain their 10,000 seat-swapped games per pair.
+Vega v3 (catalog 29bea4f9) won 1,393 games against Nico, 1,313 against
+Dante, 1,248 against Clara and 1,226 against Augusto, each out of 2,000
+full games on 1,000 paired seeds. The same scale factor applies to the
+logistic divisor and the fitted ratings. Nico stays at 800 and Vega at 2400.
+Beyond the anchors the displayed scale tapers toward 0 or 3200. Use the underlying
+median for forecasts. The 95% range is an approximate model
+interval. It treats the rival ratings as fixed, including for older games
+with those rivals. It has not been validated on human match histories.
+Deleting matches recomputes all estimates.
 
 Replay opens at the first saved step. A step may include a
 bot reply. Use the hand index to jump to a deal, raise, fold or the position

@@ -319,7 +319,7 @@ test('Truco Elo rates completed full matches against calibrated rivals only', ()
   const full: ScorebookMatch = { ...match('solver', 'win', 7), source: 'local' }
   assert.deepEqual(estimateElo([...unrated, full]), estimateElo([full]))
   assert.equal(estimateElo([full])?.count, 1)
-  assert.deepEqual(eloRivals.map(r => r.rating), [800, 1550, 2081, 2102, 2400])
+  assert.deepEqual(eloRivals.map(r => r.rating), [800, 1557, 2067, 2093, 2400])
 })
 
 test('Elo accounts for schedule, stays finite on sweeps and narrows with more games', () => {
@@ -327,14 +327,14 @@ test('Elo accounts for schedule, stays finite on sweeps and narrows with more ga
   const loss = match('simple', 'loss', 2)
   const strong = match('bento', 'win', 3)
   const early = estimateElo([win, loss])!
-  assert.equal(estimateElo([win])!.rating, 1760)
+  assert.equal(estimateElo([win])!.rating, 1763)
   assert.ok(estimateElo([strong])!.rating > estimateElo([win])!.rating)
   assert.ok(estimateElo([loss])!.rating < early.rating)
   assert.deepEqual(early, estimateElo([loss, win]))
   const many = Array.from({ length: 500 }, (_, i) => match('simple', i % 2 ? 'win' : 'loss', i))
   const later = estimateElo(many)!
   // A 50% record against Nico alone still leaves substantial uncertainty.
-  assert.equal(later.rating, 884)
+  assert.equal(later.rating, 899)
   assert.ok(later.low < 800 && later.high > 800)
   assert.ok(later.high - later.low < early.high - early.low)
   for (const outcome of ['win', 'loss'] as const) {
@@ -345,21 +345,21 @@ test('Elo accounts for schedule, stays finite on sweeps and narrows with more ga
 
 test('repeat play cannot make one matchup a precise measure of overall strength', () => {
   const games = (rival: ScorebookOpponent, wins: number) =>
-    Array.from({ length: 1000 }, (_, i) => match(rival, i < wins ? 'win' : 'loss', i))
-  // Same fixed tactical policy on the held-out schedule comparison.
+    Array.from({ length: 1000 }, (_, i) => match(rival, i * 383 % 1000 < wins ? 'win' : 'loss', i))
+  // Interleave results at the benchmark win rates to avoid an artificial losing streak.
   const nico = estimateElo(games('simple', 680))!
   const augusto = estimateElo(games('bento', 319))!
   assert.ok(nico.rating > augusto.rating)
   assert.ok(nico.low < augusto.rating && augusto.high > nico.rating)
   assert.notEqual(nico.suggestions[0], 'simple')
   const varied = estimateElo([...games('simple', 680).slice(340, 840),
-    ...games('bento', 319).slice(159, 659)])!
+    ...games('bento', 319).slice(340, 840).map(m => ({ ...m, id: 'b' + m.id }))])!
   assert.ok(varied.high - varied.low < nico.high - nico.low)
 })
 
 test('display bounds preserve ordering for players who seldom beat Nico', () => {
   const score = (wins: number) => estimateElo(
-    Array.from({ length: 1000 }, (_, i) => match('simple', i < wins ? 'win' : 'loss', i)))!.rating
+    Array.from({ length: 1000 }, (_, i) => match('simple', i * 383 % 1000 < wins ? 'win' : 'loss', i)))!.rating
   assert.ok(score(10) < score(100) && score(100) < score(250))
 })
 
@@ -376,4 +376,31 @@ test('the last change compares the same model before and after only the latest r
     assert.equal(result.change, result.rating - previous.rating)
     assert.ok(outcome === 'win' ? result.change! > 0 : result.change! < 0)
   }
+})
+
+test('Elo follows recent results without changing the lifetime record or aging during a break', () => {
+  const series = (improving: boolean) => Array.from({ length: 160 }, (_, i) =>
+    match('zeca', ((i < 80 ? i % 4 === 0 : i % 4 !== 0) === improving) ? 'win' : 'loss', i))
+  const up = series(true)
+  const recent = estimateElo(up)!
+  const declining = estimateElo(series(false))!
+  assert.deepEqual(recent.games, declining.games)
+  assert.equal(recent.games.find(g => g.opponent === 'zeca')!.wins, 80)
+  assert.ok(recent.rating > declining.rating)
+  assert.equal(recent.twentyAgo, estimateElo(up.slice(0, -20))!.rating)
+  assert.equal(estimateElo(up.slice(0, 20))!.twentyAgo, null)
+  assert.equal(estimateElo(up.slice(0, 21))!.twentyAgo, estimateElo(up.slice(0, 1))!.rating)
+  assert.deepEqual(estimateElo(up.map(m => ({ ...m, updatedAt: m.updatedAt * 86400000 }))), recent)
+  assert.deepEqual(estimateElo([...up, { ...match('simple', 'loss', 300), practice: true }]), recent)
+})
+
+test('tied timestamps use match ids and grading does not influence Elo', () => {
+  const a = match('bento', 'win', 1)
+  const b = { ...match('simple', 'loss', 2), updatedAt: a.updatedAt }
+  const score = estimateElo([a,b])!
+  assert.equal(score.lastOpponent, 'simple')
+  assert.deepEqual(estimateElo([b,a]), score)
+  const report = { version: 1 as const, release: 'test', decisions: 5, graded: 3,
+    compared: 2, moves: [], performance: -15 }
+  assert.deepEqual(estimateElo([{ ...a, report },b]), score)
 })

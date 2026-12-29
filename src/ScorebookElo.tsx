@@ -10,8 +10,9 @@ const labels = {
   en: {
     title: 'Your Truco Elo', range: '95% range', details: 'How Elo works',
     start: 'Finish a full match against a rated rival to see your estimate.',
-    method: 'Your rating follows wins and losses in full matches. A win against a stronger rival usually earns more. Playing different rivals helps separate your overall level from how well you handle one opponent.',
-    scale: 'A wide range means your level is still uncertain. We suggest the rival whose next result could narrow that range the most.',
+    earlier: '20 matches ago',
+    method: 'Only wins and losses in full matches count. A win against a stronger rival usually earns more. After 80 more rated matches, a result counts half as much.',
+    scale: 'The range estimates your level across all five rivals. Playing different rivals helps narrow it.',
     record: 'Wins / losses', rival: 'Rival', next: 'Try', first: 'First match', unchanged: 'No change', win: 'after beating', loss: 'after losing to',
     sample: (n: number) => n === 1 ? '1 rated match' : n + ' rated matches',
     only: (name: string) => 'All against ' + name,
@@ -20,8 +21,9 @@ const labels = {
   'pt-BR': {
     title: 'Seu Elo no truco', range: 'Faixa de 95%', details: 'Como funciona o Elo',
     start: 'Termine uma partida completa contra um adversário com Elo para ver sua estimativa.',
-    method: 'Seu Elo depende das vitórias e derrotas em partidas completas. Vencer alguém mais forte costuma valer mais. Variar os adversários ajuda a separar seu nível geral da sua facilidade em enfrentar um deles.',
-    scale: 'Uma faixa ampla indica que seu nível ainda é incerto. Sugerimos o adversário que mais pode ajudar a reduzir essa incerteza.',
+    earlier: 'Há 20 partidas',
+    method: 'Só contam vitórias e derrotas em partidas completas. Vencer um adversário mais forte costuma render mais pontos. Depois de mais 80 partidas válidas, um resultado passa a valer metade.',
+    scale: 'A faixa estima seu nível contra os cinco adversários. Jogar contra adversários diferentes ajuda a diminuir a incerteza.',
     record: 'Vitórias / derrotas', rival: 'Adversário', next: 'Jogar contra', first: 'Primeira partida', unchanged: 'Sem mudança', win: 'por vencer', loss: 'por perder para',
     sample: (n: number) => n === 1 ? '1 partida válida' : n + ' partidas válidas',
     only: (name: string) => 'Todas contra ' + name,
@@ -30,9 +32,10 @@ const labels = {
   es: {
     title: 'Tu Elo de truco', range: 'Rango del 95%', details: 'Cómo funciona el Elo',
     start: 'Termina una partida completa contra un rival con Elo para ver tu estimación.',
-    method: 'Tu Elo depende de las victorias y derrotas en partidas completas. Ganar a un rival más fuerte suele valer más. Variar los rivales ayuda a distinguir tu nivel general de tu habilidad contra un rival concreto.',
-    scale: 'Un rango amplio indica que tu nivel aún es incierto. Te sugerimos el rival que más puede ayudar a reducir esa incertidumbre.',
-    record: 'Victorias / derrotas', rival: 'Rival', next: 'Jugar contra', first: 'Primera partida', unchanged: 'Sin cambios', win: 'al ganar a', loss: 'por perder para',
+    earlier: 'Hace 20 partidas',
+    method: 'Solo cuentan las victorias y derrotas en partidas completas. Ganar a un rival más fuerte suele dar más puntos. Tras otras 80 partidas válidas, un resultado pesa la mitad.',
+    scale: 'El rango estima tu nivel frente a los cinco rivales. Jugar contra distintos rivales ayuda a reducir la incertidumbre.',
+    record: 'Victorias / derrotas', rival: 'Rival', next: 'Jugar contra', first: 'Primera partida', unchanged: 'Sin cambios', win: 'al ganar a', loss: 'tras perder contra',
     sample: (n: number) => n === 1 ? '1 partida válida' : n + ' partidas válidas',
     only: (name: string) => 'Todas contra ' + name,
     mostly: (name: string) => 'Mayoría contra ' + name,
@@ -69,6 +72,7 @@ export function ScorebookElo({ locale, matches }: { locale: AppLocale; matches: 
       </div>
       <details>
         <summary>{t.details}</summary>
+        {elo.twentyAgo !== null && <p>{t.earlier} <b>{elo.twentyAgo} → {elo.rating}</b></p>}
         <p>{t.method}</p>
         <table>
           <thead><tr><th>{t.rival}</th><th>Elo</th><th>{t.record}</th></tr></thead>

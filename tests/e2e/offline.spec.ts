@@ -1781,7 +1781,7 @@ test('Scorebook estimates Truco Elo from saved full games offline', async ({ pag
     db.onsuccess = () => {
       const tx = db.result.transaction('scorebook', 'readwrite')
       const book = tx.objectStore('scorebook')
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < 24; i++) {
         const win = i % 3 !== 0
         book.put({
           version: 1, id: String(i), opponent: 'simple', botKind: 'simple', opponentVersion: '1',
@@ -1797,16 +1797,17 @@ test('Scorebook estimates Truco Elo from saved full games offline', async ({ pag
   await context.setOffline(true)
   await page.reload()
   await stats.click()
-  await expect(elo).toContainText('12 rated matches')
+  await expect(elo).toContainText('24 rated matches')
   const rating = await elo.locator('strong').innerText()
-  await expect(elo.locator('strong')).toHaveText('1600')
-  await expect(elo).toContainText('+92 after beating Nico')
+  await expect(elo.locator('strong')).toHaveText('1613')
+  await expect(elo).toContainText('+59 after beating Nico')
   await expect(elo).toContainText('All against Nico')
   await expect(elo.getByRole('link', { name: /Try Dante/ })).toBeVisible()
   await page.screenshot({ path: info.outputPath('stats.png') })
   await elo.locator('summary').click()
+  await expect(elo).toContainText('20 matches ago 1252 → 1613')
   await expect(elo.getByRole('row', { name: /Vega/ })).toContainText('2400')
-  await expect(elo.getByRole('row', { name: /Nico/ })).toContainText('8–4')
+  await expect(elo.getByRole('row', { name: /Nico/ })).toContainText('16–8')
   await page.screenshot({ path: info.outputPath('elo.png') })
   await page.getByRole('combobox').selectOption('simple')
   await expect(elo).toHaveCount(0)
@@ -1830,7 +1831,7 @@ test('Scorebook estimates Truco Elo from saved full games offline', async ({ pag
     const section = page.getByRole('region', { name })
     await expect(section.locator('strong')).toHaveText(rating)
     await section.locator('summary').click()
-    await expect(section.getByRole('row', { name: /Nico/ })).toContainText('8–4')
+    await expect(section.getByRole('row', { name: /Nico/ })).toContainText('16–8')
     await expect.poll(() => section.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
     await section.evaluate(el => el.scrollIntoView({block:'start'}))
     await page.screenshot({ path: info.outputPath('elo-' + locale + '.png') })
