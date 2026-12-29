@@ -1,10 +1,23 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { emptyBehavior } from '../../src/lib/scorebook'
 import { localVega, release } from '../../src/lib/vega/assets'
 import { equityRelease } from '../../src/lib/vega/equity'
 
-test('Practice my mistakes restores the decision and advances to the next saved position', async ({ page }, info) => {
-  test.skip(!localVega || release !== equityRelease, 'Requires the local Vega release')
+if (!localVega) {
+  test('Hosted Practice keeps local mistake drills unavailable even with saved grades', async ({ page }) => {
+    await seedMistakes(page)
+    await expect(page.getByRole('button', { name: 'Start practice' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Practice my mistakes' })).toHaveCount(0)
+  })
+} else {
+  test('Practice my mistakes restores the decision and advances to the next saved position', async ({ page }, info) => {
+    expect(release).toBe(equityRelease)
+    await seedMistakes(page)
+    await runDrill(page, info)
+  })
+}
+
+async function seedMistakes(page: Page) {
   await page.addInitScript(() => {
     localStorage.setItem('truco.live.strengthGuide.discovery', JSON.stringify({ opened: true }))
     localStorage.setItem('truco-live-game-preferences-v1', JSON.stringify({ fastMode: true }))
@@ -40,6 +53,9 @@ test('Practice my mistakes restores the decision and advances to the next saved 
   await page.goto('/en')
   await expect(page.locator('html')).toHaveAttribute('data-offline-shell', 'ready', { timeout: 30000 })
   await page.getByTestId('launcher-learn').click()
+}
+
+async function runDrill(page: Page, info: TestInfo) {
   await page.getByRole('button', { name: 'Practice my mistakes' }).click()
   const dialog = page.getByRole('dialog', { name: 'Practice my mistakes' })
   const positions = dialog.locator('ol button')
@@ -64,4 +80,4 @@ test('Practice my mistakes restores the decision and advances to the next saved 
   expect(await current()).toMatchObject({ practiceOpening: '8x3',
     drill: { dealer: 1, vira: '4', range: '2 6 4', history: '4 7 / 3', mistakes: true } })
   await expect(page.locator('.player-hand .card')).toHaveCount(2)
-})
+}
