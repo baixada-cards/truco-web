@@ -1,6 +1,8 @@
 import { chromium, expect, test, type Page } from '@playwright/test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
+import { localVega } from '../../src/lib/vega/assets'
+import { equityRelease } from '../../src/lib/vega/equity'
 import { elevenPins } from '../../src/lib/practice-pins'
 import { practiceRelease, sources } from '../../src/lib/practice-source'
 import { gzipSync, gunzipSync } from 'node:zlib'
@@ -73,6 +75,7 @@ for (const bot of ['bento', 'zeca', 'lucia', 'simple']) {
     await replay.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(replay.getByRole('slider')).toHaveValue('1')
     await expect(replay.locator('[data-side]')).toHaveCount(1)
+    if (bot === 'zeca') await expect(replay.getByRole('button', { name: /^Hand 1 Raise 3 / })).toBeVisible()
     await expect(cards).toHaveCount(2)
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: info.outputPath('history.png'), animations: 'disabled' })
@@ -189,6 +192,139 @@ test('play through a local match and start the next deal entirely by keyboard', 
   await expect(result).toHaveCount(0)
   await expect(page.locator('.player-hand .card')).toHaveCount(3)
   await expect.poll(() => revision(page)).toBe(1)
+})
+
+test('a saved match review opens at the largest loss and returns to the exact move', async ({ page }, info) => {
+  await install(page, 'zeca')
+  await page.goto('/en/history')
+  await expect(page.getByText('No matches recorded yet.')).toBeVisible()
+  const id = 'local-review'
+  const text = '10x10 v4 mao![a 7 4]'
+  await page.evaluate(async ({ id, text, release }) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('truco-local', 2)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    const score = [10, 10]
+    const dealer = 1
+    const vira = '4'
+    const spot = { dealer, score, vira, text, openingOnly: false }
+    const report = {
+      release, version: 1, graded: 3, decisions: 3, compared: 3, performance: 72,
+      moves: [
+        { hand: 1, number: 2, code: 0, alternatives: [6, 2], cost: 8.25, bestWin: 0.5825, conditional: false,
+          spot: { ...spot, text: text + ' : r a' } },
+        { hand: 1, number: 1, code: 27, alternatives: [6], cost: 2, conditional: false, spot },
+      ],
+    }
+    const card = (rank: string) => ({ rank, suit: 'CLUBS' })
+    const play = (player: number, rank: string) => ({ player, card: card(rank), visibility: 'up' })
+    const deal = { score, dealer, turnup: card(vira), remaining: ['A', '7', '4'].map(card),
+      rounds: [], currentPlayer: 0, stake: 1, inProgress: true }
+    const first = [play(0, '4'), play(1, '2')]
+    const frames = [
+      deal,
+      { ...deal, action: 'raise', raiseTo: 3, stake: 3 },
+      { ...deal, action: 'play_face_up', remaining: [card('A'), card('7')], stake: 3,
+        rounds: [first, [play(1, '3')]], winners: [1] },
+      { ...deal, action: 'play_face_up', remaining: [card('A')], stake: 3, currentPlayer: null,
+        rounds: [first, [play(1, '3'), play(0, '7')]], winners: [1, 1], inProgress: false, score: [10, 13] },
+    ]
+    const match = { id, version: 1, opponent: 'zeca', botKind: 'zeca', humanPlayer: 0,
+      source: 'local', score: [10, 13], outcome: 'loss', updatedAt: Date.now(), frameCount: frames.length,
+      behavior: { actions: 3, trucoCalls: 1, raises: 0, accepted: 0, folded: 0, hiddenPlays: 0, cardsPlayed: 2 }, report }
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(['scorebook', 'frames'], 'readwrite')
+      tx.objectStore('scorebook').put(match, id)
+      frames.forEach((frame, index) => tx.objectStore('frames').put(frame, [id, index + 1]))
+      tx.oncomplete = () => resolve()
+      tx.onabort = () => reject(tx.error)
+    })
+    db.close()
+  }, { id, text, release: equityRelease })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  await page.getByRole('button', { name: 'Review match' }).click()
+  const replay = page.getByRole('dialog', { name: 'Replay' })
+  const slider = replay.getByRole('slider')
+  const selected = replay.locator('aside button[aria-current][aria-expanded="true"]')
+  const openRecord = replay.getByRole('button', { name: /Mistake 1 of 2.*4 → A, 7/ })
+  await expect(page.getByRole('dialog', { name: 'Review match' })).toHaveCount(0)
+  await expect(slider).toHaveValue('2')
+  await expect(replay.locator('[data-hand="hero"] [role="img"]')).toHaveCount(3)
+  await expect(openRecord).toBeInViewport()
+  await replay.getByRole('button', { name: 'Next mistake' }).click()
+  await expect(slider).toHaveValue('0')
+  await expect(selected).toContainText('−2 pp')
+  await expect(selected).toContainText('percentage points')
+  await expect(replay.getByRole('button', { name: 'Next mistake' })).toBeDisabled()
+  await page.keyboard.press('[')
+  await expect(slider).toHaveValue('2')
+  await page.screenshot({ path: info.outputPath('mobile.png'), animations: 'disabled' })
+  await openRecord.click()
+  await expect(selected).toBeInViewport()
+  await expect(selected).toContainText('−8.25 pp')
+  await expect(selected).toContainText('A, 7')
+  await expect(selected).toContainText('50% → 58.3%')
+  await page.screenshot({ path: info.outputPath('record.png'), animations: 'disabled' })
+  await page.setViewportSize({ width: 320, height: 568 })
+  await expect.poll(() => replay.locator('aside').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await expect(selected).toBeInViewport()
+  await page.screenshot({ path: info.outputPath('compact.png'), animations: 'disabled' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const name of localVega ? ['Lab', 'Practice'] : ['Lab']) {
+    const href = await replay.getByRole('link', { name }).getAttribute('href')
+    const url = new URL(href!, page.url())
+    expect(url.searchParams.get('review')).toBe(id)
+    expect(url.searchParams.get('fromReview')).toBe('1')
+    expect(url.searchParams.get('move')).toBe('2')
+    expect(name === 'Lab' ? url.searchParams.get('s') : new URLSearchParams(url.hash.slice(1)).get('practice')).toBe(text + ' : r a')
+    if (localVega) {
+      await replay.getByRole('link', { name }).click()
+      const back = page.getByRole('link', { name: /Back to replay/ })
+      await expect(back).toBeVisible()
+      await back.click()
+      await expect(slider).toHaveValue('2')
+      await openRecord.click()
+      await expect(selected).toBeInViewport()
+    }
+  }
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await replay.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(slider).toHaveValue('3')
+  await expect(selected).toHaveCount(0)
+  await replay.getByRole('button', { name: 'Biggest mistake' }).click()
+  await expect(slider).toHaveValue('2')
+  await expect(selected).toBeVisible()
+  await page.keyboard.press(']')
+  await expect(slider).toHaveValue('0')
+  await replay.getByRole('button', { name: 'Previous mistake' }).click()
+  await expect(slider).toHaveValue('2')
+  await page.screenshot({ path: info.outputPath('desktop.png'), animations: 'disabled' })
+  await replay.getByRole('button', { name: 'Match stats' }).click()
+  const stats = page.getByRole('dialog', { name: 'Match stats' })
+  const performance = stats.getByRole('button', { name: /Performance/ })
+  await expect(performance).toHaveText('Performance72')
+  await performance.click()
+  await expect(stats).toContainText('3 of 3 moves graded')
+  await expect(stats).toContainText('You start at 100')
+  await page.screenshot({ path: info.outputPath('performance.png'), animations: 'disabled' })
+  await expect(stats.getByRole('button', { name: /Card luck/ })).toBeVisible()
+  await page.goto('/en/history#match=' + id + '&frame=2')
+  await expect(replay.getByRole('slider')).toHaveValue('2')
+  await page.goto('/en/history#match=' + id + '&review=1&hand=1&move=2')
+  await expect(selected).toContainText('−8.25 pp')
+  await page.goto('/en/history#match=' + id + '&frame=2')
+  await expect(replay.getByRole('slider')).toHaveValue('2')
+  await expect(selected).toHaveCount(0)
+  await replay.locator('aside').getByRole('button', { name: /You raised to 3/ }).click()
+  await expect(selected).toContainText('−2 pp')
+  await expect(slider).toHaveValue('0')
+  await replay.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(selected).toHaveCount(0)
+  await expect(slider).toHaveValue('1')
 })
 
 async function revision(page: Page) {
@@ -705,13 +841,25 @@ test('main menu resumes the same offline hand and only replaces on confirmation'
   await expect(replay.getByRole('slider')).toHaveValue('0')
   await expect(replay.getByRole('link', { name: 'Resume' })).toHaveCount(0)
   await expect(page.getByRole('slider')).toHaveCount(1)
-  const picker = replay.getByRole('combobox', { name: 'Match history' })
-  await picker.selectOption(new URL(current).searchParams.get('match')!)
+  const picker = replay.getByRole('button', { name: 'Match history' })
+  const paper = page.getByRole('dialog', { name: 'Match history' })
+  await picker.click()
+  await expect(paper.locator('[aria-current]')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(paper).toBeHidden()
+  await expect(picker).toBeFocused()
+  await picker.click()
+  await paper.getByRole('button', { name: 'Clara' }).click()
+  await paper.locator('time').click()
+  await expect(page).toHaveURL(/history#match=/)
+  expect(new URL(page.url()).hash).toBe('#match=' + new URL(current).searchParams.get('match'))
   await expect(replay.getByRole('link', { name: 'Resume' })).toBeVisible()
   await expect(replay.getByRole('slider')).toHaveValue('0')
   await page.reload()
-  await expect(picker).toHaveValue(new URL(current).searchParams.get('match')!)
-  await picker.selectOption(new URL(original).searchParams.get('match')!)
+  await picker.click()
+  await expect(paper.locator('section[aria-label="Clara"] [aria-current]')).toBeVisible()
+  await paper.locator('section[aria-label="Dante"] time').click()
+  expect(new URL(page.url()).hash).toBe('#match=' + new URL(original).searchParams.get('match'))
   await expect(replay.getByRole('link', { name: 'Resume' })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(replay).toHaveCount(0)
@@ -839,6 +987,17 @@ test('scorebook playback respects hand boundaries, decision time, offline naviga
   const replay = page.getByRole('dialog', { name: 'Replay' })
   await expect(replay.getByRole('slider')).toBeFocused()
   await expect(replay.getByRole('slider', { name: 'Hand 1 / 2' })).toHaveValue('0')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await expect(replay.locator('.peg-pending')).toHaveText('3')
+  await expect(replay.locator('strong').filter({ hasText: 'Dante raised to 3' })).toBeVisible()
+  await replay.getByRole('button', { name: 'Match stats' }).click()
+  const stats = page.getByRole('dialog', { name: 'Match stats' })
+  await expect(stats.getByRole('row', { name: /Raises/ })).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Escape')
+  await expect(stats).toBeHidden()
+  await expect(replay.getByRole('slider')).toHaveValue('2')
   await page.keyboard.press('Shift+ArrowRight')
   await expect(replay.getByRole('slider', { name: 'Hand 2 / 2' })).toHaveValue('0')
   await page.keyboard.press('a')

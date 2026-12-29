@@ -102,8 +102,8 @@ in percentage points. They are unbounded across hands. Adjusted win rate
 subtracts mean luck from the raw win rate on the same complete sample.
 The chart starts at B and plots E once per hand. The selected hand shows
 B, D and E below the chart. For a single hand the plot includes D between
-the start and finish. Both summary values expand in place. Their signs
-describe the direction of the change. The Full games filter includes
+the start and finish. Open the chart from Match stats in the saved replay.
+The Full games filter includes
 local Vega matches. Practice, drills and legacy hosted Vega challenges stay
 separate from that sample. The Statistics detail divides total estimated
 cost by the number of graded moves across analyzed matches. A match with
@@ -135,8 +135,9 @@ of moves and does not predict the probability of winning a match.
 Persist only the sum of best values and the viewer's dealer flag alongside
 the existing per-hand aggregates. Do not impute missing values. Keep 100%
 for zero measured loss. For a complete sample, green starts at 90% as a
-display convention. A partial sample gets neutral ink, an asterisk and
-coverage on tap. A missing or zero denominator gets no grade.
+display convention. For a partial sample show the number of moves graded
+and the total number of moves. Withhold the percentage for the whole match.
+A missing or zero denominator gets no grade.
 
 Card luck compares the sum of D − B against independent random redeals of
 both players' cards and the vira, holding the observed sequence of scores
@@ -173,8 +174,10 @@ or opponent observation appears in the benchmark.
 Run node offline-engine/check-match.mjs /path/to/qa with the local public
 UI on port 3002, dev controls off, public Lab links enabled, the generated
 catalog digest and the preview origin from above. The directory must contain
-release.json, 10-10-0.bin and eleven.bin from that release. Playwright serves
+release.json, 10-10-0.bin and eleven.bin from that release. Save just the
+10-10-0 member of openings.bin as 10-10-0.opening using the offset and byte
+length in release.json under openings.entries["10-10-0"]. Playwright serves
 the corresponding ranges and writes private traces and screenshots there.
 The cases start from a fixed deal at 10–10, control the reference draws,
-play the accept and fold branches and verify the result, decision link,
+play the accept and fold branches and verify the result, Lab and Practice links at the selected replay event,
 navigation and saved review. No production service or provider is required.

@@ -6,6 +6,8 @@ import type { EquityHand } from './match.ts'
 export function playQuality(hands:EquityHand[]) {
   let available=0,loss=0
   for(const h of hands) {
+    // A subset can have zero measured cost even when decisive moves are missing.
+    if(h.graded!==h.decisions) return
     if(!h.graded) continue
     if(h.available===undefined || !Number.isFinite(h.available) || h.available<0 ||
       !Number.isFinite(h.cost) || h.cost<0 || h.cost>h.available+1e-9) return

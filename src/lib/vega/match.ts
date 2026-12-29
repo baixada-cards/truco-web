@@ -9,6 +9,7 @@ import { assessment, departure } from './analysis.ts'
 import { loadPolicy, type Policy } from './assets.ts'
 import { move } from './table.ts'
 import { equity, equityRelease } from './equity.ts'
+import { comparison, type PerformanceData } from './performance.ts'
 import { dealValue } from './reader.mjs'
 
 type Score = [number,number]
@@ -19,10 +20,11 @@ export type DealRecord = {
   score:Score; dealer:0|1; hero:0|1; vira:string; tc:number; cards:number[][]
   choices:Choice[]; after:number
 }
-type Exclusion = { number:number; reason:'own'|'opponent'|'translated'|'missing'; card?:string; priorCard?:string; tied?:boolean }
+export type Exclusion = { number:number; reason:'own'|'opponent'|'translated'|'tinyReach'|'conflict'|'missing'; card?:string; priorCard?:string; tied?:boolean }
 export type EquityHand = {
   // Earlier local saves lack these inputs. Never infer them from the outcome.
   available?:number; viewerIsDealer?:boolean
+  performanceData?: PerformanceData
   excluded?: Exclusion[]
   conditional?: { number:number; card?:string; priorCard?:string; loss:number }[]
   before:number; dealt:number; after:number; cost:number; graded:number; decisions:number
@@ -90,6 +92,7 @@ export function gradeChoices(deal:DealRecord,read:Policy) {
   const excluded:Exclusion[]=[]
   const conditional:NonNullable<EquityHand['conditional']>=[]
   const labels=classLabels(tc,vira)
+  const performanceData:PerformanceData={version:1,penalty:0,baseline:0,compared:0,moves:[]}
   let cost=0,available=0,graded=0,largest=-1
   let spot=reviewSpot(point,true,true)!
   for(const [id,{code,history,action}] of choices.entries()) {
@@ -99,13 +102,33 @@ export function gradeChoices(deal:DealRecord,read:Policy) {
     const priorCard=exit?.by==='player' && exit.code<13 ? labels[exit.code] : undefined
     const current={...point,history}
     const menu=read(history.map(move),true)
-    const {analysis,evidence}=assessment({id,code,action,point:current,trick:1,analysis:'pending'},menu,equityRelease,exit)
+    const assess=(c:number,kind:Choice['action'])=>assessment(
+      {id,code:c,action:kind,point:current,trick:1,analysis:'pending'},menu,equityRelease,exit,read)
+    const {analysis,evidence,recovered,proof}=assess(code,action)
     const pp=decisionCost(analysis)
-    if(pp===undefined || !evidence) {
-      const reason=menu?.translation?'translated':menu?.opponentZero || menu?.reach===0 ||
-        exit?.by==='opponent'?'opponent':exit || menu?.ownZero?'own':'missing'
+    const best=recovered ? Math.max(...recovered.actions.map(a=>a.win)) :
+      evidence ? (1+Math.max(...evidence.row.actions.map(a=>a.q)))/2 : undefined
+    if(pp===undefined || best===undefined) {
+      const reason=analysis==='tinyReach' || analysis==='conflict'?analysis:
+        exit?.by==='opponent' || menu?.opponentZero || menu?.reach===0?'opponent':
+        exit || menu?.ownZero?'own':menu?.translation?'translated':'missing'
       excluded.push({number:id+1,reason,card,priorCard:reason==='own'?priorCard:undefined})
       continue
+    }
+    const blind=comparison(current,c=>c===code?pp:decisionCost(assess(c,
+      c===31?'accept_raise':c===33?'accept_eleven':c===34?'fold_eleven':'play_face_up').analysis))
+    if(blind!==undefined) {
+      performanceData.penalty+=Math.log1p(pp)
+      performanceData.baseline+=blind
+      performanceData.compared++
+    }
+    if(pp>0) {
+      const actions=recovered?.actions ?? evidence!.row.actions.map(a=>({c:a.c,win:(1+a.q)/2}))
+      const text=reviewSpot(current,true,true)
+      if(text) performanceData.moves.push({number:id+1,cost:pp,bestWin:best,code,proof,
+        alternatives:actions.filter(a=>(best-a.win)*100<0.005).map(a=>a.c),
+        conditional:typeof analysis==='object' && analysis.kind==='conditional',
+        spot:{text,vira,score:[score[hero],score[1-hero]],dealer,openingOnly:false}})
     }
     const loss=pp/100
     if(typeof analysis==='object' && analysis.kind==='conditional')
@@ -116,11 +139,11 @@ export function gradeChoices(deal:DealRecord,read:Policy) {
     }
     // Every priced choice gets the same baseline as its Practice loss.
     // No opponent cards, subsequent plays or observed result enter the grade.
-    available+=(1+Math.max(...evidence.row.actions.map(a=>a.q)))/2
+    available+=best
     graded++
     cost+=loss
   }
-  return {cost,available,graded,decisions:choices.length,spot,excluded,conditional}
+  return {cost,available,graded,decisions:choices.length,spot,excluded,conditional,performanceData}
 }
 
 export async function evaluateDeal(deal:DealRecord):Promise<EquityHand> {

@@ -1,5 +1,7 @@
 'use client'
 
+import { ReplayBack } from './ReplayBack'
+import { reviewSource } from './lib/review-source'
 import { localVega } from './lib/vega/assets'
 import { finished } from './lib/vega/opening'
 import { counterIndex, labChart, labManifest } from './lib/vega/lab'
@@ -1436,7 +1438,8 @@ export default function StudyLab({ manifestUrl, review, openingLocks }: {
     const query = `?s=${encodeURIComponent(serialized)}${b ? `&b=${encodeURIComponent(b)}` : ''}`
     const seat = spot && (new URLSearchParams(window.location.search).has('seat') ||
       (spot.score[0] === 11 && spot.score[1] === 11 && spot.dealer === 1)) ? '&seat=' + spot.dealer : ''
-    window.history.replaceState(null, '', `${window.location.pathname}${query}${seat}`)
+    const origin = reviewSource(window.location.search)
+    window.history.replaceState(null, '', `${window.location.pathname}${query}${seat}${origin ? '&' + origin.query : ''}`)
   }, [review, recording, serialized, spot, displayViraRank, blockSplit, blockMode, singleBlock, urlApplied])
 
   /** store a remaining-hand draft, re-inserting the cards already played.
@@ -1978,7 +1981,8 @@ export default function StudyLab({ manifestUrl, review, openingLocks }: {
       drafts:(['mão','pé'] as const).filter(r=>drafts[r]).map(role=>({role,slots:drafts[role]!.slots,pinned:drafts[role]!.locked})),
       line:line.slice(0,viewed?.k??line.length)})
     const role=drafts['pé']?.locked?'pé':drafts['mão']?.locked?'mão':playSeed?.ok?playSeed.seed.heroRole:actorRole
-    window.location.assign('/'+locale+'/#practice='+encodeURIComponent(text)+'&role='+(role==='pé'?'pe':'mao'))
+    const origin = reviewSource(window.location.search)
+    window.location.assign('/'+locale+'/'+(origin?'?'+origin.query:'')+'#practice='+encodeURIComponent(text)+'&role='+(role==='pé'?'pe':'mao'))
   }
   const roleWords: RoleWords = { mao: tt('mao'), pe: tt('pe'), vira: t('viraWord') }
   const latticeHint = (() => {
@@ -2481,6 +2485,7 @@ export default function StudyLab({ manifestUrl, review, openingLocks }: {
     <div className={styles.page} data-testid="study-lab-page">
       <div className={styles.shell}>
         {!review && <>
+        <ReplayBack className={styles.backLink} />
         <header className={styles.masthead}>
           <span className={styles.kicker}>{t('mastheadKicker')}</span>
           <h1>{t('mastheadTitle')}</h1>

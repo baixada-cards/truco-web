@@ -11,6 +11,8 @@ import type { RecentLiveMatch } from '../../lib/live-recent-match'
 import { isLocalMatch } from '../../lib/offline-session'
 import { isRival, ARCADE_RIVALS, type ArcadeRival, type DealerChoice } from '../../lib/live-bot-selection'
 import { PracticeSetup } from './PracticeSetup'
+import { PracticeMistakes } from './PracticeMistakes'
+import { ReplayBack } from '../../ReplayBack'
 import { fromLab, checkedSetup, type Setup } from '../../lib/vega/setup'
 import { localVega, warmPosition, warmVega } from '../../lib/vega/assets'
 import { DrillHands } from './DrillHands'
@@ -76,10 +78,11 @@ function practiceSetup(recent: RecentLiveMatch | null) {
         if (typeof range === 'string' && parseRange(range, rank)) ranges[rank] = range
       }
       return { opening: saved.opening, vira: String(saved.vira), ranges,
-        draft: localVega && isDrill(saved.draft) ? saved.draft : undefined }
+        draft: localVega && isDrill(saved.draft) && !saved.draft.mistakes ? saved.draft : undefined }
     }
   } catch { /* Storage may be unavailable. */ }
-  return { opening: recent?.practiceOpening ?? defaultOpening, vira: recent?.drill?.vira ?? '4', ranges, draft: recent?.drill }
+  return { opening: recent?.practiceOpening ?? defaultOpening, vira: recent?.drill?.vira ?? '4', ranges,
+    draft: recent?.drill?.mistakes ? undefined : recent?.drill }
 }
 
 export default function OpponentRoster({ chooseOpponent, recent, practiceSave, onResume, selected, choose: selectBot, arcadeRival, rememberRival, dealer, setDealer, start, disabled, online, study, status }: Props) {
@@ -257,11 +260,13 @@ export default function OpponentRoster({ chooseOpponent, recent, practiceSave, o
     <div className="mmc-slab ts-atlas-paper roster" data-testid="opponent-roster">
       <div className="roster-nav">
         <button type="button" className="roster-back" data-testid="launcher-back" onClick={() => setMode(null)}>← {t('menu')}</button>
-        {locked && !summary?.drills.completed &&
+        {learning && params.has('review') ? <ReplayBack /> : locked && !summary?.drills.completed &&
           <a className="rival-history" href={`/${locale}/history${historyHash}`}
             onClick={() => window.history.replaceState(window.history.state, '', historyHash)}>{t('book')} →</a>}
       </div>
       <ResumeButton recent={saved} onResume={onResume} online={online} primary={canResume} />
+      {learning && localVega && <PracticeMistakes disabled={disabled || !online || selected !== 'solver'}
+        start={({ score, drill }) => void start(true, score, drill)} />}
       <h1 className="roster-heading">{learning ? t(saved ? 'newPractice' : 'learn') : t('choose')}</h1>
       {learning && localVega ? <PracticeSetup value={spot} change={next=>{
         setSpot(next)

@@ -1,3 +1,4 @@
+import { playerDraft } from './replay-spot.ts'
 import type { Frame } from './scorebook.ts'
 
 export type ReplayHand = { start: number; end: number; raises: number[]; decisions: number[]; fold: number[] }
@@ -82,6 +83,7 @@ export function decisionKind(frame: Frame): Decision | undefined {
 export type ReplayFrame = Frame & {
   reply?: 'accept' | 'fold' | 'raise' | 'accept_eleven' | 'fold_eleven'
   checkpoint?: number
+  draft?: (number | null)[]
 }
 
 export function playbackFrames(saved: readonly Frame[], hero: 0 | 1) {
@@ -97,19 +99,34 @@ export function playbackFrames(saved: readonly Frame[], hero: 0 | 1) {
       const batch: ReplayFrame[] = []
       const opening = before?.score ?? (first && i ? saved[i - 1].score : f.score)
       const gate = (opening[0] === 11) !== (opening[1] === 11)
+      const alreadyRaised = (f.stake ?? 1) > 1 && opening[0] !== 11 && opening[1] !== 11
+      const startedMidHand = plays.some(p => p.player === hero) || alreadyRaised || f.raisedBy === hero
+      if (first && f.study && !f.study.openingOnly && startedMidHand) {
+        // A seeded drill begins in mid-hand. Its prior bets are absent
+        // from the snapshots, so preserve the actual recorded position.
+        frames.push({ ...f, checkpoint: i })
+        continue
+      }
       // Some older hosted entries have only a score. Do not invent a deal.
       if (first && f.turnup) {
         batch.push({
           turnup: f.turnup, dealer: f.dealer, rounds: [], winners: [], score: opening,
+          draft: f.remaining ? undefined : playerDraft(f.study, hero),
           remaining: plays.some(p => p.player === hero) ? undefined : f.remaining,
           inProgress: true, stake: gate ? f.stake : f.pendingRaise ? 1 : f.stake,
           currentPlayer: gate ? (opening[0] === 11 ? 0 : 1) :
             plays[0]?.player ?? f.raisedBy ?? f.currentPlayer,
         })
-        if (gate && opening[rival] === 11 && (plays.length || f.inProgress === false || f.currentPlayer === hero)) {
-          batch.push({ ...batch[0], reply: f.inProgress === false && !plays.length ? 'fold_eleven' : 'accept_eleven',
-            currentPlayer: plays[0]?.player ?? f.currentPlayer })
-        }
+      }
+      // The engine can pause at eleven before the rival decides. In that
+      // case the gate and the first card arrive in a later checkpoint.
+      const deferred = i === hand.start + 1 && before?.currentPlayer === rival &&
+        before.stake !== 3 && from === 0 && !f.action
+      if (gate && opening[rival] === 11 && (batch.length || deferred) &&
+          (plays.length || f.inProgress === false || f.currentPlayer === hero || f.stake === 3)) {
+        const passed = f.inProgress === false && !plays.length
+        batch.push({ ...(batch[0] ?? before!), reply: passed ? 'fold_eleven' : 'accept_eleven',
+          stake: passed ? 1 : 3, currentPlayer: plays[0]?.player ?? f.currentPlayer })
       }
       const base = batch.at(-1) ?? before ?? f
       const table: ReplayFrame = {
@@ -153,4 +170,29 @@ export function playbackFrames(saved: readonly Frame[], hero: 0 | 1) {
     }
   }
   return frames
+}
+
+// Count the expanded events. The saved action and an automatic response
+// can share one checkpoint, including a raise followed by a reraise.
+export function replayStats(frames: readonly ReplayFrame[], hero: 0 | 1) {
+  const counts = {
+    won: [0, 0],
+    raises: [0, 0],
+    folds: [0, 0],
+  }
+  for (const { start, end } of replayHands(frames)) {
+    const award = scoreChange(frames[end], frames[start])
+    if (award) counts.won[award.player]++
+  }
+  // Score-only archives cannot establish action counts for either player.
+  if (frames.some(f => !f.turnup)) return []
+  for (const frame of frames) {
+    const actor = frame.reply ? 1 - hero : hero
+    const action = frame.reply ?? frame.action
+    if (action === 'raise') counts.raises[actor]++
+    if (action === 'fold' || action === 'fold_eleven' || action === 'concede_hand') counts.folds[actor]++
+  }
+  return (['won', 'raises', 'folds'] as const).map(key => ({
+    key, us: counts[key][hero], them: counts[key][1 - hero],
+  }))
 }

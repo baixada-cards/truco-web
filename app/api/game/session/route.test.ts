@@ -1,3 +1,4 @@
+import { localVega } from '../../../../src/lib/vega/assets.ts'
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { NextResponse } from 'next/server.js'
@@ -427,18 +428,18 @@ test('Practice forwards only published scores in human order regardless of deale
     POST(new Request('http://localhost/api/game/session', {
       method: 'POST', body: JSON.stringify({ botKind, humanPlayer, startingDealer, practiceOpening }),
     }))
-  for (const invalid of [null, 11, '0x0', '10x9', '11x12', '11x-1', '11x1.5', '11x0x1', [11, 1], { 0: 11, 1: 0 }]) {
+  for (const invalid of [null, 11, ...(localVega ? [] : ['0x0', '10x9']), '11x12', '11x-1', '11x1.5', '11x0x1', [11, 1], { 0: 11, 1: 0 }]) {
     assert.equal((await start(invalid)).status, 400)
   }
   assert.equal(sent.length, 0)
   for (let you = 0; you <= 11; you++) for (let vega = 0; vega <= 11; vega++) {
-    if (you !== 11 && vega !== 11 && !(you === 10 && vega === 10)) continue
+    if (!localVega && you !== 11 && vega !== 11 && !(you === 10 && vega === 10)) continue
     for (const seat of [0, 1]) for (const dealer of [0, 1]) {
       assert.equal((await start(you + 'x' + vega, seat, dealer)).status, 429)
       assert.deepEqual(sent.at(-1), [dealer, { [seat]: you, [1 - seat]: vega }])
     }
   }
-  assert.equal(sent.length, 96)
+  assert.equal(sent.length, localVega ? 576 : 96)
   await start('11x1', 0, 0, 'simple')
   assert.deepEqual(sent.at(-1), [0, { 0: 0, 1: 0 }])
 })

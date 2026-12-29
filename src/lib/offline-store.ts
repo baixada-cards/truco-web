@@ -316,3 +316,23 @@ export async function finishAnalysis(id:string) {
   }
   return report
 }
+
+export const readScorebookMatch = (id: string) => read<ScorebookMatch | undefined>('scorebook', s => s.get(id))
+
+// Do not resurrect a deleted match or overwrite newly saved analysis.
+export async function saveMatchReport(original: ScorebookMatch, report: NonNullable<ScorebookMatch['report']>) {
+  const db = await open()
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('scorebook', 'readwrite')
+    const book = tx.objectStore('scorebook')
+    const request = book.get(original.id)
+    request.onsuccess = () => {
+      const row: ScorebookMatch | undefined = request.result
+      if (!row?.outcome || row.updatedAt !== original.updatedAt || row.frameCount !== original.frameCount) return
+      row.report = report
+      book.put(row, row.id)
+    }
+    tx.oncomplete = () => resolve()
+    tx.onabort = () => reject(tx.error)
+  })
+}
