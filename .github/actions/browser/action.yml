@@ -13,16 +13,16 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Pull Playwright 1.66.0 Noble (linux/amd64) and run shard
+    - name: Pull Playwright 1.66.1 Noble (linux/amd64) and run shard
       shell: bash
       working-directory: ${{ inputs.directory }}
       env:
-        IMAGE: mcr.microsoft.com/playwright@sha256:53d5d5e3cd8179ce4918b00797931f5bc2c4ea4963349bef423e6d43628308e9
+        IMAGE: mcr.microsoft.com/playwright@sha256:6e4815b5ff11cda4a541946976a4d75be8ad3aa034198628327e1e251067d79e
         LANE: ${{ inputs.shard }}
         SUITE: ${{ inputs.suite }}
         STUDY_LAB_MODE: public
         NEXT_PUBLIC_STUDY_LAB_LINKS: "true"
       run: |
-        test "$(node -p "require('@playwright/test/package.json').version")" = 1.66.0
+        test "$(node -p "require('@playwright/test/package.json').version")" = 1.66.1
         docker pull --platform linux/amd64 "$IMAGE"
         node --experimental-strip-types "$GITHUB_ACTION_PATH/run.mjs"
